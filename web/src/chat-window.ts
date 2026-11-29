@@ -56,12 +56,13 @@ export type VirtualMessageWindow = { start: number; end: number; topHeight: numb
  * `virtualWindow` computed: below the threshold everything is mounted and both
  * spacers are zero, so short sessions behave exactly like a plain list.
  */
-export function virtualMessageWindow(heights: number[], scrollTop: number, viewportHeight: number, threshold = VIRTUALIZATION_THRESHOLD): VirtualMessageWindow {
+export function virtualMessageWindow(heights: number[], scrollTop: number | 'end', viewportHeight: number, threshold = VIRTUALIZATION_THRESHOLD): VirtualMessageWindow {
   const total = heights.length;
   const offsets = messageOffsets(heights);
   if (total <= threshold) return { start: 0, end: total, topHeight: 0, bottomHeight: 0, offsets };
-  const startOffset = Math.max(0, scrollTop - VIRTUAL_OVERSCAN);
-  const endOffset = scrollTop + viewportHeight + VIRTUAL_OVERSCAN;
+  const top = scrollTop === 'end' ? Math.max(0, offsets[total] - viewportHeight) : scrollTop;
+  const startOffset = Math.max(0, top - VIRTUAL_OVERSCAN);
+  const endOffset = top + viewportHeight + VIRTUAL_OVERSCAN;
   let start = 0;
   while (start < total && offsets[start + 1] < startOffset) start++;
   let end = start;

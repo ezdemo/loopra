@@ -483,6 +483,66 @@ test('scrolling down past an unmounted anchor stays stable with an inset message
   }
 });
 
+test('the physical bottom mounts the last message even when estimates overstate the scroll height', async () => {
+  const scroll = document.createElement('div');
+  Object.defineProperties(scroll, {
+    scrollTop: { configurable: true, writable: true, value: 0 },
+    clientHeight: { configurable: true, value: 600 },
+    scrollHeight: { configurable: true, value: 3600 },
+  });
+  const view = await renderMessages(longSession(), { scrollRef: { current: scroll } });
+  try {
+    const last = '[data-virtual-message-id="m79"]';
+    const dispatchScroll = () => act(async () => scroll.dispatchEvent(new dom.window.Event('scroll')));
+    assert.equal(view.container.querySelector(last), null);
+    scroll.scrollTop = 3000;
+    await dispatchScroll();
+    assert.ok(view.container.querySelector(last));
+    assert.equal(view.container.querySelector('.message-list')?.lastElementChild?.dataset.virtualMessageId, 'm79');
+    scroll.scrollTop = 1500;
+    await dispatchScroll();
+    assert.equal(view.container.querySelector(last), null);
+  } finally { await view.close(); }
+});
+
+test('a scrollbar jump is not corrected against a departed row with a different estimate', async () => {
+  const scroll = document.createElement('div');
+  Object.defineProperties(scroll, {
+    scrollTop: { configurable: true, writable: true, value: 12800 },
+    clientHeight: { configurable: true, value: 600 },
+    scrollHeight: { configurable: true, value: 25900 },
+  });
+  const originalRect = HTMLElement.prototype.getBoundingClientRect;
+  const rect = (top, height) => ({ top, height, bottom: top + height });
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    if (this === scroll) return rect(0, scroll.clientHeight);
+    if (this.classList.contains('message-list')) return rect(-scroll.scrollTop, scroll.scrollHeight);
+    if (this.dataset.virtualMessageId) {
+      const index = Number(this.dataset.virtualMessageId.slice(1));
+      // The mounted m38 is 300px taller than its estimate, moving the old
+      // anchor down without changing the virtual offsets for unmounted rows.
+      const grew = scroll.scrollTop === 12800;
+      const extra = grew && index > 38 ? 300 : 0;
+      const height = grew && index === 38 ? 620 : 320;
+      return rect(index * 320 + extra - scroll.scrollTop, height);
+    }
+    return originalRect.call(this);
+  };
+  let view;
+  try {
+    view = await renderMessages(longSession(), { scrollRef: { current: scroll } });
+    assert.ok(view.container.querySelector('[data-virtual-message-id="m40"]'));
+    assert.equal(scroll.scrollTop, 12800);
+    scroll.scrollTop = 19800;
+    await act(async () => scroll.dispatchEvent(new dom.window.Event('scroll')));
+    assert.equal(view.container.querySelector('[data-virtual-message-id="m40"]'), null);
+    assert.equal(scroll.scrollTop, 19800);
+  } finally {
+    await view?.close();
+    HTMLElement.prototype.getBoundingClientRect = originalRect;
+  }
+});
+
 test('unmounted row estimates follow message content instead of visible outliers', async () => {
   const messages = longSession();
   messages[5] = { ...messages[5], text: Array.from({ length: 250 }, (_, line) => `FINAL FIX LINE ${line + 1}`).join('\n') };

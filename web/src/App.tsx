@@ -951,8 +951,12 @@ export default function App({ startupPending = false, initialServer }: { startup
   }
   function scrollToBottom() {
     userScrolledAway.current = false;
+    lastUpWheelAt.current = 0;
     const element = scrollArea.current;
-    if (element) element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
+    if (element) {
+      pinChatScroller(element, false);
+      lastScrollTop.current = element.scrollTop;
+    }
     setShowScrollBtn(false);
   }
   // Legacy collapseAllBlocks(): fold every open block and let mounted blocks reset.
