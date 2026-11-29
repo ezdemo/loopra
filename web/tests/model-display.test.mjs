@@ -374,6 +374,19 @@ test('per-model reasoning effort presets and custom values round-trip through sa
   } finally { await ui.close(); }
 });
 
+test('re-added known reasoning efforts save in strength order', async () => {
+  const provider = providerFixture('A');
+  provider.models[0].reasoningEfforts = ['low', 'high', 'max'];
+  const ui = await providerUI([provider]);
+  try {
+    await ui.click('.provider-model-open');
+    await ui.click('button[aria-label="推理强度：无"]');
+    await ui.apply();
+    await ui.text('保存渠道');
+    assert.deepEqual(ui.saved[0][0].models[0].reasoningEfforts, ['none', 'low', 'high', 'max']);
+  } finally { await ui.close(); }
+});
+
 test('an emptied effort catalog persists as an explicit empty list and round-trips', async () => {
   const { configProviders, providerChannels } = await import(backendUrl);
   const ui = await providerUI([providerFixture('A')]);

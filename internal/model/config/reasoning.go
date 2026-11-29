@@ -1,17 +1,48 @@
 package config
 
-import "slices"
+import (
+	"slices"
+	"sort"
+	"strings"
+)
 
 // builtinReasoningEfforts 是未配置模型沿用的内置推理强度目录。
 var builtinReasoningEfforts = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
 
-// ReasoningEffortChoices 返回可选强度：已配置列表原样使用（含显式
-// 空列表），未配置时回退内置目录。
+var knownReasoningEffortRanks = map[string]int{
+	"none": 0, "minimal": 1, "low": 2, "medium": 3,
+	"high": 4, "xhigh": 5, "max": 6, "ultra": 7,
+}
+
+// ReasoningEffortChoices 返回可选强度：已配置列表保留显式空列表，
+// 已知强度按强弱整理，未识别的自定义值留在原位置；未配置时回退内置目录。
 func ReasoningEffortChoices(levels []string) []string {
-	if levels != nil {
-		return levels
+	if levels == nil {
+		return slices.Clone(builtinReasoningEfforts)
 	}
-	return builtinReasoningEfforts
+	type ranked struct {
+		value string
+		index int
+		rank  int
+	}
+	known := []ranked{}
+	for index, value := range levels {
+		if rank, ok := knownReasoningEffortRanks[strings.ToLower(value)]; ok {
+			known = append(known, ranked{value: value, index: index, rank: rank})
+		}
+	}
+	ordered := slices.Clone(known)
+	sort.SliceStable(ordered, func(a, b int) bool {
+		if ordered[a].rank != ordered[b].rank {
+			return ordered[a].rank < ordered[b].rank
+		}
+		return ordered[a].index < ordered[b].index
+	})
+	choices := slices.Clone(levels)
+	for position, item := range known {
+		choices[item.index] = ordered[position].value
+	}
+	return choices
 }
 
 // ResolveReasoningEffort 归一推理强度：未配置列表时偏好值原样透传、

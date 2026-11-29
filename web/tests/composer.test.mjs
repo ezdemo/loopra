@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('../src/composer.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } });
-const { formatTokens, getModelCatalog, groupModels, modelLabel, modelDisplayName, composeMessage, estimateContext, HistoryTokenEstimator, appendPreset, attachmentViews, defaultOptions, largeInputReference, composeOutgoing, withoutWorkspaceContext } = await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
+const { formatTokens, getModelCatalog, groupModels, modelLabel, modelDisplayName, modelEffortLevels, composeMessage, estimateContext, HistoryTokenEstimator, appendPreset, attachmentViews, defaultOptions, largeInputReference, composeOutgoing, withoutWorkspaceContext } = await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
 const providers = [{ id: 'deepseek', name: 'DeepSeek' }, { id: 'magpie', name: 'magpie' }];
 const models = getModelCatalog(providers);
 
@@ -41,6 +41,11 @@ test('display names are searchable labels while model identities and outgoing co
   assert.equal(modelLabel({ name, displayName: '  ' }), name);
   assert.equal(modelLabel({ name }), name);
   assert.match(composeMessage('hello', defaultOptions, { files: [], projects: [], skills: [] }, model), /Custom \/ remote-magpie\/opendesign-plugin\/deepseek-v4\.1-flash/);
+});
+
+test('configured reasoning efforts sort known tiers by strength without moving custom entries', () => {
+  assert.deepEqual(modelEffortLevels(['low', 'high', 'max', 'ultra', 'none']).map(level => level.value), ['none', 'low', 'high', 'max', 'ultra']);
+  assert.deepEqual(modelEffortLevels(['low', 'Turbo', 'high', 'none']).map(level => level.value), ['none', 'Turbo', 'low', 'high']);
 });
 
 test('same-name models keep distinct provider identities and search both fields', () => {

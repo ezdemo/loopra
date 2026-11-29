@@ -19,7 +19,7 @@ func effortLevelsServer(t *testing.T) (*httptest.Server, string, *Controller, st
 		"model": "model-a", "modelChannelId": "default", "reasoningEffort": "high",
 		"modelChannels": []config.Channel{
 			{ID: "default", Name: "Default", Models: []config.ModelEntry{
-				{Name: "model-a", ReasoningEfforts: []string{"low", "high"}},
+				{Name: "model-a", ReasoningEfforts: []string{"high", "low"}},
 				{Name: "model-b", ReasoningEfforts: []string{"minimal", "high"}},
 				{Name: "silent", ReasoningEfforts: []string{}},
 				{Name: "free"},
