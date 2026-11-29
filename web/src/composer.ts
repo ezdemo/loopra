@@ -71,10 +71,28 @@ export const modelEffortPresets = [
   ...effortLevels.slice(1),
 ];
 const namedEffortLevels = [...modelEffortPresets, { value: 'ultra', label: '极致', description: '极限推理深度' }];
+const effortRanks = new Map(namedEffortLevels.map((level, index) => [level.value, index]));
+
+function canonicalizeKnownEffortOrder<T extends { value: string }>(entries: T[]): T[] {
+  const known: { entry: T; index: number; rank: number }[] = [];
+  entries.forEach((entry, index) => {
+    const rank = effortRanks.get(entry.value.toLowerCase());
+    if (rank !== undefined) known.push({ entry, index, rank });
+  });
+  const ordered = [...known].sort((a, b) => a.rank - b.rank || a.index - b.index);
+  const replacements = new Map(known.map((item, position) => [item.index, ordered[position].entry]));
+  return entries.map((entry, index) => replacements.get(index) ?? entry);
+}
+
+export function canonicalizeKnownEffortValues(values: string[]): string[] {
+  return canonicalizeKnownEffortOrder(values.map(value => ({ value }))).map(entry => entry.value);
+}
+
 export function modelEffortLevels(levels?: string[]) {
   // Persisted catalogs keep their case, so match named values loosely.
   const named = (value: string) => namedEffortLevels.find(level => level.value === value.toLowerCase());
-  return levels?.map(value => named(value) ?? { value, label: value, description: '' }) ?? modelEffortPresets;
+  const entries = levels?.map(value => named(value) ?? { value, label: value, description: '' }) ?? modelEffortPresets;
+  return canonicalizeKnownEffortOrder(entries);
 }
 export function resolveModelEffort(levels: string[] | undefined, preferred: string, fallback: string) {
   if (levels === undefined) return preferred || fallback;

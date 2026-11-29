@@ -124,6 +124,23 @@ func TestReasoningEffortsFor(t *testing.T) {
 	}
 }
 
+func TestReasoningEffortChoicesOrder(t *testing.T) {
+	levels := []string{"low", "high", "max", "ultra", "none"}
+	if got := config.ReasoningEffortChoices(levels); !slices.Equal(got, []string{"none", "low", "high", "max", "ultra"}) {
+		t.Fatalf("ordered known efforts = %v", got)
+	}
+	levels = []string{"low", "Turbo", "high", "none"}
+	if got := config.ReasoningEffortChoices(levels); !slices.Equal(got, []string{"none", "Turbo", "low", "high"}) {
+		t.Fatalf("custom position changed = %v", got)
+	}
+	if !slices.Equal(levels, []string{"low", "Turbo", "high", "none"}) {
+		t.Fatalf("input mutated = %v", levels)
+	}
+	if got := config.ReasoningEffortChoices([]string{}); len(got) != 0 {
+		t.Fatalf("explicit empty = %v", got)
+	}
+}
+
 func TestResolveReasoningEffort(t *testing.T) {
 	if got := config.ResolveReasoningEffort(nil, "Turbo", "high"); got != "Turbo" {
 		t.Fatalf("legacy passthrough = %q", got)

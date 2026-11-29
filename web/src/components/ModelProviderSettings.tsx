@@ -3,7 +3,7 @@ import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from
 import { Box, Copy, Download, Image, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { applyProviderPreset, fitModelOutput, providerPresetFor, providerPresets, validateProvider } from '../settings-data';
 import type { Provider, ProviderModel } from '../lib';
-import { formatTokens, modelDisplayName, modelEffortPresets, modelLabel, newModel, providerModels } from '../composer';
+import { canonicalizeKnownEffortValues, formatTokens, modelDisplayName, modelEffortPresets, modelLabel, newModel, providerModels } from '../composer';
 import { Field, SelectField, SettingSwitch } from './SettingControls';
 import RemoteModelsPicker from './RemoteModelsPicker';
 
@@ -30,13 +30,13 @@ function ModelConfigDialog({ initial, adding, onClose, onApply }: { initial: Pro
   const presetValues = new Set(modelEffortPresets.map(level => level.value));
   const customValues = [...new Set(customEfforts.split(/[,，]/).map(value => value.trim()).filter(Boolean))];
   // 预设开关决定保留哪些目录值；自定义值以输入框内容为准，删除即从列表移除。
-  // 保留值维持原有相对顺序（含自定义值位置），仅把新输入的自定义值追加到末尾。
+  // 已知强度按强弱整理，未识别的自定义值留在原位置，避免按钮顺序掩盖真实目录顺序。
   const mergedEfforts = (levels: string[]) => {
     const merged = levels.filter(value => presetValues.has(value) || customValues.includes(value));
     for (const value of customValues) {
       if (!merged.includes(value)) merged.push(value);
     }
-    return merged;
+    return canonicalizeKnownEffortValues(merged);
   };
   const configuredEfforts = model.reasoningEfforts;
   const effortCount = configuredEfforts === undefined ? -1 : mergedEfforts(configuredEfforts).length;
