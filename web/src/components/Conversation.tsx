@@ -125,9 +125,9 @@ export function Messages({ session, loading, remoteRunning = false, scrollRef, o
   const messageList = useRef<HTMLDivElement>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const [revision, setRevision] = useState(0);
-  const [viewport, setViewport] = useState({ top: 0, height: 0 });
+  const [viewport, setViewport] = useState({ top: 0, height: 0, atEnd: false });
   const layoutCallback = useRef(onLayout);
-  const layoutAnchor = useRef<{ id: string; position: number } | null>(null);
+  const layoutAnchor = useRef<{ id: string; position: number; height: number } | null>(null);
   useLayoutEffect(() => { layoutCallback.current = onLayout; });
 
   // Follow the scroller so the mounted window tracks the visible region. The
@@ -136,10 +136,12 @@ export function Messages({ session, loading, remoteRunning = false, scrollRef, o
   useEffect(() => {
     const element = scrollRef?.current;
     if (!element) return undefined;
-    const update = () => setViewport(current => {
-      const next = { top: element.scrollTop, height: element.clientHeight };
-      return current.top === next.top && current.height === next.height ? current : next;
-    });
+    const update = () => {
+      const { scrollTop: top, clientHeight: height, scrollHeight } = element;
+      const maxTop = scrollHeight - height;
+      const atEnd = maxTop > 0 && maxTop - top <= 2;
+      setViewport(current => current.top === top && current.height === height && current.atEnd === atEnd ? current : { top, height, atEnd });
+    };
     update();
     if (virtualized) element.addEventListener('scroll', update, { passive: true });
     const resize = new ResizeObserver(update);
@@ -194,7 +196,7 @@ export function Messages({ session, loading, remoteRunning = false, scrollRef, o
     if (changed) setRevision(value => value + 1);
   }, [messages]);
   const heightsList = useMemo(() => messages.map(message => heights.current.get(String(message.id)) || estimateMessageHeight(message)), [messages, revision]);
-  const view = useMemo(() => virtualMessageWindow(heightsList, viewport.top, viewport.height), [heightsList, viewport.top, viewport.height]);
+  const view = useMemo(() => virtualMessageWindow(heightsList, viewport.atEnd ? 'end' : viewport.top, viewport.height), [heightsList, viewport.atEnd, viewport.top, viewport.height]);
   useEffect(() => { if (offsetsRef) offsetsRef.current = view.offsets; }, [offsetsRef, view.offsets]);
 
   const render = (message: Message) => message.role === 'user'
@@ -203,23 +205,23 @@ export function Messages({ session, loading, remoteRunning = false, scrollRef, o
   const visible = virtualized ? messages.slice(view.start, view.end) : messages;
 
   // Estimated spacer heights are corrected as rows enter the mounted window.
-  // Keep the row that overlapped the viewport in the same content position even
-  // when the new mounted window no longer overlaps the old one.
+  // Preserve a visible row when measured heights change, but not after the
+  // incoming viewport has already scrolled away from that row.
   useLayoutEffect(() => {
     const element = scrollRef?.current;
     const list = messageList.current;
-    if (!element || !list || !virtualized) {
+    if (!element || !list || !virtualized || viewport.atEnd) {
       layoutAnchor.current = null;
       return;
     }
     const scrollerTop = element.getBoundingClientRect().top;
     const viewportTop = element.scrollTop;
     const toContentPosition = (top: number) => top + viewportTop - scrollerTop;
-    const current = new Map<string, number>();
+    const current = new Map<string, { position: number; height: number }>();
     for (const message of visible) {
       const id = String(message.id);
-      const node = nodes.current.get(id);
-      if (node) current.set(id, toContentPosition(node.getBoundingClientRect().top));
+      const rect = nodes.current.get(id)?.getBoundingClientRect();
+      if (rect) current.set(id, { position: toContentPosition(rect.top), height: rect.height });
     }
     const representedPosition = (index: number) => {
       // Spacer offsets start at the list, which can be inset inside the scroller.
@@ -229,15 +231,15 @@ export function Messages({ session, loading, remoteRunning = false, scrollRef, o
       const stop = Math.min(index, view.end);
       for (let row = view.start; row < stop; row++) {
         const id = String(messages[row].id);
-        position += nodes.current.get(id)?.getBoundingClientRect().height || heightsList[row];
+        position += current.get(id)?.height || heightsList[row];
       }
       return index < view.end ? position : position + view.offsets[index] - view.offsets[view.end];
     };
     const previous = layoutAnchor.current;
-    if (previous) {
+    if (previous && previous.position < viewport.top + viewport.height && previous.position + previous.height > viewport.top) {
       const index = messages.findIndex(message => String(message.id) === previous.id);
       if (index >= 0) {
-        const after = current.get(previous.id) ?? representedPosition(index);
+        const after = current.get(previous.id)?.position ?? representedPosition(index);
         const delta = after - previous.position;
         if (Math.abs(delta) > 0.5) {
           if (onCorrectScroll) onCorrectScroll(delta);
@@ -245,23 +247,18 @@ export function Messages({ session, loading, remoteRunning = false, scrollRef, o
           // A correction can leave the anchored row outside the newly mounted
           // window. Keep its corrected content position for the next pass instead
           // of immediately replacing it with an unrelated mounted row.
-          layoutAnchor.current = { id: previous.id, position: after };
+          layoutAnchor.current = { ...previous, position: after, height: current.get(previous.id)?.height ?? heightsList[index] };
           return;
         }
       }
     }
-    let above: string | undefined;
-    let anchor: string | undefined;
-    for (const message of visible) {
-      const id = String(message.id);
-      const position = current.get(id);
-      if (position === undefined) continue;
-      const bottom = position + (nodes.current.get(id)?.getBoundingClientRect().height || 0);
-      if (bottom > viewportTop) { anchor = id; break; }
-      above = id;
+    layoutAnchor.current = null;
+    for (const [id, row] of current) {
+      if (row.position < viewportTop + viewport.height && row.position + row.height > viewportTop) {
+        layoutAnchor.current = { id, ...row };
+        break;
+      }
     }
-    anchor ||= above;
-    layoutAnchor.current = anchor ? { id: anchor, position: current.get(anchor) || 0 } : null;
   });
 
   // A viewport-only scroll must not repin the reader. Publish real content and
@@ -269,6 +266,10 @@ export function Messages({ session, loading, remoteRunning = false, scrollRef, o
   useLayoutEffect(() => {
     layoutCallback.current?.();
   }, [messages, revision, session.id, virtualized, viewport.height]);
+
+  useLayoutEffect(() => {
+    if (virtualized && viewport.atEnd) layoutCallback.current?.();
+  }, [virtualized, viewport.atEnd, view.start, view.end]);
 
   return <div className="loopra-conversation" aria-label={t('chat.content')}><ImagePreviewProvider><div ref={messageList} className="message-list">
     {virtualized && view.topHeight > 0 && <div className="virtual-spacer" style={{ height: view.topHeight }} aria-hidden="true" />}
