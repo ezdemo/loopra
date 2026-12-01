@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -486,6 +487,12 @@ func supportedMCP(caps AgentCapabilities, servers []any) []any {
 		switch kind {
 		case "http":
 			if caps.MCPCapabilities == nil || caps.MCPCapabilities["http"] != true {
+				if fallback, _ := server["sseFallbackURL"].(string); fallback != "" && caps.MCPCapabilities["sse"] == true {
+					forwarded := maps.Clone(server)
+					forwarded["type"], forwarded["url"] = "sse", fallback
+					out = append(out, forwarded)
+					continue
+				}
 				logging.Warnf("acp", "跳过 HTTP MCP %s：当前 Agent 未声明支持", name)
 				continue
 			}

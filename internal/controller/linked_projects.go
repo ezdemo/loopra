@@ -34,8 +34,55 @@ func projectEnvironment(workspace string, projects []linkedProject) string {
 	if len(projects) > 0 {
 		text.WriteString("访问副项目时使用其绝对路径；在副项目执行命令时显式指定工作目录。")
 	}
-	text.WriteString("\n工作区写入限制开启时，write 和 edit 仅允许写入主项目及上述副项目，仍须遵守工具权限与审批规则。")
+	text.WriteString("\n工作区写入限制开启时，write 和 edit 仅允许写入主项目、上述副项目及当前轮临时关联的项目，仍须遵守工具权限与审批规则。")
 	return text.String()
+}
+
+func temporaryProjectContext(projects []linkedProject) string {
+	if len(projects) == 0 {
+		return ""
+	}
+	var text strings.Builder
+	text.WriteString("本轮临时关联项目（仅对这条消息所属的轮次生效）：\n")
+	for _, project := range projects {
+		fmt.Fprintf(&text, "副项目: %s\n根目录: %s\n", project.Name, project.Path)
+	}
+	text.WriteString("访问副项目时使用其绝对路径；在副项目执行命令时显式指定工作目录。")
+	return text.String()
+}
+
+func prependUserContext(message, context string) string {
+	if previous, body, ok := splitLeadingUserContext(message); ok {
+		context += "\n\n" + previous
+		message = body
+	}
+	// 和输入框使用相同的折叠块格式，路径中的反引号不会提前关闭围栏。
+	fenceLength, run := 3, 0
+	for _, char := range context {
+		if char == '`' {
+			run++
+			fenceLength = max(fenceLength, run+1)
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", fenceLength)
+	return fence + "折叠块\n" + context + "\n" + fence + "\n\n" + message
+}
+
+func splitLeadingUserContext(message string) (context, body string, ok bool) {
+	opening, rest, _ := strings.Cut(message, "\n")
+	label := strings.TrimLeft(opening, "`")
+	fence := opening[:len(opening)-len(label)]
+	if len(fence) < 3 || strings.TrimRight(label, " \t\r") != "折叠块" {
+		return "", message, false
+	}
+	context, tail, found := strings.Cut(rest, "\n"+fence)
+	closing, body, _ := strings.Cut(tail, "\n")
+	if !found || strings.Trim(closing, " \t\r") != "" {
+		return "", message, false
+	}
+	return strings.TrimSuffix(context, "\r"), strings.TrimLeft(body, "\r\n"), true
 }
 
 func workspaceEnvironment(workspace string, projects []linkedProject) string {

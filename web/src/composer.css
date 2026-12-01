@@ -76,6 +76,10 @@
 .composer-mcp-list { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
 .composer-mcp-row { display: flex; align-items: center; gap: .625rem; padding: .625rem .75rem; }
 .composer-mcp-row strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; font-weight: 500; }
+.composer-mcp-row small { color: var(--muted); font-size: .75rem; }
+.composer-mcp-row > .connector-icon-img, .composer-mcp-row > .connector-icon-tile { flex-shrink: 0; width: 1.125rem; height: 1.125rem; }
+.composer-mcp-row > .connector-icon-tile { border-radius: .3rem; overflow: hidden; }
+.composer-mcp-row > .connector-icon-tile .connector-icon-img { width: 100%; height: 100%; padding: .1rem; }
 .composer-mcp-controls .popover-footer > span { overflow-wrap: anywhere; }
 .composer-selection-list > button.is-danger:hover { background: color-mix(in srgb, var(--danger) 8%, transparent); }
 .rich-composer .composer-icon { width: 1.75rem; height: 1.75rem; min-width: 1.75rem; padding: 0; border-radius: var(--radius-md); color: var(--muted); background: transparent; }
@@ -216,6 +220,7 @@
 .usage-ring { width: 1rem; height: 1rem; border-radius: 50%; background: conic-gradient(var(--blue) var(--usage), var(--line) 0); position: relative; }
 .usage-ring::after { content: ''; position: absolute; inset: 0.15625rem; border-radius: inherit; background: var(--soft); }
 .composer-popover { position: absolute; bottom: 4.375rem; z-index: 90; display: flex; flex-direction: column; width: min(22.8125rem, calc(100vw - 2.5rem)); max-height: min(37.5rem, var(--composer-popover-max-height, 31.25rem)); overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-pop); color: var(--text); font-size: 0.8125rem; text-align: left; padding: 0.375rem; }
+.rich-composer > .composer-popover:not(.composer-suggestions) { max-width: calc(100% - 1.125rem); }
 /* The popup is measured from the composer toolbar, so its downward fallback
    starts below the whole composer. */
 .rich-composer[data-placement="bottom"] > .composer-popover:not(.composer-suggestions) { top: calc(100% + 0.4375rem); bottom: auto; }
@@ -433,16 +438,11 @@
 .composer-tool-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .composer-tool-list > button, .composer-tool-list > .agent-option > button:first-child, .composer-tool-plan, .composer-selection-list > button { display: flex; align-items: center; width: 100%; gap: 0.6875rem; padding: 0.6875rem 0.625rem; text-align: left; }
 .composer-tool-list > button > svg:first-child, .composer-tool-list > .agent-option > button:first-child > svg:first-child:not(.composer-agent-icon), .composer-tool-plan > svg, .composer-selection-list > button > svg:first-child { flex-shrink: 0; color: var(--secondary); }
-.composer-tool-plan > .connector-icon-img, .composer-tool-plan > .connector-icon-tile { flex-shrink: 0; width: 1.125rem; height: 1.125rem; }
-.composer-tool-plan > .connector-icon-img { object-fit: contain; }
-.composer-tool-plan > .connector-icon-tile { border-radius: 0.3rem; overflow: hidden; }
-.composer-tool-plan > .connector-icon-tile .connector-icon-img { width: 100%; height: 100%; padding: 0.1rem; }
 .composer-tool-list > button > span:not(.keycap), .composer-tool-list > .agent-option > button:first-child > span:not(.keycap), .composer-tool-plan > span, .composer-selection-list > button > span:not(.composer-checkbox) { flex: 1; min-width: 0; }
 .composer-tool-list strong, .composer-selection-list strong, .composer-tool-plan strong { display: block; font-weight: 500; font-size: 0.8125rem; }
 .composer-tool-list small, .composer-selection-list small, .composer-tool-plan small { display: block; font-size: 0.6875rem; color: var(--muted); margin-top: 0.1875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-tool-list > button > svg:last-child, .composer-tool-list > .agent-option > button:first-child > svg:last-child { color: var(--muted); }
 .composer-tool-list em { font-size: 0.6875rem; font-style: normal; color: var(--blue); }
-.composer-menu-divider { border-top: 1px solid var(--line); margin: 0.25rem 0.5rem; }
 .keycap { border: 1px solid var(--line); border-radius: var(--radius-sm); font: 0.6875rem monospace; padding: 1px 0.3125rem; color: var(--muted); }
 .composer-selection-list { flex: 1 1 auto; min-height: 0; max-height: 18.125rem; overflow: auto; overscroll-behavior: contain; }
 .composer-selection-list button[aria-checked="true"] { background: color-mix(in srgb, var(--blue) 7%, var(--surface)); }

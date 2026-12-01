@@ -101,8 +101,8 @@ list/search 默认每作用域 10 条、最多 20 条，offset 从零开始；�
 | 方法+路径 | 参数 | data |
 |---|---|---|
 | GET `` | — | `[Engine{id:s, name:s, available:b, detail:s, hidden:b}]`（首项 native；已知外部 id：claude-code、codex、devin、soloncode；hidden 来自 preferences 的 hiddenAgents，选择器只列 available && !hidden 的外部引擎） |
-| GET `/mcp` | q: agentId*, workspaceHash* | `[{name, type, source:s("project"/"global"), configuredEnabled:b, enabled:b}]` |
-| PUT `/mcp` | body `{agentId, workspaceHash, name*, enabled:b*}` | 同 GET /mcp（404→400 `"MCP 配置不存在，请刷新后重试"`） |
+| GET / HEAD `/mcp` | q: workspaceHash?, agentId? | `[{name,type,source,configuredEnabled,enabled,displayName?,icon?}]`，source 为 `global`、`project` 或 `connector` |
+| PUT `/mcp` | body `{workspaceHash?,agentId?,name*,enabled*}` | 同上，保存引擎级开关。服务不存在时返回 400 `"MCP 配置不存在，请刷新后重试"` |
 | GET `/preferences` | — | `{selectedAgent:s?, hiddenAgents?:[s], agents:{}: {agentId: {configId: s\|b}}}` |
 | PUT `/preferences` | body `{selectedAgent?, hiddenAgents?:[s]}`（至少一个字段；hiddenAgents 只接受已知外部引擎 id） | 同上 |
 | GET `/session` | q: workspaceHash*, sessionName* | `{agentId:s, hasMessages:b}` |
@@ -110,11 +110,13 @@ list/search 默认每作用域 10 条、最多 20 条，offset 从零开始；�
 | POST `/prepare` | body `{workspaceHash*, sessionName?, agentId?, customAgentId?}` | `{sessionName:s, agentId:s, customAgentId?:s, configOptions:[...]}`（空 sessionName 新建 `loopra-<uuid>`；customAgentId 仅项目工作区 + native，语义见「自定义智能体」一节） |
 | PUT `/config` | body `{workspaceHash, sessionName*, configId*, value*}` | `{configOptions:[...]}` |
 
+外部 Agent 的 MCP 列表含全局 MCP、项目 MCP 和已连接的连接器，同名的已配置 MCP 服务优先。所有条目默认 `enabled=false`，仅透传该 Agent 明确开启的服务。`configuredEnabled` 仍表示服务配置中的启用值。启用连接器透传后，Loopra 将受限的回环 MCP 地址交给 ACP，代理工具发现与调用，并继续管理原服务凭据及 OAuth 续签。优先使用 Agent 声明的 HTTP 能力，只有 SSE 时使用 SSE。停用或断开连接器会收回代理访问权限。下一轮按新列表建立或恢复 ACP 会话。
+
 原生 `effort` 选项（category `thought_level`）的取值目录随所选模型的 `reasoningEfforts` 变化：模型未配置时沿用内置目录（none/minimal/low/medium/high/xhigh/max），配置后按序展示、目录外取值 PUT 返回 400；目录为 `[]` 时不返回该选项且会话强度归一为 `""`。Loopra 自身 ACP Agent（`loopra acp`）的 `effort` 选项同样按所选模型目录校验与展示，外部 ACP Agent 的目录保持透传。
 
 原生项目工作区的 `configOptions` 含 `fusionSidekick`（category `fusion`）：取值 `off` 或 `<channelId>:<modelName>` 目录项，PUT `/config` 校验后写入会话 `.meta`（显式 `off` 也保留该键），并同步保存到 `agent-preferences.json` 的 `agents.native.fusionSidekick` 作为新原生项目会话的服务端默认（初始 `off`），`/prepare` 保留会话选择；`.meta` 无此键且尚未落盘历史的会话展示并继承该默认，首个真实轮次把继承值（含 `off`）固定到 `.meta`，已落盘历史且无此键的旧会话视为关闭、已有明确选择的会话不随默认变化；原生轮次进行中修改返回 409。`fusionSidekickEffort`（category `fusion_effort`）是执行模型独立的推理强度：取值 `default` 或所选执行模型 `reasoningEfforts` 目录项（未配置时沿用内置目录 none/minimal/low/medium/high/xhigh/max），沿用同一套 `.meta` 与 `agents.native` 默认持久化规则，只作用于 `fusion_delegate`，不影响主模型或普通 `sub_agent`；强度编辑不轮换 `fusionSidekickEpoch`，只有模型变化失效旧上下文。启用后该会话的原生轮次注册同步委派工具 `fusion_delegate`（参数 `task` 和可选 `instructions`），向同一个持续保留上下文的边缘会话发送新任务，不使用子代理角色配置。边缘模型遵守父会话的工具可用性和审批，不能继续派生代理或操作父会话控制工具。委派固定使用所选执行模型并在返回最终结果前阻塞主代理循环；执行过程就地投影为普通流事件（正文/思考带 `segmentId`，子工具调用使用 `fusion:{subSessionId}:` 命名空间 ID，审批以普通 `choice` 出现），不走 `sub_*` 面板；执行时长随父轮次取消，不受 `subAgentTimeoutSec` 限制。每次委派仍写 `.sub` 执行审计（`resumable:false`，不出现在 `/api/sub-sessions`），`/api/agent/history` 的委派工具行附 `fusion_events` 回放过程。普通 `sub_agent` 仍按原有角色配置选模型，不走 Fusion。原生项目轮次（无论是否开启 Fusion）都注册只读工具 `checklist_update`（`steps` 为 1–12 项 `{description, owner?, status: pending|active|done}`，至多一个 `active`；`owner` 省略即主代理负责，仅 Fusion 轮次可为 `sidekick`）：清单存于普通工具调用与结果记录，无独立持久化或 SSE 事件，也不参与 MCP 导出；纯聊天不注册该工具。Fusion 委派前必须把本次 Sidekick 步骤标为 `active`，否则 `fusion_delegate` 返回失败，简单问答不强制清单。每次清单更新只授权一次交接；继续委派须先用 `checklist_update` 刷新步骤。旧会话里的 `fusion_plan` 记录仅作历史回放还原清单，不再注册。同一会话的多次委派共享同一个执行代理上下文：上次成功交接的事件写入 `{session}.sub/.fusion-context.json` 私有检查点（仅服务端文件，不经 API 暴露），下一次委派与进程重启后续用；失败或取消的交接不更新检查点。上下文以作用域指纹区分（父会话、所选模型、`.meta.fusionSidekickEpoch`、运行时工作区、渠道端点与关联项目根），指纹变化即从零开始；切换选项、关闭再开启或 `/snapshots` 撤回历史会轮换 epoch 并失效旧上下文。执行模型不在目录、未启用 `sub_agent`、`checklist_update` 或 `fusion_delegate` 工具、提供商报错按正常流式与超时错误语义返回，不回退到主模型。纯聊天与外部 ACP 引擎不暴露该选项。
 
-Fusion 执行代理和普通子代理的系统提示词均复用主代理当前轮次的 [Runtime environment] 和 [项目工作区]，包括实际工作目录、Shell 和有效的副项目。`fusion_delegate` 每次把 `task` 和可选的 `instructions` 合并为一条用户消息，不写入执行代理的系统提示词。
+Fusion 执行代理和普通子代理的系统提示词均复用主代理当前轮次的 [Runtime environment] 和 [项目工作区]，包括实际工作目录、Shell 和长期关联副项目。本轮临时关联随委派任务进入用户消息。`fusion_delegate` 每次把 `task` 和可选的 `instructions` 合并为一条用户消息，不写入执行代理的系统提示词。
 
 ### 3.4 Config（/api）
 | 方法+路径 | 参数 | data |
@@ -138,7 +140,7 @@ Fusion 执行代理和普通子代理的系统提示词均复用主代理当前�
 
 `toolModel` / `toolModelChannelId` 用于会话标题和自动审批。`validationModel` / `validationModelChannelId` 是同一配置的兼容别名：GET 返回相同值；PUT 同时指定新旧字段时以工具模型字段为准。
 
-项目长期关联保存在主项目元数据中，旧记录缺省为空。`linkedProjectPaths` 是关联的规范形式，保存独立目录的绝对路径（解析符号链接和 Windows 目录联接），不创建项目记录，也不切换当前工作区；工作台里「选择已有项目」「选择文件夹」和输入路径都只写入该列表。`linkedProjectHashes` 保留为旧客户端与既有数据的兼容入口，解析时仍按目录生效；删除某个项目时，服务端先把其它项目对它的标识关联改写为目录关联（按目录去重并保留未知字段），因此项目列表删除不会使关联失效。省略列表时保留其原值，兼容只提交项目标识的旧客户端。原生 Agent 的系统提示词列出主项目、副项目及绝对路径；不拼接到用户消息。每轮执行合并两类长期关联与 `ChatRequest.linkedProjectHashes` 临时关联，按目录去重后最多 8 个，且不递归继承副项目的关联。不可用的长期关联不授予权限（目录关联的元数据保留供用户解除）；显式临时关联无效时返回错误。修改从下一轮生效，已开始的轮次沿用其目录快照。外部 ACP 引擎（包括 Codex）通过 `additionalDirectories` 接收相同的目录列表；会话预热、读取或修改配置与发送均解析默认关联项目和隔离分支目录，避免首次发送无故重建连接。临时关联仍在发送时合并，列表变化后重新建立或恢复会话。
+项目长期关联保存在主项目元数据中，旧记录缺省为空。`linkedProjectPaths` 是关联的规范形式，保存独立目录的绝对路径（解析符号链接和 Windows 目录联接），不创建项目记录，也不切换当前工作区；工作台里「选择已有项目」「选择文件夹」和输入路径都只写入该列表。`linkedProjectHashes` 保留为旧客户端与既有数据的兼容入口，解析时仍按目录生效；删除某个项目时，服务端先把其它项目对它的标识关联改写为目录关联（按目录去重并保留未知字段），因此项目列表删除不会使关联失效。省略列表时保留其原值，兼容只提交项目标识的旧客户端。原生 Agent 的系统提示词列出主项目和长期关联副项目的绝对路径。仅本轮新增的临时关联以名称和绝对路径追加到本轮用户消息的折叠上下文，并随消息写入历史。历史中的临时关联只是当时的上下文，工具权限始终以当前轮解析的目录为准。每轮执行合并两类长期关联与 `ChatRequest.linkedProjectHashes` 临时关联，按目录去重后最多 8 个，且不递归继承副项目的关联。不可用的长期关联不授予权限（目录关联的元数据保留供用户解除）；显式临时关联无效时返回错误。修改从下一轮生效，已开始的轮次沿用其目录快照。外部 ACP 引擎（包括 Codex）通过 `additionalDirectories` 接收相同的目录列表；会话预热、读取或修改配置与发送均解析默认关联项目和隔离分支目录，避免首次发送无故重建连接。临时关联仍在发送时合并，列表变化后重新建立或恢复会话。
 
 开启 `toolsRestrictWorkspace` 时，`write` / `edit` 接受主项目内相对路径，以及主项目或有效副项目内的绝对路径，仍检查符号链接越界。审批策略将这些目录视为工作区，`blockedPaths` 在各工作区继续生效。只读工具和 shell `cwd` 保持原有范围；关联不额外授予副项目的记忆、技能或插件配置。
 | GET `/loopra-md` | — | s |
@@ -317,14 +319,14 @@ GET `/sources`；GET `/search`（keyword* 空格 AND）；POST `/sources`（`{do
 | POST `/connectors/{id}/toggle` | `{enabled}` | `{enabled}` |
 | POST `/connectors/{id}/disconnect` | — | 删除字段与令牌，目录条目保留 |
 | GET / HEAD `/connectors/{id}/tools` | — | `{connected:b, tools:[{name,description}]}` |
-| GET / HEAD `/connectors/session` | q: sessionName*, workspaceHash? | 已连接连接器 `[{id,name,icon,enabled,override?,allowed?}]`，enabled 为会话生效值；智能体清单外条目返回 `allowed:false` 且 enabled 置 false |
+| GET / HEAD `/connectors/session` | q: sessionName?, workspaceHash?, customAgentId?（仅新会话） | 已连接的连接器及全局、项目 MCP 服务 `[{id,name,icon?,enabled,override?,allowed?,custom?,needsReauth?}]`。省略会话名时返回默认启用值。已停用的自定义服务可按会话启用。智能体清单外或需重新授权的条目显示为停用 |
 | PUT `/connectors/session` | `{sessionName*,workspaceHash?,id*,enabled}` | enabled 为 null 时清除覆盖；覆盖存会话 `.meta` 的 `connectors` 键（id→bool）；启用智能体清单外服务返回失败 |
 
 行为：
 
 - OAuth 经 go-sdk 授权码处理器：无 `client` 声明时动态客户端注册（client_name=Loopra），`"client":"user"` 时使用用户提交的 clientId/clientSecret；回调监听 `127.0.0.1` 随机端口，流程超时 5 分钟，完成后状态短暂保留供轮询。`excludeScopes` 在请求授权前被剔除。
 - 运行时（会话轮次）只使用已持久化的可刷新令牌源；资源返回 401/403 时不重新发起授权，连接器标记 `needs_reauth` 并被工具管线跳过，直至用户重新连接。
-- 会话生效启用值 = 会话覆盖 ?? 全局 enabled；`requires` 声明的可执行文件（node→npx、uv→uvx、python→python3/python、docker→docker）不可解析即拒绝连接，`missingRequirements` 返回缺失标签。连接器与自定义 MCP 服务同名时以连接器为准。
+- 默认沿用全局或项目配置，自定义 MCP 还会应用既有 Native 引擎偏好。会话级选择覆盖默认值；`requires` 声明的可执行文件（node→npx、uv→uvx、python→python3/python、docker→docker）不可解析即拒绝连接，`missingRequirements` 返回缺失标签。连接器与自定义 MCP 服务同名时以连接器为准。
 - 字段：`optional:true` 或声明 `default` 的字段可留空，缺省时应用默认值（默认值必须是非敏感值且同样过类型/CRLF 校验）；`type` 为 `url` 时校验完整 http(s) 地址，`path` 仅要求非空且不含 NUL/换行（相对路径按进程 cwd 解析，不做存在性/沙箱检查）；未声明字段被拒绝；仅当可选无默认字段独占一个 arg/env/header 值时，该值在缺省时整体省略，因此可选无默认占位符不得出现在 URL 查询或复合模板里。
 - `POST /chat/stream` 的 ChatRequest 可携带 `connectors:{id:bool}`，在构建该轮工具前合并进会话 `.meta` 的 `connectors` 覆盖，使尚无会话名的新会话首条消息即能携带连接器选择。
 

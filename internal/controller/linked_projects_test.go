@@ -2,7 +2,9 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -120,7 +122,11 @@ func TestProjectLinksPersistAndUpdateCachedRuntime(t *testing.T) {
 	if !reflect.DeepEqual(projectlinks.Hashes(meta), []string{linked}) || meta["path"] != s.workspaceRoot() {
 		t.Fatalf("saved metadata = %v", meta)
 	}
-	turn, err := view.prepareTurn(&chatRequest{SessionName: "linked", LinkedProjectHashes: []string{linked, other}})
+	baseline, err := view.prepareTurn(&chatRequest{SessionName: "linked"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn, err := view.prepareTurn(&chatRequest{SessionName: "linked", LinkedProjectHashes: []string{main, linked, other, other}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,14 +137,18 @@ func TestProjectLinksPersistAndUpdateCachedRuntime(t *testing.T) {
 		t.Fatalf("worker environment differs from lead prompt:\n%s\n---\n%s", turn.subRunner.Environment, turn.agent.Instruction())
 	}
 	for _, text := range []string{turn.agent.Instruction(), turn.subRunner.Environment} {
-		for _, want := range []string{"副项目: " + linkedName + "\n根目录: " + linkedPath, "副项目: " + otherName + "\n根目录: " + otherPath, "相对路径与默认命令工作目录均以主项目为准"} {
+		for _, want := range []string{"副项目: " + linkedName + "\n根目录: " + linkedPath, "相对路径与默认命令工作目录均以主项目为准"} {
 			if !strings.Contains(text, want) {
 				t.Fatalf("missing %q in system environment: %s", want, text)
 			}
 		}
 	}
-	if strings.Contains(turn.agent.Instruction(), "本轮关联项目") {
-		t.Fatal("legacy per-project prompt blocks still present")
+	if turn.agent.Instruction() != baseline.agent.Instruction() || turn.subRunner.Environment != baseline.subRunner.Environment {
+		t.Fatal("temporary links changed the system prompt")
+	}
+	note := turn.temporaryProjectContext
+	if strings.Count(note, "副项目: "+otherName+"\n根目录: "+otherPath) != 1 || strings.Contains(note, linkedPath) || turn.subRunner.TaskContext != note {
+		t.Fatalf("temporary project context = %q, delegation context = %q", note, turn.subRunner.TaskContext)
 	}
 	if s.memories != nil && !strings.Contains(turn.agent.Instruction(), memoryInstruction) {
 		t.Fatal("linked workspace prompt lost the memory instructions")
@@ -155,11 +165,90 @@ func TestProjectLinksPersistAndUpdateCachedRuntime(t *testing.T) {
 		t.Fatalf("unlink = %d %v", code, env)
 	}
 	next, err := turn.prepareTurn(&chatRequest{SessionName: "linked"})
-	if err != nil || len(next.linkedProjectRoots) != 0 {
+	if err != nil || len(next.linkedProjectRoots) != 0 || next.temporaryProjectContext != "" {
 		t.Fatalf("removed roots still active: %v, %v", next, err)
 	}
 	if strings.Contains(next.agent.Instruction(), linkedPath) || strings.Contains(next.agent.Instruction(), otherPath) {
 		t.Fatal("removed or temporary links leaked into the next system prompt")
+	}
+}
+
+func TestNativeTemporaryLinksExtendOnlyUserMessages(t *testing.T) {
+	type message struct {
+		Role    string `json:"role"`
+		Content string `json:"content"`
+	}
+	requests := make(chan []message, 3)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Messages []message `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		select {
+		case requests <- request.Messages:
+		default:
+			http.Error(w, "unexpected extra model request", http.StatusBadRequest)
+			return
+		}
+		streamDone(w)
+	}))
+	t.Cleanup(upstream.Close)
+	ts, key, s, home := parityServer(t, upstream.URL+"/v1")
+	path := filepath.Join(home, "temporary-project")
+	hash := addProject(t, ts, key, path)
+	const sessionName = "temporary-links"
+	send := func(text string, hashes ...string) []message {
+		t.Helper()
+		raw, err := json.Marshal(chatRequest{Message: text, SessionName: sessionName, WorkspaceHash: s.agent.App(), LinkedProjectHashes: hashes})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+"/api/chat/stream", strings.NewReader(string(raw)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Loopra-Key", key)
+		resp, err := ts.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		for _, event := range parseSSE(t, readAll(t, resp)) {
+			if event["type"] == "error" {
+				t.Fatalf("turn failed: %v", event)
+			}
+		}
+		select {
+		case messages := <-requests:
+			return messages
+		default:
+			t.Fatal("turn did not call the model")
+			return nil
+		}
+	}
+	first := send("Establish a stable prefix")
+	const body = "Find the entry point.\n\n```loopra-attachments\n[{\"name\":\"notes.txt\",\"text\":\"details\"}]\n```"
+	second := send("````折叠块\nQuoted ``` and file references\n````\n\n"+body, hash)
+	third := send("Continue without an association")
+	if len(first) < 2 || first[0].Role != "system" || len(second) <= len(first) || len(third) <= len(second) ||
+		!reflect.DeepEqual(first, second[:len(first)]) || !reflect.DeepEqual(second, third[:len(second)]) {
+		t.Fatal("selecting or clearing a temporary project changed the model request prefix")
+	}
+	linked := second[len(second)-1]
+	contextText, userBody, ok := splitLeadingUserContext(linked.Content)
+	if linked.Role != "user" || !ok || userBody != body || !strings.Contains(contextText, "根目录: "+path) ||
+		!strings.Contains(contextText, "Quoted ``` and file references") {
+		t.Fatalf("augmented user message = %+v", linked)
+	}
+	if last := third[len(third)-1]; last.Role != "user" || last.Content != "Continue without an association" {
+		t.Fatalf("next user message = %+v", last)
+	}
+	messages := s.sessionMessages(t.Context(), sessionName)
+	if len(messages) < 3 || messages[2]["role"] != "user" || messages[2]["content"] != linked.Content {
+		t.Fatalf("history did not retain the augmented user message: %v", messages)
 	}
 }
 

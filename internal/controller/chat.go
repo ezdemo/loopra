@@ -261,6 +261,14 @@ func (s *Controller) runTurn(ctx context.Context, sse *sseWriter, req *chatReque
 		sse.done()
 	}()
 	content := userContent(req.Message, req.Images)
+	if note := s.temporaryProjectContext; note != "" && !agentpkg.IsCompactCommand(content) {
+		text := prependUserContext(req.Message, note)
+		if req.Message != "" {
+			content.Parts[0].Text = text
+		} else {
+			content.Parts = append([]*genai.Part{{Text: text}}, content.Parts...)
+		}
+	}
 	usage := &usageTotals{}
 	for {
 		pendings, final := s.driveTurn(ctx, sse, sess, req2Session(req), content, usage)

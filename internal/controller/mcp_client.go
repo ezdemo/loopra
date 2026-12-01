@@ -1,11 +1,13 @@
 package controller
 
 import (
+	"cmp"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -70,6 +72,7 @@ func (s *Controller) configuredMcpServers() []McpServer {
 		}
 		out = append(out, server)
 	}
+	slices.SortFunc(out, func(a, b McpServer) int { return cmp.Compare(a.Name, b.Name) })
 	return out
 }
 
@@ -119,6 +122,7 @@ func (s *Controller) mergeRequestConnectors(session string, connectors map[strin
 		return
 	}
 	profile := s.turnProfile(session)
+	servers := s.configuredMcpServers()
 	s.sessionMetaUpdate(session, func(meta map[string]any) {
 		overrides, _ := meta["connectors"].(map[string]any)
 		if overrides == nil {
@@ -133,7 +137,7 @@ func (s *Controller) mergeRequestConnectors(session string, connectors map[strin
 				continue
 			}
 			// 聊天请求同样可以带自定义 MCP 服务名。
-			if _, ok := s.mcpFind(id); ok {
+			if slices.ContainsFunc(servers, func(server McpServer) bool { return server.Name == id }) {
 				overrides[id] = enabled
 			}
 		}

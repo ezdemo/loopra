@@ -151,6 +151,7 @@ func (s *Controller) sessionFork(w http.ResponseWriter, r *http.Request, name st
 	}
 	conn.PrepareSetup()
 	defer conn.FinishSetup("", nil)
+	conn.SetMCPServers(s.acpMcpServers(agentID))
 	dirs := append([]string(nil), s.linkedProjectRoots...)
 	forked, err := conn.Client().ForkSession(r.Context(), remote, conn.Dir(), dirs, point.meta)
 	if err != nil && !forkUnavailable(err) {

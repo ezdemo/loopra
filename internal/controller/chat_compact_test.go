@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -51,8 +52,9 @@ func TestChatCompactCommandContract(t *testing.T) {
 			}
 			server := httptest.NewServer(ctrl.Handler())
 			t.Cleanup(func() { ctrl.Close(); server.Close() })
+			linked := addProject(t, server, key, filepath.Join(home, "temporary-project"))
 			req, err := http.NewRequest(http.MethodPost, server.URL+"/api/chat/stream",
-				strings.NewReader(`{"message":"/compact","sessionName":"manual"}`))
+				strings.NewReader(fmt.Sprintf(`{"message":"/compact","sessionName":"manual","workspaceHash":%q,"linkedProjectHashes":[%q]}`, a.App(), linked)))
 			if err != nil {
 				t.Fatal(err)
 			}

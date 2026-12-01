@@ -18,6 +18,7 @@ type reuseHost struct {
 	workspace string
 	meta      map[string]map[string]any
 	linked    []string
+	servers   []any
 }
 
 func (h *reuseHost) App() string                     { return h.app }
@@ -47,7 +48,7 @@ func (h *reuseHost) SetMeta(name string, kv map[string]any) error {
 func (h *reuseHost) History(string) ([]map[string]any, error)        { return nil, nil }
 func (h *reuseHost) AppendTranscript(string, []map[string]any) error { return nil }
 func (h *reuseHost) SubSessionsDir(string) string                    { return "" }
-func (h *reuseHost) MCPServers(string) []any                         { return nil }
+func (h *reuseHost) MCPServers(string) []any                         { return h.servers }
 func (h *reuseHost) Permissions() *hitl.Registry                     { return nil }
 func (h *reuseHost) Elicitations() *hitl.ElicitationRegistry         { return nil }
 func (h *reuseHost) EnsureTitle(context.Context, string, string)     {}
@@ -107,6 +108,23 @@ func TestOpenSessionUsesConnLocalOptions(t *testing.T) {
 	}
 	if client.SessionID() != "mine" {
 		t.Fatalf("focused session = %q", client.SessionID())
+	}
+}
+
+func TestAcquireRefreshesIdleSessionWhenMCPChoicesChange(t *testing.T) {
+	stubReuseProvider(t, "codex")
+	host := &reuseHost{app: "app", workspace: `C:\work`}
+	manager := NewManager()
+	client := &Client{proc: &agentProcess{}, children: map[string]bool{}}
+	key := manager.key(host, "one")
+	manager.conns[key] = &Conn{name: "one", agentID: "codex", cwd: host.Workspace(), client: client, acpSession: "ses-1", live: true, busy: true}
+	host.servers = []any{map[string]any{"name": "connector", "type": "http", "url": "http://127.0.0.1:1"}}
+	if conn, err := manager.Acquire(t.Context(), host, "one", "codex", "test"); err != nil || conn == nil {
+		t.Fatalf("MCP change interrupted a busy session: %v", err)
+	}
+	manager.conns[key].setBusy(false)
+	if conn, err := manager.Acquire(t.Context(), host, "one", "codex", "test"); err == nil || conn != nil || manager.conns[key] != nil {
+		t.Fatal("MCP change reused a previously initialized session")
 	}
 }
 

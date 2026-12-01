@@ -79,6 +79,10 @@ const dismissEffect = app.body.statements.find(node => ts.isExpressionStatement(
 const pointerFunction = dismissEffect.expression.arguments[0].body.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'onPointer');
 const pointerCode = ts.transpileModule(pointerFunction.getText(appAst), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 const bindPointer = new Function('menu', 'setMenu', `${pointerCode}; return onPointer;`);
+const menuHandlerNames = ['toggleMenu', 'changeAgentMenu', 'changeComposerMenu'];
+const menuHandlers = app.body.statements.filter(node => ts.isFunctionDeclaration(node) && menuHandlerNames.includes(node.name?.text));
+const menuCode = ts.transpileModule(menuHandlers.map(node => node.getText(appAst)).join('\n'), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+const bindMenus = new Function('setMenu', 'setTerminal', `${menuCode}; return { ${menuHandlerNames.join(', ')} };`);
 
 function ruleBody(css, selector) {
   const pattern = new RegExp('^[ \\t]*' + selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\{([^}]*)\\}', 'm');
@@ -109,7 +113,7 @@ async function mount(rect, viewportHeight, clip, overrides = {}) {
   try {
     await act(async () => root.render(createElement(HomeView, {
       workspaces, workspace: 'h0', workspaceName: 'project-0', menuOpen: true,
-      onToggleMenu() {}, onSelect() {}, onManage() {}, engines: [], agentId: 'native', agentDisabled: false, onAgent() {},
+      onToggleMenu() {}, onSelect() {}, onManage() {}, engines: [], agentId: 'native', agentDisabled: false, onAgent() {}, agentMenuOpen: false, onAgentMenuChange() {},
       ...overrides,
     }, null)));
   } finally {
@@ -132,6 +136,7 @@ async function mountInteractive() {
   let managed = 0;
   function Harness() {
     const [menu, setMenu] = useState(null);
+    const { toggleMenu, changeAgentMenu, changeComposerMenu } = bindMenus(setMenu, () => {});
     useEffect(() => {
       const pointer = bindPointer(menu, setMenu);
       document.addEventListener('pointerdown', pointer);
@@ -139,19 +144,22 @@ async function mountInteractive() {
     }, [menu]);
     return createElement(HomeView, {
       workspaces, workspace: 'h0', workspaceName: 'project-0', menuOpen: menu === 'workspace',
-      onToggleMenu: () => setMenu(current => current === 'workspace' ? null : 'workspace'),
+      onToggleMenu: () => toggleMenu('workspace'),
       onSelect: hash => { selected.push(hash); setMenu(null); },
       onManage: () => { managed++; setMenu(null); },
       engines: [{ id: 'native', name: 'Loopra Native', available: true }],
-      agentId: 'native', agentDisabled: false, onAgent() {},
+      agentId: 'native', agentDisabled: false, onAgent() {}, agentMenuOpen: menu === 'agent', onAgentMenuChange: changeAgentMenu,
     }, createElement('div', { className: 'rich-composer', 'data-popover': '' },
       createElement('textarea', { 'aria-label': '输入消息' }),
-      createElement('button', { 'aria-label': '常用要求' }, '要求')));
+      createElement('button', { 'aria-label': '常用要求' }, '要求'),
+      createElement('button', { 'aria-label': '管理 MCP 服务', onClick: () => changeComposerMenu('mcp') }),
+      menu?.composer === 'mcp' && createElement('section', { 'aria-label': 'MCP 服务' })));
   }
   await act(async () => root.render(createElement(Harness)));
   return {
     container, selected, managed: () => managed,
     menu: () => container.querySelector('.workspace-selector > .workspace-menu'),
+    async activate(selector) { await act(async () => container.querySelector(selector).click()); },
     async pointer(target) { await act(async () => target.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true }))); },
     async click(selector) {
       const target = container.querySelector(selector);
@@ -204,6 +212,22 @@ test('switching between workspace and Agent menus leaves only the clicked menu o
     await view.click('.workspace-selector > button');
     assert.ok(view.menu());
     assert.ok(!view.container.querySelector('.agent-menu'), 'the workspace trigger is outside the Agent menu');
+  } finally { await view.close(); }
+});
+
+test('keyboard activation replaces the Agent and MCP menus in both directions', async () => {
+  const view = await mountInteractive();
+  const agent = () => view.container.querySelector('.agent-menu');
+  const mcp = () => view.container.querySelector('[aria-label="MCP 服务"]');
+  try {
+    await view.activate('[aria-label="管理 MCP 服务"]');
+    assert.ok(mcp());
+    await view.activate('[aria-label="选择 Agent"]');
+    assert.ok(agent());
+    assert.equal(mcp(), null);
+    await view.activate('[aria-label="管理 MCP 服务"]');
+    assert.ok(mcp());
+    assert.equal(agent(), null);
   } finally { await view.close(); }
 });
 

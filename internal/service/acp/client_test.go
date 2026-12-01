@@ -503,6 +503,14 @@ func TestSupportedMCPSkipsUndeclaredHTTP(t *testing.T) {
 	}
 }
 
+func TestConnectorRelayUsesSSEForSSEOnlyAgent(t *testing.T) {
+	server := map[string]any{"type": "http", "name": "connector", "url": "http://127.0.0.1:1/http", "sseFallbackURL": "http://127.0.0.1:1/sse"}
+	got := supportedMCP(AgentCapabilities{MCPCapabilities: map[string]any{"sse": true}}, []any{server})
+	if len(got) != 1 || got[0].(map[string]any)["type"] != "sse" || got[0].(map[string]any)["url"] != server["sseFallbackURL"] || server["type"] != "http" {
+		t.Fatalf("SSE definitions = %v", got)
+	}
+}
+
 func TestCompareFile(t *testing.T) {
 	oldText := "a\nb\nc\n"
 	change := CompareFile("x.txt", &oldText, "a\nB\nc\nd\n")

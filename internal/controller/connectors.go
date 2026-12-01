@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -244,7 +245,7 @@ func (s *Controller) connectorFlow(w http.ResponseWriter, r *http.Request, actio
 // connectorSessionStore 返回会话所属工作区的会话文件存储；
 // workspaceHash 为空时沿用当前运行时的会话目录。
 func (s *Controller) connectorSessionStore(workspaceHash string) *sessfiles.Store {
-	if workspaceHash == "" {
+	if workspaceHash == "" || s.agent != nil {
 		return s.sessionFiles()
 	}
 	return sessfiles.Open(s.home, workspaceHash)
@@ -279,11 +280,16 @@ func (s *Controller) connectorSessionProfile(workspaceHash string, meta map[stri
 func (s *Controller) connectorSession(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
-		session := r.URL.Query().Get("sessionName")
-		store := s.connectorSessionStore(r.URL.Query().Get("workspaceHash"))
-		meta := store.ReadMeta(session)
+		query := r.URL.Query()
+		session, workspaceHash := query.Get("sessionName"), query.Get("workspaceHash")
+		meta := map[string]any{}
+		if session != "" {
+			meta = s.connectorSessionStore(workspaceHash).ReadMeta(session)
+		} else {
+			meta["customAgentId"] = query.Get("customAgentId")
+		}
 		overrides := connectorMetaOverrides(meta)
-		profile := s.connectorSessionProfile(r.URL.Query().Get("workspaceHash"), meta)
+		profile := s.connectorSessionProfile(workspaceHash, meta)
 		out := []map[string]any{}
 		for _, conn := range s.connectors.Catalog().Connectors {
 			view := s.connectors.View(conn.ID)
@@ -292,6 +298,7 @@ func (s *Controller) connectorSession(w http.ResponseWriter, r *http.Request) {
 			}
 			entry := map[string]any{
 				"id": conn.ID, "name": conn.Name, "icon": conn.Icon, "enabled": view.Enabled,
+				"needsReauth": view.Status == connector.StatusNeedsReauth,
 			}
 			if override, ok := overrides[conn.ID]; ok {
 				entry["override"] = override
@@ -301,17 +308,17 @@ func (s *Controller) connectorSession(w http.ResponseWriter, r *http.Request) {
 				entry["allowed"] = false
 				entry["enabled"] = false
 			}
+			if view.Status == connector.StatusNeedsReauth {
+				entry["enabled"] = false
+			}
 			out = append(out, entry)
 		}
-		for _, server := range s.mcpView() {
+		for _, server := range s.configuredMcpServers() {
 			// 与目录同名的内置连接器优先，不重复列出。
 			if _, builtin := s.connectors.Catalog().Find(server.Name); builtin {
 				continue
 			}
 			override, overridden := overrides[server.Name]
-			if !server.Enabled && !overridden {
-				continue
-			}
 			entry := map[string]any{
 				"id": server.Name, "name": server.Name, "custom": true,
 				"enabled": server.Enabled,
@@ -340,7 +347,7 @@ func (s *Controller) connectorSession(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, ok := s.connectors.Catalog().Find(body.ID); !ok {
 			// 目录外的 id 允许匹配已存在的自定义 MCP 服务名。
-			if _, found := s.mcpFind(body.ID); !found {
+			if !slices.ContainsFunc(s.configuredMcpServers(), func(server McpServer) bool { return server.Name == body.ID }) {
 				writeFail(w, http.StatusBadRequest, "连接器不存在: "+body.ID)
 				return
 			}

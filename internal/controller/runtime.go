@@ -49,6 +49,8 @@ type runtimeState struct {
 	schedules     map[string]*schedule.Store
 	metadata      *modelMetadataCache
 	updater       *updateJob
+
+	connectorRelay acpConnectorRelay
 }
 
 type runtimeContextKey struct{}
@@ -323,7 +325,7 @@ func (s *Controller) systemInstructionFor(workspace, hash string, projects []lin
 }
 
 func workspaceRequest(path string) bool {
-	for _, prefix := range []string{"/api/chat", "/api/agent/", "/api/sessions", "/api/git/", "/api/files/", "/api/snapshots", "/api/schedules", "/api/sub-sessions", "/api/agent-engines/", "/api/shell-terminal/"} {
+	for _, prefix := range []string{"/api/chat", "/api/agent/", "/api/sessions", "/api/git/", "/api/files/", "/api/snapshots", "/api/schedules", "/api/sub-sessions", "/api/agent-engines/", "/api/shell-terminal/", "/api/connectors/session"} {
 		if strings.HasPrefix(path, prefix) {
 			return true
 		}

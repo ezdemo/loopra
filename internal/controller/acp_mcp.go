@@ -1,29 +1,35 @@
 package controller
 
-import "path/filepath"
+import (
+	"maps"
+	"slices"
 
-// acpMcpServers 返回该 Agent 启用且可转换的 MCP 定义
-// （Java AcpMcpServers.managed(workspace, agentId)）：全局定义被项目定义覆盖，
-// Agent 级开关优先于定义自身的 enabled。
+	"github.com/ezdemo/looprax/internal/infrastructure/logging"
+)
+
+// acpMcpServers 只透传该 Agent 明确启用且可转换的 MCP 定义。
 func (s *Controller) acpMcpServers(agentID string) []any {
 	choices := s.engineMcpPreferences().Agents[agentID]
-	merged := map[string]McpServer{}
-	for _, server := range s.mcpView() {
-		merged[server.Name] = server
+	if len(choices) == 0 {
+		return []any{}
 	}
-	for _, server := range projectMcpServers(filepath.Join(s.workspaceRoot(), ".loopra", "mcp-servers.json")) {
-		merged[server.Name] = server
-	}
+	merged := s.engineMcpEntries(agentID)
 	out := make([]any, 0, len(merged))
-	for name, server := range merged {
-		enabled := server.Enabled
-		if choice, ok := choices[name]; ok {
-			enabled = choice
-		}
-		if !enabled {
+	for _, name := range slices.Sorted(maps.Keys(merged)) {
+		if !choices[name] {
 			continue
 		}
-		if definition, ok := acpMcpDefinition(name, server); ok {
+		entry := merged[name]
+		if entry.Source == "connector" {
+			definition, err := s.state.connectorRelay.definition(s.state.root, agentID, name)
+			if err != nil {
+				logging.Warnf("acp", "connector relay %s: %v", name, err)
+				continue
+			}
+			out = append(out, definition)
+			continue
+		}
+		if definition, ok := acpMcpDefinition(name, entry.Server); ok {
 			out = append(out, definition)
 		}
 	}
@@ -81,8 +87,8 @@ func acpMcpDefinition(name string, server McpServer) (map[string]any, bool) {
 // mcpKeyValues 把 map 渲染成 ACP 的 [{name,value}] 数组。
 func mcpKeyValues(values map[string]string) []any {
 	out := make([]any, 0, len(values))
-	for key, value := range values {
-		out = append(out, map[string]any{"name": key, "value": value})
+	for _, key := range slices.Sorted(maps.Keys(values)) {
+		out = append(out, map[string]any{"name": key, "value": values[key]})
 	}
 	return out
 }

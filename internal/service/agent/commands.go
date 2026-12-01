@@ -15,7 +15,8 @@ import (
 	"google.golang.org/genai"
 )
 
-func isCompactCommand(msg *genai.Content) bool {
+// IsCompactCommand reports whether the user content is the local /compact command.
+func IsCompactCommand(msg *genai.Content) bool {
 	return msg != nil && msg.Role == genai.RoleUser && len(msg.Parts) == 1 &&
 		msg.Parts[0] != nil && !msg.Parts[0].Thought && strings.TrimSpace(msg.Parts[0].Text) == "/compact"
 }

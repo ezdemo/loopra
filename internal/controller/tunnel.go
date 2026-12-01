@@ -188,6 +188,9 @@ func (s *Controller) Close() error {
 	s.tasks.Stop()
 	s.abortAll()
 	s.acp.CloseAll()
+	if err := s.state.connectorRelay.close(); err != nil {
+		errs = append(errs, err)
+	}
 	if s.mobileRelay != nil {
 		s.mobileRelay.wait()
 	}

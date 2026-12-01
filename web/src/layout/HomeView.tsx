@@ -24,6 +24,8 @@ type HomeViewProps = {
   engines: AgentEngine[];
   agentId: string;
   agentDisabled: boolean;
+  agentMenuOpen: boolean;
+  onAgentMenuChange: (open: boolean) => void;
   onAgent: (id: string) => void;
   /** 项目工作区可选的自定义智能体角色（绑定到新会话）。 */
   agents?: CustomAgent[];
@@ -39,7 +41,7 @@ type HomeViewProps = {
 };
 
 export default function HomeView({ workspaces, workspacesLoading, enginesLoading, workspace, workspaceName, chatMode, disabledReason, menuOpen, onToggleMenu, onSelect, onManage,
-  engines, agentId, agentDisabled, onAgent, agents, customAgentId, onSelectAgent, onRefreshEngines, isolation, tui, onTaskToolbarMount, children }: HomeViewProps) {
+  engines, agentId, agentDisabled, agentMenuOpen, onAgentMenuChange, onAgent, agents, customAgentId, onSelectAgent, onRefreshEngines, isolation, tui, onTaskToolbarMount, children }: HomeViewProps) {
   const { t } = useTranslation();
   // The menu opens upward by default. It is capped to the room above (the list
   // scrolls inside) and only flips below the anchor when the top of the window
@@ -61,7 +63,7 @@ export default function HomeView({ workspaces, workspacesLoading, enginesLoading
           <hr /><button onClick={onManage}><FolderPlus size="1rem" />{t('nav.manageProjects')}</button>
         </Popup>
       </div>}
-      {enginesLoading ? <div className="welcome-selector-loading" role="status" aria-label={t('nav.loadingAgents')}><LoadingSkeleton className="skeleton-selector-icon" /><LoadingSkeleton className="skeleton-selector-text" /></div> : <AgentSwitcher engines={engines} agentId={agentId} disabled={agentDisabled} disabledReason={disabledReason || (chatMode ? t('nav.chatModeNativeOnly') : undefined)} onSelect={onAgent} onRefreshEngines={onRefreshEngines} agents={agents} customAgentId={customAgentId} onSelectAgent={onSelectAgent} />}
+      {enginesLoading ? <div className="welcome-selector-loading" role="status" aria-label={t('nav.loadingAgents')}><LoadingSkeleton className="skeleton-selector-icon" /><LoadingSkeleton className="skeleton-selector-text" /></div> : <AgentSwitcher engines={engines} agentId={agentId} disabled={agentDisabled} disabledReason={disabledReason || (chatMode ? t('nav.chatModeNativeOnly') : undefined)} open={agentMenuOpen} onOpenChange={onAgentMenuChange} onSelect={onAgent} onRefreshEngines={onRefreshEngines} agents={agents} customAgentId={customAgentId} onSelectAgent={onSelectAgent} />}
       <div className="welcome-task-toolbar" ref={onTaskToolbarMount} />
       {tui && <button type="button" className="isolation-switch welcome-tui" disabled={tui.disabled} title={tui.disabledReason || t('nav.tuiNewSession')} onClick={tui.onToggle}><Keyboard size="0.875rem" /><span className="isolation-text">{t('nav.tuiMode')}</span></button>}
       {workspacesLoading ? <div className="welcome-selector-loading welcome-isolation-loading" role="status" aria-label={t('nav.loadingBranches')}><LoadingSkeleton className="skeleton-isolation" /></div> : isolation}

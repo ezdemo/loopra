@@ -79,6 +79,52 @@ func TestMcpServersCRUD(t *testing.T) {
 	}
 }
 
+func TestACPConfiguredMcpRequiresAgentOptIn(t *testing.T) {
+	ts, key, s, _ := parityServer(t, "")
+	status, response := call(t, ts, http.MethodPost, "/api/mcp/servers/add", key,
+		map[string]any{"name": "global-tools", "type": "stdio", "command": "global-fixture"})
+	if status != http.StatusOK || response["success"] != true {
+		t.Fatalf("add global server: %d %v", status, response)
+	}
+	projectConfig := filepath.Join(s.workspaceRoot(), ".loopra")
+	if err := os.MkdirAll(projectConfig, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projectConfig, "mcp-servers.json"), []byte(`{"mcpServers":{"project-tools":{"command":"project-fixture"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	checkSettings := func(agent string, want map[string]bool) {
+		t.Helper()
+		_, response := call(t, ts, http.MethodGet, "/api/agent-engines/mcp?agentId="+agent, key, nil)
+		items := response["data"].([]any)
+		if len(items) != len(want) {
+			t.Fatalf("%s MCP choices: %v", agent, items)
+		}
+		for _, item := range items {
+			entry := item.(map[string]any)
+			enabled, ok := want[entry["name"].(string)]
+			if !ok || entry["configuredEnabled"] != true || entry["enabled"] != enabled {
+				t.Fatalf("%s MCP choice: %v", agent, entry)
+			}
+		}
+	}
+	const agent = "claude-code"
+	checkSettings(agent, map[string]bool{"global-tools": false, "project-tools": false})
+	if servers := s.acpMcpServers(agent); len(servers) != 0 {
+		t.Fatalf("default ACP MCP servers: %v", servers)
+	}
+	call(t, ts, http.MethodPut, "/api/agent-engines/mcp", key, map[string]any{"agentId": agent, "name": "project-tools", "enabled": true})
+	checkSettings(agent, map[string]bool{"global-tools": false, "project-tools": true})
+	if servers := s.acpMcpServers(agent); len(servers) != 1 || servers[0].(map[string]any)["name"] != "project-tools" {
+		t.Fatalf("selected ACP MCP servers: %v", servers)
+	}
+	if servers := s.acpMcpServers("codex"); len(servers) != 0 {
+		t.Fatalf("selection leaked to another Agent: %v", servers)
+	}
+	checkSettings("native", map[string]bool{"global-tools": true, "project-tools": true})
+}
+
 func TestMcpJavaFileInteroperability(t *testing.T) {
 	// 由 Java/外部工具写入、同时包含两种格式的文件
 	home := t.TempDir()

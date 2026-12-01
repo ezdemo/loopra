@@ -78,6 +78,8 @@ type Runner struct {
 	Registry *tools.Registry
 	// Environment describes the actual workspace and shell inherited from the parent.
 	Environment string
+	// TaskContext is inherited for the current delegation as part of its user message.
+	TaskContext string
 	// SubDir 是某个父会话的 .sub 目录。
 	SubDir func(parentSession string) string
 	// TimeoutSec 限制单次子运行时长（SubAgentTimeoutSec）。
@@ -240,6 +242,9 @@ func (r *Runner) run(ctx context.Context, parentSession, name, task, instruction
 		instruction = subInstruction(profile.Instructions, instructions)
 	}
 	instruction += "\n\n" + r.Environment
+	if r.TaskContext != "" {
+		message += "\n\n" + r.TaskContext
+	}
 	contextRuntime, err := loopraagent.NewContextRuntime(llm, contextConfig, agentName)
 	if err != nil {
 		return Result{}, err

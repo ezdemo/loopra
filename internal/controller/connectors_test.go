@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -98,6 +100,102 @@ func TestConnectorTokenConnectSuccess(t *testing.T) {
 	data, _ := resp.Data.(map[string]any)
 	if data["status"] != "connected" || data["toolCount"].(float64) != 1 {
 		t.Fatalf("data = %v", data)
+	}
+}
+
+func TestACPConnectorPassthroughRelaysToolsAndRevokesAccess(t *testing.T) {
+	const credential = "test-connector-secret"
+	upstream := newTokenMcpServer(t, credential)
+	s, _ := newConnectorTestController(t, upstream.URL+"/mcp")
+	t.Cleanup(func() {
+		if err := s.state.connectorRelay.close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if status, response := callAPI(t, s, http.MethodPost, "/api/connectors/tok/connect", `{"fields":{"token":"`+credential+`"}}`); status != http.StatusOK {
+		t.Fatalf("connect: %d %+v", status, response)
+	}
+	settings := func(method, body string) []map[string]any {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(method, "/api/agent-engines/mcp?agentId=claude-code", strings.NewReader(body))
+		s.engineMcpSettings(rec, req)
+		var response struct{ Data []map[string]any }
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &response) != nil || strings.Contains(rec.Body.String(), credential) {
+			t.Fatalf("ACP MCP settings: %d %s", rec.Code, rec.Body.String())
+		}
+		return response.Data
+	}
+	items := settings(http.MethodGet, "")
+	if len(items) != 1 || items[0]["source"] != "connector" || items[0]["displayName"] != "令牌服务" || items[0]["enabled"] != false {
+		t.Fatalf("connected service choices = %v", items)
+	}
+	if len(s.acpMcpServers("claude-code")) != 0 {
+		t.Fatal("forwarded connector without an Agent override")
+	}
+	items = settings(http.MethodPut, `{"agentId":"claude-code","name":"tok","enabled":true}`)
+	if items[0]["enabled"] != true || len(s.acpMcpServers("codex")) != 0 {
+		t.Fatal("connector choice was not scoped to the requested Agent")
+	}
+	servers := s.acpMcpServers("claude-code")
+	if len(servers) != 1 {
+		t.Fatalf("connector definitions = %d", len(servers))
+	}
+	definition := servers[0].(map[string]any)
+	raw, err := json.Marshal(definition)
+	if err != nil || strings.Contains(string(raw), credential) || strings.Contains(string(raw), upstream.URL) {
+		t.Fatal("upstream credentials or endpoint reached the ACP definition")
+	}
+	endpoint := definition["url"].(string)
+	parsed, err := url.Parse(endpoint)
+	if err != nil || parsed.Hostname() != "127.0.0.1" {
+		t.Fatalf("connector endpoint = %v, %v", parsed, err)
+	}
+	response, err := http.Get(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated relay = %d", response.StatusCode)
+	}
+	headers := map[string]string{}
+	for _, item := range definition["headers"].([]any) {
+		header := item.(map[string]any)
+		headers[header["name"].(string)] = header["value"].(string)
+	}
+	httpClient := &http.Client{Transport: headerTransport{Headers: headers}}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	var sessions []*mcp.ClientSession
+	for _, transport := range []mcp.Transport{
+		&mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: httpClient, MaxRetries: -1},
+		&mcp.SSEClientTransport{Endpoint: definition["sseFallbackURL"].(string), HTTPClient: httpClient},
+	} {
+		client := mcp.NewClient(&mcp.Implementation{Name: "test-agent", Version: "1"}, nil)
+		session, err := client.Connect(ctx, transport, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer session.Close()
+		sessions = append(sessions, session)
+		list, err := session.ListTools(ctx, nil)
+		if err != nil || len(list.Tools) != 1 || list.Tools[0].Name != "ping" {
+			t.Fatalf("relay list tools: %v, %v", list, err)
+		}
+		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "ping"})
+		if err != nil || result.IsError || len(result.Content) != 1 || result.Content[0].(*mcp.TextContent).Text != "pong" {
+			t.Fatalf("relay ping: %v, %v", result, err)
+		}
+	}
+	settings(http.MethodPut, `{"agentId":"claude-code","name":"tok","enabled":false}`)
+	if len(s.acpMcpServers("claude-code")) != 0 {
+		t.Fatal("disabled connector still forwarded")
+	}
+	for _, session := range sessions {
+		if _, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "ping"}); err == nil {
+			t.Fatal("previous session still authorized after disabling the connector")
+		}
 	}
 }
 
@@ -434,17 +532,20 @@ func TestConnectorSessionIncludesCustom(t *testing.T) {
 		t.Fatalf("session list: %v", resp)
 	}
 	items, _ := resp.Data.([]any)
-	var found map[string]any
+	var found, disabled map[string]any
 	for _, raw := range items {
 		if m, _ := raw.(map[string]any); m["id"] == "my-mcp" {
 			found = m
 		}
 		if m, _ := raw.(map[string]any); m["id"] == "off-mcp" {
-			t.Fatalf("globally disabled custom server must not appear: %v", m)
+			disabled = m
 		}
 	}
 	if found == nil || found["custom"] != true || found["enabled"] != true {
 		t.Fatalf("custom entry = %v", found)
+	}
+	if disabled == nil || disabled["enabled"] != false {
+		t.Fatalf("disabled custom entry = %v", disabled)
 	}
 
 	// PUT 接受自定义服务名。
@@ -459,6 +560,61 @@ func TestConnectorSessionIncludesCustom(t *testing.T) {
 	code, resp = callAPI(t, s, http.MethodPut, "/api/connectors/session", `{"sessionName":"sess","id":"nope","enabled":true}`)
 	if code != http.StatusBadRequest {
 		t.Fatalf("unknown id accepted: %v", resp)
+	}
+}
+
+func TestConnectorSessionUsesWorkspaceMcpAndSessionOverrides(t *testing.T) {
+	upstream := newTokenMcpServer(t, "")
+	ts, key, s, home := parityServer(t, "")
+	project := filepath.Join(home, "mcp-project")
+	hash := addProject(t, ts, key, project)
+	settings := filepath.Join(project, ".loopra")
+	if err := os.MkdirAll(settings, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const name = "project-tools"
+	if err := os.WriteFile(filepath.Join(settings, "mcp-servers.json"), []byte(`{"servers":[{"name":"project-tools","type":"streamable","url":"`+upstream.URL+`/mcp","enabled":false}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	read := func(workspace, session string) map[string]any {
+		t.Helper()
+		code, env := call(t, ts, http.MethodGet, "/api/connectors/session?workspaceHash="+workspace+"&sessionName="+session, key, nil)
+		if code != http.StatusOK {
+			t.Fatalf("MCP list = %d %v", code, env)
+		}
+		for _, raw := range env["data"].([]any) {
+			if item := raw.(map[string]any); item["id"] == name {
+				return item
+			}
+		}
+		return nil
+	}
+	if draft := read(hash, ""); draft["enabled"] != false {
+		t.Fatalf("project MCP missing from draft choices: %v", draft)
+	}
+	if other := read(s.agent.App(), ""); other != nil {
+		t.Fatalf("other workspace listed project MCP: %v", other)
+	}
+	code, env := call(t, ts, http.MethodPut, "/api/connectors/session", key, map[string]any{
+		"workspaceHash": hash, "sessionName": "existing", "id": name, "enabled": true,
+	})
+	if code != http.StatusOK || read(hash, "existing")["enabled"] != true || read(hash, "")["enabled"] != false {
+		t.Fatalf("session override = %d %v", code, env)
+	}
+	view, err := s.projectRuntime(hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view.mergeRequestConnectors("new", map[string]bool{name: true})
+	set, closers := view.turnMcpSets("new")
+	defer func() {
+		for _, closer := range closers {
+			_ = closer.Close()
+		}
+	}()
+	result, err := set.Search(newConnectorToolCtx("new"), toolsearch.SearchInput{Query: "ping"})
+	if err != nil || len(result.Tools) != 1 || result.Tools[0].Server != name {
+		t.Fatalf("first-turn project MCP search = %+v, %v", result, err)
 	}
 }
 

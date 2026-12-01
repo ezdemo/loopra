@@ -49,7 +49,7 @@ When the selected summary region exactly matches a previously sent history prefi
 
 Missing snapshots, non-prefix selections, changed request hooks, changed schemas, or different scopes fall back to ADK transcript summarization. Fallback summaries retain exact facts without truncating transcript parts. Both paths use a 60-second deadline, validate that the resulting checkpoint is shorter, honor the `compact` plugin hook, and leave history unchanged on failure. A failed attempt is not repeated within the same native invocation.
 
-Prefix eligibility is not proof of a provider cache hit. Replacing old history still changes future requests from the first changed token. First-seen tool projections avoid repeatedly changing old outputs, while unchanged prefixes remain eligible for reuse.
+Prefix eligibility is not proof of a provider cache hit. Replacing old history still changes future requests from the first changed token. First-seen tool projections avoid repeatedly changing old outputs, while unchanged prefixes remain eligible for reuse. Temporary projects selected in the composer are recorded in the current user message so that changing the selection preserves the system instruction and existing history prefix.
 
 ## Diagnostics
 

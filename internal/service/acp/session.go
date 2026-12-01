@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -101,6 +102,7 @@ type Conn struct {
 	options    []ConfigOption
 	live       bool
 	linkedDirs string
+	mcpServers []any
 	turn       *acpTurn
 	running    bool
 	busy       bool
@@ -202,6 +204,18 @@ func (c *Conn) PrepareSetup() {
 		c.setupHeld = true
 	}
 	c.client.beginAccept(c)
+}
+
+// SetMCPServers is called under the process setup lock before a session is opened.
+func (c *Conn) SetMCPServers(servers []any) {
+	client := c.Client()
+	if client == nil {
+		return
+	}
+	client.SetMcpServers(client.SupportedMCP(servers))
+	c.mu.Lock()
+	c.mcpServers = servers
+	c.mu.Unlock()
 }
 
 // FinishSetup 结束 PrepareSetup 持有的进程锁。空 id 不会清掉已绑定的会话。
@@ -498,7 +512,12 @@ func (m *Manager) Acquire(ctx context.Context, host SessionHost, name, agentID, 
 		if conn.live && host != nil && conn.linkedDirs != linkedDirsKey(host.LinkedDirs()) {
 			usable = false
 		}
+		checkMCP := usable && conn.live && !conn.busy && !conn.running && host != nil
+		currentMCP := conn.mcpServers
 		conn.mu.Unlock()
+		if checkMCP && !slices.EqualFunc(currentMCP, host.MCPServers(agentID), reflect.DeepEqual) {
+			usable = false
+		}
 		if usable {
 			if m.blockedByOther(conn) {
 				m.detachClient(conn)
@@ -586,7 +605,7 @@ func (m *Manager) start(ctx context.Context, host SessionHost, key, name, agentI
 	m.starting[rtKey] = start
 	m.mu.Unlock()
 
-	client, err := m.launchClient(ctx, host, agentID, version, host.Workspace())
+	client, err := m.launchClient(ctx, agentID, version, host.Workspace())
 	m.mu.Lock()
 	delete(m.starting, rtKey)
 	start.client = client
@@ -600,7 +619,7 @@ func (m *Manager) start(ctx context.Context, host SessionHost, key, name, agentI
 	return m.attach(key, name, agentID, host.Workspace(), rtKey, client), nil
 }
 
-func (m *Manager) launchClient(ctx context.Context, host SessionHost, agentID, version, cwd string) (*Client, error) {
+func (m *Manager) launchClient(ctx context.Context, agentID, version, cwd string) (*Client, error) {
 	provider, ok := Lookup(agentID)
 	if !ok {
 		return nil, fmt.Errorf("Agent 引擎不可用: %s", agentID)
@@ -633,7 +652,6 @@ func (m *Manager) launchClient(ctx context.Context, host SessionHost, agentID, v
 			}
 		}
 	}
-	client.SetMcpServers(client.SupportedMCP(host.MCPServers(agentID)))
 	return client, nil
 }
 
@@ -803,6 +821,7 @@ func (m *Manager) OpenSession(ctx context.Context, host SessionHost, name string
 	}
 	conn.client.beginAccept(conn)
 	defer func() { conn.client.endAccept(conn.SessionID()) }()
+	conn.SetMCPServers(host.MCPServers(conn.agentID))
 	meta := host.Meta(name)
 	remote := strOr(meta, "acpSessionId", "")
 	if remote == "" {

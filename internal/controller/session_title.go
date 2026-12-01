@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"regexp"
 	"strings"
 	"time"
 
@@ -13,8 +12,6 @@ import (
 	"github.com/ezdemo/looprax/internal/infrastructure/logging"
 	"github.com/ezdemo/looprax/internal/model/config"
 )
-
-var leadingTitleContext = regexp.MustCompile("^```折叠块[ \\t]*\\r?\\n[\\s\\S]*?\\r?\\n```(?:\\r?\\n)*")
 
 // sessionTitleBoundary 避开原文中出现的片段，确保外层边界唯一。
 func sessionTitleBoundary(source string) string {
@@ -32,7 +29,8 @@ func sessionTitleInput(source string) string {
 }
 
 func titleSource(text string) string {
-	return strings.TrimSpace(leadingTitleContext.ReplaceAllString(text, ""))
+	_, body, _ := splitLeadingUserContext(text)
+	return strings.TrimSpace(body)
 }
 
 func abbreviateTitle(text string) string {

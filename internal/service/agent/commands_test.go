@@ -200,17 +200,17 @@ func (m *cancelSummaryModel) GenerateContent(ctx context.Context, req *model.LLM
 
 func TestCompactCommandMatchesOnlyStandaloneText(t *testing.T) {
 	for _, text := range []string{"/compact", " /compact\n"} {
-		if !isCompactCommand(genai.NewContentFromText(text, genai.RoleUser)) {
+		if !IsCompactCommand(genai.NewContentFromText(text, genai.RoleUser)) {
 			t.Fatalf("command not recognized: %q", text)
 		}
 	}
 	for _, text := range []string{"/compactness", "/compact explain", "请解释 /compact", "```\n/compact\n```"} {
-		if isCompactCommand(genai.NewContentFromText(text, genai.RoleUser)) {
+		if IsCompactCommand(genai.NewContentFromText(text, genai.RoleUser)) {
 			t.Fatalf("ordinary text recognized as command: %q", text)
 		}
 	}
-	if isCompactCommand(genai.NewContentFromText("/compact", genai.RoleModel)) ||
-		isCompactCommand(&genai.Content{Role: genai.RoleUser, Parts: []*genai.Part{{Text: "/compact"}, {InlineData: &genai.Blob{MIMEType: "image/png", Data: []byte{1}}}}}) {
+	if IsCompactCommand(genai.NewContentFromText("/compact", genai.RoleModel)) ||
+		IsCompactCommand(&genai.Content{Role: genai.RoleUser, Parts: []*genai.Part{{Text: "/compact"}, {InlineData: &genai.Blob{MIMEType: "image/png", Data: []byte{1}}}}}) {
 		t.Fatal("non-command content recognized as command")
 	}
 }

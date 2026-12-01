@@ -101,6 +101,8 @@ type Controller struct {
 	agentStore         *customagent.Store
 	connectors         *connector.Service
 	profile            *customagent.Agent // 非 nil 表示这是一个自定义智能体的运行时视图
+
+	temporaryProjectContext string // 只在派生的轮次视图使用。
 }
 
 // Options 配置服务端。
@@ -394,6 +396,7 @@ func (s *Controller) installTurnSubRunner(sidekick, sidekickEffort, scope string
 		Config:      s.cfg,
 		Workspace:   s.agent.App(),
 		Environment: workspaceEnvironment(s.workspaceRoot(), projects),
+		TaskContext: s.temporaryProjectContext,
 		BuildModel: func(channelID, modelName, reasoningEffort string) (model.LLM, error) {
 			if s.cfg == nil {
 				return nil, fmt.Errorf("no config")

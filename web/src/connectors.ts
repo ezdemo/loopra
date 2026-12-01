@@ -53,7 +53,7 @@ export type ConnectorsList = {
 };
 
 export type ConnectorFlowView = { status: 'pending' | 'connected' | 'failed' | 'cancelled'; error?: string };
-export type ConnectorSessionItem = { id: string; name: string; icon?: string; enabled: boolean; override?: boolean; custom?: boolean; allowed?: boolean };
+export type ConnectorSessionItem = { id: string; name: string; icon?: string; enabled: boolean; override?: boolean; custom?: boolean; allowed?: boolean; needsReauth?: boolean };
 
 // filterConnectors 按分类与搜索词（名称、说明、能力、标签）过滤。
 export function filterConnectors(connectors: ConnectorItem[], category: string, query: string): ConnectorItem[] {

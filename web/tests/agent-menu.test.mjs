@@ -14,7 +14,7 @@ const previous = new Map(Object.keys(globals).map(key => [key, Object.getOwnProp
 for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 after(() => { dom.window.close(); for (const [key, descriptor] of previous) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; } });
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const reactUrl = import.meta.resolve('react');
 const dataUrl = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
@@ -79,10 +79,12 @@ async function mount(rect, viewportHeight, props = {}) {
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
+  function Harness() {
+    const [open, setOpen] = useState(false);
+    return createElement(AgentSwitcher, { engines, agentId: 'native', disabled: false, onSelect() {}, open, onOpenChange: setOpen, ...props });
+  }
   try {
-    await act(async () => root.render(createElement(AgentSwitcher, {
-      engines, agentId: 'native', disabled: false, onSelect() {}, ...props,
-    })));
+    await act(async () => root.render(createElement(Harness)));
     await act(async () => { container.querySelector('.agent-selector > button').click(); });
   } finally {
     dom.window.Element.prototype.getBoundingClientRect = original;

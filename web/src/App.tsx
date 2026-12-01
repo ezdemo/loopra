@@ -36,7 +36,7 @@ import { mergeStoredSettings, toStoredSettings, type ClientSettings, type Stored
 import Search from './components/Search';
 import type { FileChange, Message, MessageDocument } from './chat';
 import { attachPendingChoices, chatNearBottom, chatScrollState, chatShouldFollowMessages, pinChatScroller, collectPendingChoices, isAskChoice, markChoices, runningBackgroundTools, unresolvedChoices, userMessageDock } from './chat';
-import Composer from './components/Composer';
+import Composer, { type ComposerMenu } from './components/Composer';
 import SessionOccupiedNotice from './components/SessionOccupiedNotice';
 import type { AcpCommand, AcpPlanEntry, AgentEngine } from './backend';
 import type { AgentConfigOption } from './agent-config';
@@ -179,7 +179,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   useEffect(() => {
     if (pluginPage && !pluginNav.some(item => item.id === pluginPage)) setPluginPage('');
   }, [pluginNav, pluginPage]);
-  const [menu, setMenu] = useState<string | null>(null);
+  const [menu, setMenu] = useState<string | { composer: ComposerMenu } | null>(null);
   const [draft, setDraft] = useState('');
   const [newAgentId, setNewAgentId] = useLocalState('agent-engine', 'native');
   // 新项目会话绑定的自定义智能体角色；仅项目工作区 + 内置引擎生效。
@@ -888,6 +888,13 @@ export default function App({ startupPending = false, initialServer }: { startup
     await selectSession(target.id, target);
   }
   function toggleMenu(name: string) { setMenu(current => current === name ? null : name); }
+  function changeAgentMenu(open: boolean) {
+    setMenu(current => open ? 'agent' : current === 'agent' ? null : current);
+  }
+  function changeComposerMenu(next: ComposerMenu | null) {
+    if (next) setTerminal(false);
+    setMenu(current => next ? { composer: next } : typeof current === 'string' ? current : null);
+  }
   function closeSurface() {
     setSkillsOpen(false); setSchedulesOpen(false); setBotsOpen(false); setPluginPage(''); setSettingsOpen(false); setMenu(null);
   }
@@ -1426,7 +1433,7 @@ export default function App({ startupPending = false, initialServer }: { startup
         setShowScrollBtn(false);
       }
       const attachments = context.attachments || [];
-      await api.stream({ message: text, requestId, workspaceHash: target.workspaceHash!, sessionName: target.name!, agentId: sendAgentId, customAgentId: target.customAgentId || sendCustomAgentId || undefined, images: attachments.flatMap(file => file.image ? [file.image] : []), linkedProjectHashes: isChatScoped(workspaces.find(item => item.hash === target?.workspaceHash)) ? [] : projectWorkspaces.filter(project => context.projects.includes(project.name)).map(project => project.hash), connectors: context.connectors && Object.keys(context.connectors).length ? context.connectors : undefined }, event => {
+      await api.stream({ message: text, requestId, workspaceHash: target.workspaceHash!, sessionName: target.name!, agentId: sendAgentId, customAgentId: target.customAgentId || sendCustomAgentId || undefined, images: attachments.flatMap(file => file.image ? [file.image] : []), linkedProjectHashes: isChatScoped(workspaces.find(item => item.hash === target?.workspaceHash)) ? [] : projectWorkspaces.filter(project => context.projects.includes(project.name)).map(project => project.hash), connectors: sendAgentId === 'native' && context.connectors && Object.keys(context.connectors).length ? context.connectors : undefined }, event => {
         if (!runs.owns(request) || controller.signal.aborted || !sameServer()) return;
         if (event.type === 'complete') agentStopReason = event.stopReason;
         if (event.type === 'config_options' && event.configOptions) { setAgentConfigs(current => ({ ...current, [id]: event.configOptions! })); return; }
@@ -1606,7 +1613,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   }, [session?.messages, session?.id]);
   useEffect(() => {
     function onPointer(event: PointerEvent) {
-      if (!menu) return;
+      if (typeof menu !== 'string') return;
       const owner = event.target instanceof Element ? event.target.closest('[data-popover]')?.getAttribute('data-popover') : null;
       if (owner !== menu) setMenu(null);
     }
@@ -1642,7 +1649,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   const asyncTools = session && (generatingId === session.id || remoteRun?.id === session.id) ? runningBackgroundTools(session.messages.at(-1)) : [];
   const composer = <BackgroundTasks key={session?.id || workspace} api={api} workspaceHash={session?.workspaceHash || workspace} sessionName={session?.name} connected={backend.status === 'connected' && backend.ready} open={terminal} onOpenChange={setTerminal} notify={notify} asyncTools={asyncTools} toolbarTarget={isHome ? homeTaskToolbar : null} actions={!chatMode && !isHome && session ? <SessionProgress api={api} session={session} revision={progressRevision} externalPlan={generatingId === session.id ? acpPlans[session.id] : undefined} streaming={!!generatingId && generatingId === session.id} /> : undefined}>{session && isSessionOccupied(session.id)
     ? <SessionOccupiedNotice busy={composerConfigBusy} forking={forkBusy === `${server}::${session.id}`} disabled={backend.status !== 'connected' || !backend.ready} onRetry={retryAgentConfig} onFork={() => void forkOccupiedSession()} />
-    : <Composer home={isHome} loading={workspaceLoading} draft={draft} onDraft={setDraft} inputRef={textarea}
+    : <Composer home={isHome} loading={workspaceLoading} customAgentId={agentPersonaId || undefined} draft={draft} onDraft={setDraft} inputRef={textarea}
     agentConfig={{ options: composerAgentOptions, busy: composerConfigBusy, error: (!session && (agentPreferencesError || enginesError || (selectedEngineAvailable === false ? engines.find(item => item.id === agentId)?.detail || '所选 Agent 不可用，请检查安装与模型配置' : ''))) || agentConfigError, onPrepare: retryAgentConfig, onChange: changeAgentConfig }}
     agentId={agentId} agentName={agentPersonaId ? backend.agents.find(item => item.id === agentPersonaId)?.name : undefined} engines={engines} acpCommands={session ? acpCommands[session.id] : undefined}
     options={composerOptions} onOptions={saveOptions} context={composerContext} onContext={setComposerContext}
@@ -1660,7 +1667,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     onEditQueued={editQueuedMessage} onMoveQueued={moveQueuedMessage}
     remoteRunning={!!session && remoteRun?.id === session.id} onStopRemote={stopRemoteRun}
     liveSpeed={liveSpeed} usageRevision={currentRun?.usageRevision}
-    onOpen={() => { setMenu(null); setTerminal(false); }} notify={notify} />}</BackgroundTasks>;
+    menu={typeof menu === 'object' ? menu?.composer ?? null : null} otherMenuOpen={typeof menu === 'string'} onMenuChange={changeComposerMenu} notify={notify} />}</BackgroundTasks>;
 
   const showHome = () => {
     if (!isHome) { newSession(); return; }
@@ -1690,7 +1697,7 @@ export default function App({ startupPending = false, initialServer }: { startup
         onSelectSession={selectSession} onDeleteSession={setDeleteSession} onReorder={reorderWorkspaces} onReorderSessions={reorderSessions}
         onNewAgent={() => setAgentEditor('new')} onEditAgent={item => { if (item.agent) setAgentEditor(item.agent); }} />}
       <main className={`main-area ${changes ? 'has-changes' : ''}`}>
-        <Header sidebarOpen={sidebar} onOpenSidebar={() => setSidebar(true)} isHome={surfaceOpen || isHome} workspaceName={workspaceName} session={session} menu={menu} onToggleMenu={toggleMenu}
+        <Header sidebarOpen={sidebar} onOpenSidebar={() => setSidebar(true)} isHome={surfaceOpen || isHome} workspaceName={workspaceName} session={session} menu={typeof menu === 'string' ? menu : null} onToggleMenu={toggleMenu}
           chatMode={chatMode} panelAvailable={!surfaceOpen} workspaceActions={!surfaceOpen}
           returnToChat={surfaceOpen ? { label: t('header.backToChat'), onClick: closeSurface } : undefined}
           backend={{ status: backend.status, ready: backend.ready, error: backend.error, version: backend.version }} server={server} onStatus={() => openSettings('服务器')}
@@ -1750,6 +1757,7 @@ export default function App({ startupPending = false, initialServer }: { startup
           {tuiOn ? <AgentTui key={`${workspace}/${session.agentId}/${session.name}`} api={api} workspaceHash={session.workspaceHash || workspace} agentId={session.agentId || agentId} sessionName={session.name || ''} /> : isHome ? <HomeView workspacesLoading={workspaceLoading} enginesLoading={workspaceLoading || (enginesLoading && !engines.length)} workspaces={workspaces} workspace={workspace} workspaceName={workspaceName} chatMode={chatMode} menuOpen={menu === 'workspace'} onToggleMenu={() => toggleMenu('workspace')}
             onSelect={selectWorkspace} onManage={() => { setMenu(null); setProjectsOpen(true); }}
             engines={chatMode || agentLocked ? engines.filter(engine => engine.id === 'native') : engines} agentId={agentId} agentDisabled={!!generatingId || !!remoteRun || !agentPreferencesReady || agentSelectionBusy || chatMode || agentLocked} disabledReason={agentLocked ? '自定义智能体仅支持 Loopra Native' : undefined} onAgent={switchAgent}
+            agentMenuOpen={menu === 'agent'} onAgentMenuChange={changeAgentMenu}
             agents={chatMode || agentLocked ? [] : backend.agents} customAgentId={draftAgentId} onSelectAgent={selectCustomAgent}
             tui={tuiVisible ? { disabled: !!tuiReason, disabledReason: tuiReason, onToggle: () => void createTuiSession() } : undefined}
             onTaskToolbarMount={setHomeTaskToolbar}

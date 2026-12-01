@@ -125,18 +125,23 @@ func (s *Service) registered(hash string) (Project, error) {
 	return project, nil
 }
 
-// Resolve 只展开一层，不继承副项目自己的关联。已移除或离线的默认
-// 关联不授予权限；显式请求的无效项目报错。
 func (s *Service) Resolve(hash string, requested []string) ([]Project, error) {
+	projects, _, err := s.ResolveForTurn(hash, requested)
+	return projects, err
+}
+
+// ResolveForTurn 将默认关联排在临时关联之前，并返回默认关联数量。
+// 只展开一层；跳过不可用的默认关联，显式请求的无效项目报错。
+func (s *Service) ResolveForTurn(hash string, requested []string) ([]Project, int, error) {
 	if hash == chatWorkspace {
-		return []Project{}, nil
+		return []Project{}, 0, nil
 	}
 	if !validHash(hash) {
-		return nil, fmt.Errorf("项目不存在")
+		return nil, 0, fmt.Errorf("项目不存在")
 	}
 	meta, err := s.metadata(hash)
 	if err != nil && !os.IsNotExist(err) {
-		return nil, fmt.Errorf("读取项目关联失败: %w", err)
+		return nil, 0, fmt.Errorf("读取项目关联失败: %w", err)
 	}
 	projects := []Project{}
 	seen := map[string]bool{hash: true}
@@ -174,7 +179,7 @@ func (s *Service) Resolve(hash string, requested []string) ([]Project, error) {
 	}
 	for _, value := range Hashes(meta) {
 		if err := appendProject(value, false); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
 	for _, path := range Paths(meta) {
@@ -183,15 +188,16 @@ func (s *Service) Resolve(hash string, requested []string) ([]Project, error) {
 			continue // 离线的长期关联不授予本轮权限，保留元数据供用户解除。
 		}
 		if err := appendResolved(project); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
+	defaultCount := len(projects)
 	for _, value := range requested {
 		if err := appendProject(value, true); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
-	return projects, nil
+	return projects, defaultCount, nil
 }
 
 // ConvertToDirectoryLinks 把其他项目对 hash 的长期关联改写为目录关联。

@@ -16,6 +16,7 @@ import (
 	"github.com/ezdemo/looprax/internal/infrastructure/gitops"
 	"github.com/ezdemo/looprax/internal/service/acp"
 	"github.com/ezdemo/looprax/internal/service/customagent"
+	"github.com/ezdemo/looprax/internal/service/projectlinks"
 	"github.com/ezdemo/looprax/internal/service/tools"
 	"github.com/ezdemo/looprax/internal/service/toolsearch"
 )
@@ -161,10 +162,11 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 			return nil, err
 		}
 	}
-	projects, err := s.linkedProjects(s.agent.App(), req.LinkedProjectHashes)
+	projects, defaultCount, err := projectlinks.New(s.home, &s.state.files).ResolveForTurn(s.agent.App(), req.LinkedProjectHashes)
 	if err != nil {
 		return nil, err
 	}
+	defaults := projects[:defaultCount]
 	linkedRoots := projectRoots(projects)
 	// 作用域指纹绑定所选模型、epoch、运行时工作区与关联项目根；
 	// 任一变化都让下一次委派从零开始而不是误续旧上下文。
@@ -172,7 +174,7 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 	if fusion.model != "" {
 		scope = s.fusionScope(req.SessionName, fusion.model, fusion.epoch, fusion.channel, linkedRoots)
 	}
-	instruction := s.withMemoryInstruction(s.systemInstructionFor(s.workspaceRoot(), s.agent.App(), projects))
+	instruction := s.withMemoryInstruction(s.systemInstructionFor(s.workspaceRoot(), s.agent.App(), defaults))
 	if fusion.model != "" {
 		instruction += "\n\n" + fusionLeadInstruction
 	}
@@ -207,6 +209,7 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 	view := *s
 	view.cfg = cfg
 	view.linkedProjectRoots = linkedRoots
+	view.temporaryProjectContext = temporaryProjectContext(projects[defaultCount:])
 	view.turnClosers = closers
 	view.turnSet = turnSet
 	var sets []tool.Toolset
@@ -226,7 +229,7 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 	view.agent = a
 	view.installApprovalPolicy()
 	if !chat {
-		view.installTurnSubRunner(fusion.model, fusion.effort, scope, projects)
+		view.installTurnSubRunner(fusion.model, fusion.effort, scope, defaults)
 		if fusion.model != "" {
 			// 自定义智能体限定工具清单时，允许 sub_agent 的角色
 			// 同样获得同步委派能力；不允许的角色不会因此放宽。

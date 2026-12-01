@@ -48,7 +48,7 @@ export const Chip = ({children}) => createElement('span', null, children);
 export const Tooltip = ({children}) => children;
 export const Input = ({value, onValueChange, 'aria-label':label, autoFocus, isDisabled}) => createElement('input', {value, autoFocus, disabled:isDisabled, 'aria-label':label, onChange:event=>onValueChange(event.target.value)});
 export const Slider = ({value, className}) => createElement('div', {className, 'data-value':value});
-export const Switch = ({isSelected, isDisabled, onValueChange, 'aria-label':label}) => createElement('input', {type:'checkbox', checked:isSelected, disabled:isDisabled, 'aria-label':label, onChange:event=>onValueChange(event.target.checked)});
+export const Switch = ({isSelected, isDisabled, onValueChange, 'aria-label':label, 'aria-labelledby':labelId}) => createElement('input', {type:'checkbox', checked:isSelected, disabled:isDisabled, 'aria-label':label, 'aria-labelledby':labelId, onChange:event=>onValueChange(event.target.checked)});
 export const Textarea = () => null, Spinner = () => null;
 export const Modal = () => null, ModalBody = () => null, ModalContent = () => null, ModalFooter = () => null, ModalHeader = () => null;
 `);
@@ -78,7 +78,7 @@ const selector = await sourceUrl('components/ModelReasoningSelector.tsx', { ...s
 const mcpControls = await sourceUrl('components/AgentMcpControls.tsx', {
   '@nextui-org/react': nextui, 'lucide-react': icons,
   './RemoteControls': await sourceUrl('components/RemoteControls.tsx', { '@nextui-org/react': nextui }),
-  '../capabilities': await sourceUrl('capabilities.ts'),
+  './ConnectorIcon': dataUrl('export const ConnectorIcon = () => null;'),
 });
 const Composer = (await import(await sourceUrl('components/Composer.tsx', {
   '@nextui-org/react': nextui, 'lucide-react': icons, '../lib': lib, './Motion': motion,
@@ -89,7 +89,6 @@ const Composer = (await import(await sourceUrl('components/Composer.tsx', {
     export const attachmentLimitReached=()=>false, fileKind=()=>null, extractDocumentText=()=>'', formatFileSize=()=>'';
   `),
   './PetCompanion': placeholder, './ModelReasoningSelector': selector, './AgentConfigControls': configControls, './AgentMcpControls': mcpControls, './ComposerQueue': placeholder,
-  './ConnectorIcon': dataUrl('export const ConnectorIcon = () => null;'),
   '../pets': dataUrl('export const petScale=()=>1;'),
   '../composer-resize': await sourceUrl('composer-resize.ts'),
   '../layout/menu-placement': await sourceUrl('layout/menu-placement.ts'),
@@ -101,6 +100,8 @@ const advertised = [
   { name: 'review', description: 'Review changes', inputHint: 'branch' },
 ];
 const idle = () => {};
+const fastModeSwitch = host => [...host.querySelectorAll('input[aria-labelledby]')]
+  .find(input => document.getElementById(input.getAttribute('aria-labelledby'))?.textContent === '快速模式');
 function deferred() {
   let resolve;
   const promise = new Promise(yes => { resolve = yes; });
@@ -124,7 +125,7 @@ async function mount(overrides = {}, requestCommands = () => Promise.resolve(adv
     options: { modelId: '', mode: '完全自动', effort: 'high', fast: false },
     context: { projects: [], skills: [], files: [] }, providers: [], workspaces: [], history: [],
     onOptions: idle, onContext: idle, notify: idle, pets: {}, petEnabled: false, skillOptions: [],
-    systemPrompt: '', defaultModel: '', onDefaultModel: idle, queue: [], onOpen: idle,
+    systemPrompt: '', defaultModel: '', onDefaultModel: idle, queue: [],
     onClear: () => localActions.push('clear'), onNew: () => localActions.push('new'),
     onTerminal: () => localActions.push('terminal'),
     onStop: () => localActions.push('stop'), onStopRemote: () => localActions.push('stopRemote'),
@@ -133,7 +134,8 @@ async function mount(overrides = {}, requestCommands = () => Promise.resolve(adv
   function Harness() {
     const inputRef = useRef(null);
     const [draft, setDraft] = useState(props.draft);
-    return createElement(Composer, { ...props, inputRef, draft, onDraft: setDraft, onSend: () => sends.push(draft) });
+    const [menu, setMenu] = useState(null);
+    return createElement(Composer, { menu, onMenuChange: setMenu, ...props, inputRef, draft, onDraft: setDraft, onSend: () => sends.push(draft) });
   }
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host);
@@ -510,7 +512,8 @@ test('composer popovers dismiss from the input, toolbar gaps and surrounding pag
     '[aria-label="添加附件或工具"]',
     '.composer-permission',
     '[aria-label="常用要求"]',
-    '[aria-label="管理 MCP 透传"]',
+    'button[aria-label="关联项目"]',
+    '[aria-label="管理 MCP 服务"]',
     '[aria-label="查看上下文用量"]',
     '.composer-model',
   ];
@@ -532,7 +535,8 @@ test('composer popovers dismiss from the input, toolbar gaps and surrounding pag
 });
 
 test('popover contents and active triggers remain interactive while switching between menus', async () => {
-  const view = await mount({ agentId: 'native', draft: '' });
+  let selectedContext;
+  const view = await mount({ agentId: 'native', draft: '', workspaces: [{ hash: 'linked', name: 'Linked', path: '/linked' }], onContext: value => { selectedContext = value; } });
   const click = selector => act(async () => {
     const target = view.host.querySelector(selector);
     target.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true }));
@@ -548,12 +552,15 @@ test('popover contents and active triggers remain interactive while switching be
     await click('[aria-label="常用要求"]');
     await click('[aria-label="添加附件或工具"]');
     assert.equal(view.host.querySelector('[role="dialog"]').getAttribute('aria-label'), '输入工具');
-    const projects = [...view.host.querySelectorAll('.composer-tool-list > button')].find(button => button.textContent.includes('关联项目'));
-    await act(async () => {
-      projects.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true }));
-      projects.click();
-    });
+    assert.doesNotMatch(view.host.querySelector('.composer-tool-list').textContent, /关联项目|权限模式|打开终端/);
+    const projectTrigger = '.composer-left button[aria-label="关联项目"]';
+    await click(projectTrigger);
     assert.equal(view.host.querySelector('[role="dialog"]').getAttribute('aria-label'), '关联项目');
+    assert.equal(view.host.querySelector('[aria-label="返回输入工具"]'), null);
+    await click('.popover-projects [role="checkbox"]');
+    assert.deepEqual(selectedContext.projects, ['Linked']);
+    await view.update({ context: selectedContext });
+    assert.equal(view.host.querySelector('.popover-projects [role="checkbox"]').getAttribute('aria-checked'), 'true');
     await act(async () => view.host.querySelector('textarea').dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true })));
     assert.ok(!view.host.querySelector('[role="dialog"]'));
     await click('[aria-label="添加附件或工具"]');
@@ -562,6 +569,22 @@ test('popover contents and active triggers remain interactive while switching be
     assert.equal(view.host.querySelector('[role="dialog"]').getAttribute('aria-label'), '选择技能');
     await act(async () => view.host.querySelector('.composer-bottom').dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true })));
     assert.ok(!view.host.querySelector('[role="dialog"]'));
+    await view.update({ agentId: 'codex' });
+    assert.ok(view.host.querySelector(projectTrigger));
+    await view.update({ chatMode: true });
+    assert.equal(view.host.querySelector(projectTrigger), null);
+  } finally { await view.close(); }
+});
+
+test('an open workbench menu hides composer suggestions without clearing the draft', async () => {
+  const view = await mount({ agentId: 'native', draft: '/' });
+  try {
+    assert.ok(view.host.querySelector('.composer-suggestions'));
+    await view.update({ otherMenuOpen: true });
+    assert.equal(view.host.querySelector('.composer-suggestions'), null);
+    assert.equal(view.host.querySelector('textarea').value, '/');
+    await view.update({ otherMenuOpen: false });
+    assert.ok(view.host.querySelector('.composer-suggestions'));
   } finally { await view.close(); }
 });
 
@@ -614,7 +637,7 @@ test('combined selector saves Native reasoning and fast mode while preserving mo
     await act(async () => view.host.querySelector('[aria-label="推理强度：低"]').click());
     assert.deepEqual(changes[0], { ...options, effort: 'low' });
     await view.update({ options: changes[0] });
-    await act(async () => Simulate.change(view.host.querySelector('[aria-label="快速模式"]'), { target: { checked: true } }));
+    await act(async () => Simulate.change(fastModeSwitch(view.host), { target: { checked: true } }));
     assert.deepEqual(changes[1], { ...options, effort: 'low', fast: true });
     await view.update({ options: changes[1] });
     assert.equal(view.host.querySelector('.model-reasoning-effort').textContent, '低');
@@ -680,8 +703,9 @@ test('hover opens sibling flyouts and keeps the compact main menu visible', asyn
 
 test('MCP toolbar manages the current Agent, persists changes, and retains state on save failure', async () => {
   let servers = [
-    { name: 'docs', type: 'stdio', source: 'global', configuredEnabled: true, enabled: true },
-    { name: 'project', type: 'http', source: 'project', configuredEnabled: false, enabled: false },
+    { name: 'docs', type: 'stdio', source: 'global', configuredEnabled: true, enabled: false },
+    { name: 'project', type: 'http', source: 'project', configuredEnabled: true, enabled: false },
+    { name: 'context7', displayName: 'Context7', icon: 'context7', type: 'http', source: 'connector', enabled: false },
   ];
   const writes = []; let failure = false;
   const api = { async request(path, method, body) {
@@ -705,22 +729,66 @@ test('MCP toolbar manages the current Agent, persists changes, and retains state
     assert.equal(projectToggle().disabled, false);
     assert.equal(projectToggle().checked, false);
     const toggle = () => view.host.querySelector('[aria-label="透传 MCP：docs"]');
-    assert.equal(toggle().checked, true);
-    await act(async () => Simulate.change(toggle(), { target: { checked: false } }));
-    assert.deepEqual(writes, [{ agentId: 'codex', workspaceHash: 'workspace', name: 'docs', enabled: false }]);
     assert.equal(toggle().checked, false);
+    await act(async () => Simulate.change(toggle(), { target: { checked: true } }));
+    assert.deepEqual(writes, [{ agentId: 'codex', workspaceHash: 'workspace', name: 'docs', enabled: true }]);
+    assert.equal(toggle().checked, true);
     assert.match(view.host.querySelector('.popover-footer').textContent, /下一轮生效/);
     await act(async () => Simulate.change(projectToggle(), { target: { checked: true } }));
     assert.deepEqual(writes.at(-1), { agentId: 'codex', workspaceHash: 'workspace', name: 'project', enabled: true });
     assert.equal(projectToggle().checked, true);
+    const connectorToggle = () => view.host.querySelector('[aria-label="透传 MCP：Context7"]');
+    assert.equal(connectorToggle().checked, false);
+    await act(async () => Simulate.change(connectorToggle(), { target: { checked: true } }));
+    assert.deepEqual(writes.at(-1), { agentId: 'codex', workspaceHash: 'workspace', name: 'context7', enabled: true });
+    assert.equal(connectorToggle().checked, true);
     failure = true;
-    await act(async () => Simulate.change(toggle(), { target: { checked: true } }));
-    assert.equal(toggle().checked, false);
+    await act(async () => Simulate.change(toggle(), { target: { checked: false } }));
+    assert.equal(toggle().checked, true);
     assert.match(view.host.querySelector('[role="alert"]').textContent, /保存失败/);
     await view.update({ agentId: 'native' });
     assert.equal(view.host.querySelector('.composer-mcp-controls'), null, 'Agent switch closes stale controls');
+    assert.ok(view.host.querySelector('[aria-label="管理 MCP 服务"]'));
     await view.update({ chatMode: true });
+    assert.equal(view.host.querySelector('[aria-label="管理 MCP 服务"]'), null);
     assert.equal(view.host.querySelector('[aria-label="管理 MCP 透传"]'), null);
+  } finally { await view.close(); }
+});
+
+test('Native MCP toolbar uses session overrides for connectors and configured servers', async () => {
+  const reads = [], writes = [];
+  let draftContext = { projects: [], skills: [], files: [] };
+  const api = { async request(path, method, body) {
+    if (!path.startsWith('/connectors/session')) return [];
+    if (method === 'PUT') { writes.push(body); return; }
+    reads.push(path);
+    return [
+      { id: 'context7', name: 'Context7', enabled: true },
+      { id: 'project-tools', name: 'Project tools', custom: true, enabled: false },
+      { id: 'hidden', name: 'Unavailable', enabled: false, allowed: false },
+    ];
+  } };
+  const view = await mount({ agentId: 'native', sessionName: undefined, draft: '', api, onContext: context => { draftContext = context; } });
+  try {
+    const toggle = name => view.host.querySelector(`[aria-label="启用 ${name}"]`);
+    const toolbar = () => view.host.querySelector('[aria-label="管理 MCP 服务"]');
+    await act(async () => toolbar().click());
+    assert.deepEqual(reads, ['/connectors/session?workspaceHash=workspace']);
+    assert.equal(view.host.querySelector('[aria-label="MCP 服务"]').getAttribute('role'), 'dialog');
+    assert.equal(toggle('Context7').checked, true);
+    assert.equal(toggle('Unavailable').disabled, true);
+    await act(async () => Simulate.change(toggle('Project tools'), { target: { checked: true } }));
+    assert.deepEqual(draftContext.connectors, { 'project-tools': true });
+    assert.deepEqual(writes, []);
+    await view.update({ context: draftContext });
+    assert.equal(toggle('Project tools').checked, true);
+    await view.update({ sessionName: 'first' });
+    assert.match(reads.at(-1), /sessionName=first$/);
+    await act(async () => Simulate.change(toggle('Context7'), { target: { checked: false } }));
+    assert.deepEqual(writes, [{ workspaceHash: 'workspace', sessionName: 'first', id: 'context7', enabled: false }]);
+    assert.equal(toggle('Context7').checked, false);
+    await act(async () => view.host.querySelector('[aria-label="添加附件或工具"]').click());
+    assert.doesNotMatch(view.host.querySelector('.composer-tool-list').textContent, /连接器|MCP/);
   } finally { await view.close(); }
 });
 
@@ -838,8 +906,8 @@ test('a model with an empty effort catalog keeps fast mode without effort choice
     await act(async () => view.host.querySelector('.composer-model').click());
     await act(async () => view.host.querySelector('.model-reasoning-rows > button:last-child').click());
     assert.equal(view.host.querySelector('.effort-levels'), null, 'omitted effort option renders no picker');
-    assert.ok(view.host.querySelector('[aria-label="快速模式"]'), 'fast mode stays available');
-    await act(async () => Simulate.change(view.host.querySelector('[aria-label="快速模式"]'), { target: { checked: true } }));
+    assert.ok(fastModeSwitch(view.host), 'fast mode stays available');
+    await act(async () => Simulate.change(fastModeSwitch(view.host), { target: { checked: true } }));
     assert.deepEqual(changes, [['fast', 'on']]);
   } finally { await view.close(); }
 });
