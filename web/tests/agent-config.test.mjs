@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { after, test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import ts from 'typescript';
+import { reactI18nextStubUrl } from './i18n-test-utils.mjs';
 
 const dom = new JSDOM('<html><body></body></html>', { url: 'http://test.invalid' });
 const globals = { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, navigator: dom.window.navigator, IS_REACT_ACT_ENVIRONMENT: true };
@@ -20,8 +21,18 @@ async function moduleUrl(name, imports = {}) {
   }
   return dataUrl(outputText);
 }
+const nextui = dataUrl(`
+const { createElement, forwardRef } = await import(${JSON.stringify(import.meta.resolve('react'))});
+export const Button = forwardRef(({children, onPress, isDisabled, isIconOnly, variant, color, size, className, ...props}, ref) =>
+  createElement('button', {type:'button', ref, className, disabled:isDisabled, onClick:onPress, ...props}, children));
+export const Switch = ({children, isSelected, isDisabled, onValueChange, title}) =>
+  createElement('button', {type:'button', role:'switch', 'aria-checked':isSelected ? 'true' : 'false', disabled:isDisabled, title, onClick:()=>onValueChange(!isSelected)}, children);
+`);
 const agentConfigUrl = await moduleUrl('agent-config.ts');
 const { default: Controls } = await import(await moduleUrl('components/AgentConfigControls.tsx', {
+  react: import.meta.resolve('react'),
+  'react-i18next': reactI18nextStubUrl,
+  '@nextui-org/react': nextui,
   '../agent-config': agentConfigUrl,
   'lucide-react': import.meta.resolve('lucide-react'),
 }));
@@ -45,20 +56,23 @@ test('config options without an options array degrade to the current value inste
   ] };
   const view = render(state);
   try {
-    assert.equal(view.container.querySelectorAll('button[role="radio"]').length, 1);
+    const row = view.container.querySelector('[data-option-id="model"]');
+    assert.match(row.textContent, /gpt-x/);
+    click(row);
+    assert.equal(view.container.querySelectorAll('.agent-config-choice').length, 1);
     assert.match(view.container.textContent, /gpt-x/);
   } finally { view.close(); }
 });
 function render(state, options = state.options) {
   const container = document.createElement('div'); document.body.append(container);
   const root = createRoot(container);
-  const update = (nextState, nextOptions = nextState.options) => act(() => root.render(createElement(Controls, { state: nextState, options: nextOptions })));
+  const update = (nextState, nextOptions = nextState.options) => act(() => root.render(createElement(Controls, { id: 'agent-config-test', state: nextState, options: nextOptions, onClose() {} })));
   update(state, options);
   return { container, update, close: () => { act(() => root.unmount()); container.remove(); } };
 }
 const click = element => act(() => element.click());
 
-test('Agent-specific selects render as the shared radio list and only change on click', () => {
+test('Agent-specific selects drill down from their current value and only change on click', () => {
   const changes = [];
   const state = { busy: false, onPrepare() {}, onChange: (...args) => changes.push(args), options: [
     { id: 'agent', name: 'Agent', category: 'agent', type: 'select', currentValue: 'standard', options: [{ value: 'standard', name: 'Standard', description: 'Default persona' }, { value: 'review', name: 'Reviewer', description: 'Read-only review' }] },
@@ -67,13 +81,18 @@ test('Agent-specific selects render as the shared radio list and only change on 
   try {
     assert.deepEqual(changes, []);
     assert.equal(view.container.querySelectorAll('select').length, 0, 'Agent options must reuse composer controls instead of raw selects');
-    const radios = view.container.querySelectorAll('button[role="radio"]');
-    assert.equal(radios.length, 2);
-    assert.equal(radios[0].getAttribute('aria-checked'), 'true');
-    assert.match(radios[0].textContent, /Standard/);
-    assert.match(radios[0].textContent, /Default persona/);
-    click(radios[1]);
+    const row = view.container.querySelector('[data-option-id="agent"]');
+    assert.match(row.textContent, /AgentStandard/);
+    assert.equal(view.container.querySelectorAll('.agent-config-choice').length, 0, 'overview stays compact');
+    click(row);
+    const choices = view.container.querySelectorAll('.agent-config-choice');
+    assert.equal(choices.length, 2);
+    assert.equal(choices[0].getAttribute('aria-current'), 'true');
+    assert.match(choices[0].textContent, /Standard/);
+    assert.match(choices[0].textContent, /Default persona/);
+    click(choices[1]);
     assert.deepEqual(changes, [['agent', 'review']]);
+    assert.equal(view.container.querySelectorAll('.agent-config-choice').length, 0, 'choosing returns to the overview');
   } finally { view.close(); }
 });
 
@@ -99,7 +118,10 @@ test('an existing value outside the picker stays visible without silently choosi
     { id: 'agent', name: 'Agent', type: 'select', currentValue: 'custom-current', options: [{ value: 'other', name: 'Other' }] },
   ] });
   try {
-    const selected = [...view.container.querySelectorAll('button[role="radio"]')].filter(button => button.getAttribute('aria-checked') === 'true');
+    const row = view.container.querySelector('[data-option-id="agent"]');
+    assert.match(row.textContent, /custom-current/);
+    click(row);
+    const selected = [...view.container.querySelectorAll('.agent-config-choice')].filter(button => button.getAttribute('aria-current') === 'true');
     assert.equal(selected.length, 1);
     assert.match(selected[0].textContent, /custom-current/);
   } finally { view.close(); }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Chip, Input, Switch, Textarea, Tooltip } from '@nextui-org/react';
 import { ArrowLeft, ArrowUp, BookOpen, Cable, Check, ChevronRight, CircleHelp, FileText, FolderClosed, ListChecks, Paperclip, Pencil, Play, Plug, Plus, RefreshCw, Search, Settings2, ShieldAlert, ShieldCheck, Sparkles, Square, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -93,6 +93,8 @@ export default function Composer(props: Props) {
   const [pasteChars, setPasteChars] = useState<Record<string, number>>({});
   const dragDepth = useRef(0);
   const root = useRef<HTMLDivElement>(null);
+  const moreTrigger = useRef<HTMLButtonElement>(null);
+  const morePanelId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   // Dragging the composer's top edge only grows it: the height the stylesheet
   // renders is the floor. The value is keyed per session (workspace/session) so a
@@ -164,6 +166,7 @@ export default function Composer(props: Props) {
   const agentEngineName = props.agentName || props.engines?.find(engine => engine.id === (props.agentId || 'native'))?.name || (external ? props.agentId || 'Agent' : 'Loopra Native');
   const handledOptions = new Set([agentMode, agentModel, agentEffort, agentFast, agentPlan, agentFusion, agentFusionEffort].filter(Boolean).map(option => option!.id));
   const otherAgentOptions = (agentOptions || []).filter(option => !handledOptions.has(option.id));
+  const hasMoreAgentOptions = otherAgentOptions.length > 0;
   const agentModeValue = agentMode ? configValue(agentMode) : '';
   const planActive = !!agentPlan && configValue(agentPlan) === planOn;
   const update = <K extends keyof ComposerOptions>(key: K, value: ComposerOptions[K]) => onOptions({ ...options, [key]: value });
@@ -180,6 +183,7 @@ export default function Composer(props: Props) {
   })[name] || name;
 
   function close() { setMenu(null); setEditing(null); }
+  function closeMore() { close(); moreTrigger.current?.focus({ preventScroll: true }); }
   function open(next: Menu) {
     props.onOpen(); setMenu(current => current === next ? null : next); setQuery(''); setEditing(null);
     setDismissedDraft(draft);
@@ -355,6 +359,7 @@ export default function Composer(props: Props) {
     return () => controller.abort();
   }, [props.api, external, chatMode, props.connected]);
   useEffect(() => { close(); setFileSuggestions([]); }, [props.workspaceHash, props.agentId, chatMode]);
+  useEffect(() => { setMenu(current => current === 'more' ? null : current); }, [commandScope, hasMoreAgentOptions]);
   const commandMenuOpen = slash && !menu && dismissedDraft !== draft;
   useEffect(() => {
     const controller = new AbortController();
@@ -444,7 +449,7 @@ export default function Composer(props: Props) {
       if (!panel?.contains(target) && !trigger?.contains(target)) close();
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { close(); setDismissedDraft(draft); if (root.current?.contains(document.activeElement)) focusInput(); }
+      if (event.key === 'Escape') { close(); setDismissedDraft(draft); if (menu !== 'more' && root.current?.contains(document.activeElement)) focusInput(); }
     };
     document.addEventListener('pointerdown', pointer); document.addEventListener('keydown', escape);
     return () => { document.removeEventListener('pointerdown', pointer); document.removeEventListener('keydown', escape); };
@@ -521,7 +526,7 @@ export default function Composer(props: Props) {
     setPresets(next); persistPresets(next);
     setEditing(null); notify('常用要求已保存');
   }
-  const menuTitles: Record<Menu, string> = { 'model-settings': t('composer.menu.modelSettings'), tools: t('composer.menu.tools'), projects: t('composer.menu.projects'), skills: t('composer.menu.skills'), permission: t('composer.menu.permission'), presets: t('composer.menu.presets'), context: t('composer.menu.context'), more: t('composer.menu.more'), mcp: t('composer.menu.mcp'), connectors: t('composer.menu.connectors') };
+  const menuTitles: Record<Exclude<Menu, 'more'>, string> = { 'model-settings': t('composer.menu.modelSettings'), tools: t('composer.menu.tools'), projects: t('composer.menu.projects'), skills: t('composer.menu.skills'), permission: t('composer.menu.permission'), presets: t('composer.menu.presets'), context: t('composer.menu.context'), mcp: t('composer.menu.mcp'), connectors: t('composer.menu.connectors') };
   // Legacy ChatInput split context into image thumbnails and file chips with sizes.
   const { images: contextImages, files: contextFiles } = attachmentViews(context, pasteChars);
   const removeAttachment = (name: string) => onContext({ ...context, files: context.files.filter(item => item !== name), attachments: context.attachments?.filter(file => file.name !== name) });
@@ -592,7 +597,7 @@ export default function Composer(props: Props) {
       </div>
       <div className={`composer-right ${agentOptions ? 'has-agent-config' : ''}`}>
         <Tooltip content={t('composer.contextUsage', { percent: usagePercent })} delay={600}><Button isIconOnly variant="light" aria-label={t('composer.viewContextUsage')} aria-expanded={menu === 'context'} className="composer-icon usage-button" onPress={() => open('context')}><span className="usage-ring" style={{ '--usage': `${usage.windowKnown === false ? 0 : Math.max(usage.percent, 4)}%` } as CSSProperties} /></Button></Tooltip>
-        {agentOptions && otherAgentOptions.length > 0 && <Tooltip content={t('composer.moreAgentConfig')} delay={600}><Button isIconOnly variant="light" className={`composer-icon ${menu === 'more' ? 'is-active' : ''}`} aria-label={t('composer.moreAgentConfig')} aria-expanded={menu === 'more'} onPress={() => open('more')}><Settings2 size="1rem" /></Button></Tooltip>}
+        {agentOptions && hasMoreAgentOptions && <Tooltip content={t('composer.moreAgentConfig')} delay={600}><Button ref={moreTrigger} isIconOnly variant="light" className={`composer-icon ${menu === 'more' ? 'is-active' : ''}`} aria-label={t('composer.moreAgentConfig')} aria-expanded={menu === 'more'} aria-haspopup="dialog" aria-controls={menu === 'more' ? morePanelId : undefined} onPress={() => open('more')}><Settings2 size="1rem" /></Button></Tooltip>}
         <ModelReasoningSelector open={menu === 'model-settings'} onOpenChange={() => open('model-settings')} onClose={close} onSelected={focusInput}
           models={models} options={options} onOptions={onOptions} agentConfig={props.agentConfig} agentId={props.agentId} external={external} agentEngineName={agentEngineName}
           busy={props.busy} connected={props.connected} chatMode={chatMode} defaultModel={props.defaultModel} onDefaultModel={props.onDefaultModel} onManage={props.onManage} notify={notify} />
@@ -605,8 +610,11 @@ export default function Composer(props: Props) {
     </div>
     <input ref={fileInput} type="file" multiple hidden accept="image/*,.pdf,.docx,.xlsx,.txt,.md,.markdown,.json,.csv,.log,.ts,.tsx,.js,.jsx,.py,.java,.c,.cpp,.h,.cs,.go,.rs,.rb,.php,.sh,.bat,.ps1,.sql,.html,.htm,.css,.scss,.less,.xml,.yaml,.yml,.toml,.ini,.properties,.cfg,.conf,.env,.vue,.svelte" onChange={event => { addFiles(event.target.files || []); event.target.value = ''; close(); focusInput(); }} />
 
-    <Popup open={!!menu && menu !== 'model-settings'} className={`composer-popover ${['tools', 'projects', 'skills', 'permission', 'presets', 'mcp', 'connectors'].includes(menu || '') ? 'popover-left' : 'popover-right'} popover-${menu}`}>
-      {menu && <section role="dialog" aria-label={menuTitles[menu]}>
+    <Popup open={menu === 'more' && hasMoreAgentOptions} className="composer-popover popover-right popover-more">
+      {props.agentConfig && <AgentConfigControls id={morePanelId} state={props.agentConfig} options={otherAgentOptions} onClose={closeMore} />}
+    </Popup>
+    <Popup open={!!menu && menu !== 'model-settings' && menu !== 'more'} className={`composer-popover ${['tools', 'projects', 'skills', 'permission', 'presets', 'mcp', 'connectors'].includes(menu || '') ? 'popover-left' : 'popover-right'} popover-${menu}`}>
+      {menu && menu !== 'more' && <section role="dialog" aria-label={menuTitles[menu]}>
         <div className="composer-popover-header">
           <div>{['projects', 'skills', 'permission', 'connectors'].includes(menu) && <Button isIconOnly size="sm" variant="light" aria-label={t('composer.backToInputTools')} onPress={() => open('tools')}><ArrowLeft size="1rem" /></Button>}<strong>{menuTitles[menu]}</strong></div>
           <Button isIconOnly size="sm" variant="light" aria-label={t('composer.closeInputPopup')} onPress={() => { close(); focusInput(); }}><X size="1rem" /></Button>
@@ -659,7 +667,6 @@ export default function Composer(props: Props) {
           <div className="popover-footer"><span /><Button size="sm" variant="light" onPress={() => { close(); props.onOpenConnectors?.(); }}>{t('composer.manageConnectors')}</Button></div>
         </>}
 
-        {menu === 'more' && props.agentConfig && <AgentConfigControls state={props.agentConfig} options={otherAgentOptions} />}
         {menu === 'mcp' && <AgentMcpControls key={`${props.agentId || 'native'}:${props.workspaceHash}`} api={props.api} agentId={props.agentId || 'native'} workspaceHash={props.workspaceHash} connected={props.connected} />}
 
         {menu === 'presets' && <>

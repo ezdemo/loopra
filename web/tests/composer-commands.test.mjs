@@ -67,6 +67,7 @@ const selectorDependencies = {
   '../composer': await sourceUrl('composer.ts'), '../agent-config': await sourceUrl('agent-config.ts'),
   '../layout/menu-placement': await sourceUrl('layout/menu-placement.ts'),
 };
+const configControls = await sourceUrl('components/AgentConfigControls.tsx', { '@nextui-org/react': nextui, 'lucide-react': icons, '../agent-config': selectorDependencies['../agent-config'] });
 const reasoning = await sourceUrl('components/ReasoningControl.tsx', selectorDependencies);
 const agentIcon = await sourceUrl('components/AgentIcon.tsx', {
   'lucide-react': icons,
@@ -87,7 +88,7 @@ const Composer = (await import(await sourceUrl('components/Composer.tsx', {
     export const LARGE_PASTE_THRESHOLD_CHARS=10000, MAX_DOC_FILE_SIZE=1000000, MAX_IMAGE_COUNT=10, MAX_TEXT_FILE_SIZE=1000000, MAX_UPLOAD_FILES=10;
     export const attachmentLimitReached=()=>false, fileKind=()=>null, extractDocumentText=()=>'', formatFileSize=()=>'';
   `),
-  './PetCompanion': placeholder, './ModelReasoningSelector': selector, './AgentConfigControls': placeholder, './AgentMcpControls': mcpControls, './ComposerQueue': placeholder,
+  './PetCompanion': placeholder, './ModelReasoningSelector': selector, './AgentConfigControls': configControls, './AgentMcpControls': mcpControls, './ComposerQueue': placeholder,
   './ConnectorIcon': dataUrl('export const ConnectorIcon = () => null;'),
   '../pets': dataUrl('export const petScale=()=>1;'),
   '../composer-resize': await sourceUrl('composer-resize.ts'),
@@ -456,6 +457,51 @@ test('combined model and reasoning menu supports overview, back, Escape and outs
     await click('.composer-model');
     await act(async () => view.host.querySelector('textarea').dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true })));
     assert.equal(view.host.querySelector('[role="dialog"]'), null);
+  } finally { await view.close(); }
+});
+
+test('more Agent settings shows current values, edits one option and restores focus on dismissal', async () => {
+  const thinking = { id: 'thinking', name: 'Thinking mode', type: 'select', currentValue: 'auto', options: [{ value: 'auto', name: 'Auto' }, { value: 'on', name: 'On' }] };
+  const history = { id: 'history', name: 'History mode', type: 'select', currentValue: 'default', options: [{ value: 'default', name: 'Server default' }, { value: 'simple', name: 'Simple' }] };
+  const calls = [];
+  const agentConfig = { busy: false, options: [thinking, history], onPrepare: idle, onChange: (...change) => calls.push(change) };
+  const view = await mount({ draft: 'Keep this draft', agentConfig });
+  const trigger = view.host.querySelector('[aria-label="更多 Agent 配置"]');
+  const dialog = () => view.host.querySelector('[role="dialog"]');
+  const row = id => view.host.querySelector(`[data-option-id="${id}"]`);
+  const click = node => act(async () => node.click());
+  const escape = () => act(async () => document.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  try {
+    await click(trigger);
+    assert.match(row('thinking').textContent, /Thinking modeAuto/);
+    assert.match(row('history').textContent, /History modeServer default/);
+    assert.equal(dialog().querySelectorAll('.agent-config-choice').length, 0);
+    await click(row('history'));
+    assert.equal(document.activeElement.textContent, 'Server default');
+    await escape();
+    assert.equal(document.activeElement, row('history'));
+    await click(row('thinking'));
+    await click([...dialog().querySelectorAll('button')].find(button => button.textContent === 'On'));
+    assert.deepEqual(calls, [['thinking', 'on']]);
+    assert.equal(document.activeElement, row('thinking'));
+    assert.match(row('thinking').textContent, /Auto/, 'Keep showing the confirmed value until Agent responds');
+    await view.update({ agentConfig: { ...agentConfig, busy: true } });
+    await click(row('thinking'));
+    assert.ok([...dialog().querySelectorAll('.agent-config-choice')].every(button => button.disabled));
+    await escape();
+    await view.update({ agentConfig: { ...agentConfig, options: [{ ...thinking, currentValue: 'on' }, history] } });
+    assert.match(row('thinking').textContent, /Thinking modeOn/);
+    await escape();
+    assert.equal(dialog(), null);
+    assert.equal(document.activeElement, trigger);
+    await click(trigger);
+    await act(async () => document.body.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true })));
+    assert.equal(dialog(), null);
+    await click(trigger);
+    await click(row('history'));
+    await view.update({ sessionName: 'second' });
+    assert.equal(dialog(), null);
+    assert.equal(view.host.querySelector('textarea').value, 'Keep this draft');
   } finally { await view.close(); }
 });
 
