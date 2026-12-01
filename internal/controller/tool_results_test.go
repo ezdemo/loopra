@@ -140,6 +140,9 @@ func TestAsyncToolKeepsStreamOpenAndCompletesOriginalRow(t *testing.T) {
 					if !waiting || event["result"] != "async evidence" || event["status"] != "completed" {
 						t.Fatalf("premature or wrong result: %v", event)
 					}
+					if _, ok := event["duration"]; !ok {
+						t.Fatalf("async tool_result missing duration: %v", event)
+					}
 				}
 			case "complete":
 				completed++
@@ -250,6 +253,99 @@ func TestAsyncToolStopStreamsFinalResultWithoutEndingTurn(t *testing.T) {
 		case <-deadline.C:
 			t.Fatal("stop stream did not finish")
 		}
+	}
+}
+
+// 工具完成时带执行耗时；历史里的工具行也保留同一耗时，重载后仍可展示。
+func TestToolResultReportsAndPersistsDuration(t *testing.T) {
+	timed, err := functiontool.New[struct{}, map[string]any](
+		functiontool.Config{Name: "timed_tool"},
+		func(agentctx.Context, struct{}) (map[string]any, error) {
+			time.Sleep(15 * time.Millisecond)
+			return map[string]any{"result": "timed done"}, nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	cfg := config.Default()
+	a, err := agentpkg.New(root, "a1b2c3", &cfg, agentpkg.Options{
+		Model: echo.New("timing",
+			echo.Script{ToolCalls: []*genai.FunctionCall{{ID: "timed-call", Name: "timed_tool"}}},
+			echo.Script{Text: "done"}),
+		Tools: []tool.Tool{timed},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, key, err := New(a, Options{Home: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/chat/stream", strings.NewReader(`{"message":"run","sessionName":"timing"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Loopra-Key", key)
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	events := streamSSE(resp)
+	deadline := time.NewTimer(10 * time.Second)
+	defer deadline.Stop()
+	var streamed float64
+wait:
+	for {
+		select {
+		case event, ok := <-events:
+			if !ok {
+				t.Fatal("stream closed without done")
+			}
+			switch event["type"] {
+			case "tool_result":
+				if event["toolCallId"] == "timed-call" {
+					value, ok := event["duration"].(float64)
+					if !ok || value < 10 {
+						t.Fatalf("tool_result duration = %v", event["duration"])
+					}
+					streamed = value
+				}
+			case "error":
+				t.Fatalf("stream error: %v", event)
+			case "done":
+				break wait
+			}
+		case <-deadline.C:
+			t.Fatal("timing stream did not finish")
+		}
+	}
+	if streamed == 0 {
+		t.Fatal("tool_result never reported a duration")
+	}
+
+	_, history := call(t, ts, http.MethodGet, "/api/agent/history?workspaceHash="+a.App()+"&sessionName=timing", key, nil)
+	rows, _ := history["data"].([]any)
+	persisted := false
+	for _, raw := range rows {
+		row, _ := raw.(map[string]any)
+		if row["role"] != "tool" || row["tool_call_id"] != "timed-call" {
+			continue
+		}
+		ms, _ := row["tool_duration_ms"].(float64)
+		if ms < 10 {
+			t.Fatalf("persisted tool_duration_ms = %v", row["tool_duration_ms"])
+		}
+		persisted = true
+	}
+	if !persisted {
+		t.Fatalf("history has no tool row with duration: %v", history)
 	}
 }
 

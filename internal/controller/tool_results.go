@@ -2,6 +2,7 @@ package controller
 
 import (
 	"sync"
+	"time"
 
 	agentpkg "github.com/ezdemo/looprax/internal/service/agent"
 )
@@ -13,13 +14,42 @@ import (
 // agentpkg.ToolResultSink 后，工具一完成就发 tool_result；
 // 合并事件随后到达时按 toolCallId 去重，避免重复。
 type sseToolResults struct {
-	sse  *sseWriter
-	mu   sync.Mutex
-	sent map[string]bool
+	sse    *sseWriter
+	mu     sync.Mutex
+	sent   map[string]bool
+	starts map[string]time.Time
 }
 
 func newSSEToolResults(sse *sseWriter) *sseToolResults {
-	return &sseToolResults{sse: sse, sent: map[string]bool{}}
+	return &sseToolResults{sse: sse, sent: map[string]bool{}, starts: map[string]time.Time{}}
+}
+
+// ToolStarted 记录聊天流发出 tool_call 的时间，用于计算执行耗时。
+func (r *sseToolResults) ToolStarted(callID string) {
+	if callID == "" {
+		return
+	}
+	r.mu.Lock()
+	if _, ok := r.starts[callID]; !ok {
+		r.starts[callID] = time.Now()
+	}
+	r.mu.Unlock()
+}
+
+// Duration 返回并清除一次工具调用的耗时，供合并事件补发结果时使用。
+func (r *sseToolResults) Duration(callID string) (int64, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.takeDuration(callID)
+}
+
+func (r *sseToolResults) takeDuration(callID string) (int64, bool) {
+	started, ok := r.starts[callID]
+	if !ok {
+		return 0, false
+	}
+	delete(r.starts, callID)
+	return time.Since(started).Milliseconds(), true
 }
 
 // ToolFinished 实现 agentpkg.ToolResultSink。
@@ -33,6 +63,7 @@ func (r *sseToolResults) ToolFinished(callID, name string, response map[string]a
 		return
 	}
 	r.sent[callID] = true
+	duration, hasDuration := r.takeDuration(callID)
 	r.mu.Unlock()
 	// sseWriter 自带互斥，多个工具并发完成时每帧仍然是完整的。
 	status := "completed"
@@ -41,12 +72,16 @@ func (r *sseToolResults) ToolFinished(callID, name string, response map[string]a
 	if response["error"] != nil || response["status"] == "failed" || (name == fusionDelegateName && response["status"] == "aborted") {
 		status = "failed"
 	}
-	r.sse.send("tool_result", map[string]any{
+	payload := map[string]any{
 		"toolCallId": callID,
 		"name":       name,
 		"result":     responseText(response),
 		"status":     status,
-	})
+	}
+	if hasDuration {
+		payload["duration"] = duration
+	}
+	r.sse.send("tool_result", payload)
 }
 
 // ToolBackgrounded 标记一次让出循环的后台执行；终态仍走 tool_result。

@@ -186,6 +186,69 @@ func TestEventToLinesAndBack(t *testing.T) {
 	}
 }
 
+func TestToolDurationStateDeltaBecomesRowField(t *testing.T) {
+	root := t.TempDir()
+	svc := NewService(root)
+	sess := mustCreate(t, svc, "tool-timing")
+	ev := &session.Event{
+		ID: "t1", Author: "user", Timestamp: time.Now(),
+		Content: &genai.Content{Role: genai.RoleUser, Parts: []*genai.Part{{
+			FunctionResponse: &genai.FunctionResponse{ID: "call_1", Name: "read", Response: map[string]any{"result": "body"}},
+		}}},
+		Actions: session.EventActions{StateDelta: map[string]any{
+			ToolDurationStateKey("call_1"): int64(42),
+		}},
+	}
+	if err := svc.AppendEvent(context.Background(), sess, ev); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "workspace", "a1b2c3", "sessions", "tool-timing.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("lines = %d: %s", len(lines), raw)
+	}
+	var row map[string]any
+	if err := json.Unmarshal([]byte(lines[0]), &row); err != nil {
+		t.Fatal(err)
+	}
+	if row["tool_duration_ms"] != float64(42) {
+		t.Fatalf("tool_duration_ms = %v", row["tool_duration_ms"])
+	}
+	if strings.Contains(string(raw), ToolDurationStatePrefix) {
+		t.Fatalf("temporary timing state leaked into the session file: %s", raw)
+	}
+}
+
+func TestAsyncToolResultDurationBecomesRowField(t *testing.T) {
+	root := t.TempDir()
+	svc := NewService(root)
+	sess := mustCreate(t, svc, "async-timing")
+	ev := &session.Event{
+		Author: "loopra", Timestamp: time.Now(),
+		CustomMetadata: map[string]any{"asyncToolResult": map[string]any{
+			"callId": "call_1", "name": "bash", "status": "completed",
+			"response": map[string]any{"result": "ok"}, "durationMs": int64(7),
+		}},
+	}
+	if err := svc.AppendEvent(context.Background(), sess, ev); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "workspace", "a1b2c3", "sessions", "async-timing.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var row map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(string(raw))), &row); err != nil {
+		t.Fatal(err)
+	}
+	if row["role"] != "tool" || row["tool_call_id"] != "call_1" || row["tool_duration_ms"] != float64(7) {
+		t.Fatalf("async tool row = %+v", row)
+	}
+}
+
 func TestJavaFileInteroperability(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "workspace", "a1b2c3", "sessions")

@@ -46,9 +46,15 @@ func parentSessionOf(ctx context.Context) string {
 	return id
 }
 
-// RuntimePlugins 是每个 runner 都要安装的插件。钩子在工具完成通知之前，
-// 这样改写后的结果才会被上报；钩子若换成一份全新的结果，会自己再通知一次。
+// RuntimePlugins 是每个 runner 都要安装的插件。耗时插件放在最前，
+// 这样工具钩子替换结果时仍能记录本次执行时间；钩子在工具完成通知
+// 之前，这样改写后的结果才会被上报；钩子若换成一份全新的结果，会
+// 自己再通知一次。
 func RuntimePlugins(m model.LLM) ([]*plugin.Plugin, error) {
+	timing, err := newToolTimingPlugin()
+	if err != nil {
+		return nil, err
+	}
 	hooks, err := HooksPlugin(modelProtocol(m))
 	if err != nil {
 		return nil, err
@@ -57,7 +63,7 @@ func RuntimePlugins(m model.LLM) ([]*plugin.Plugin, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []*plugin.Plugin{hooks, notifier}, nil
+	return []*plugin.Plugin{timing, hooks, notifier}, nil
 }
 
 func modelProtocol(m model.LLM) string {

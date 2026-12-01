@@ -68,6 +68,7 @@ func asyncResultEvent(result tools.AsyncResult, inject bool) (*session.Event, er
 	event := &session.Event{Author: "loopra", Timestamp: time.Now()}
 	event.CustomMetadata = map[string]any{"asyncToolResult": map[string]any{
 		"callId": result.ID, "name": result.Name, "response": response, "status": status,
+		"durationMs": result.DurationMs,
 	}}
 	for key, value := range result.Metadata {
 		event.CustomMetadata[key] = value

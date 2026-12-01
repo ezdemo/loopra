@@ -291,8 +291,10 @@ func (s *Service) AppendEvent(ctx context.Context, cur session.Session, event *s
 	if event.Timestamp.IsZero() {
 		event.Timestamp = platform.Now(ctx)
 	}
+	durations := takeToolDurations(event)
 	trimTempState(event)
 	lines := eventLines(event)
+	attachToolDurations(lines, durations)
 	if snapshot, _ := ctx.Value(snapshotKey{}).(string); snapshot != "" {
 		code, _ := ctx.Value(codeSnapshotKey{}).(string)
 		for _, line := range lines {
@@ -545,6 +547,56 @@ func writeJSONAtomic(path string, v any) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// ToolDurationStatePrefix 是工具执行耗时在事件动作里的临时状态键前缀。
+// 执行层写入毫秒值，AppendEvent 在落盘时提取为 tool_duration_ms 后丢弃，
+// 不会进入会话状态或模型上下文。
+const ToolDurationStatePrefix = "temp:loopra:toolDuration:"
+
+// ToolDurationStateKey 返回某次工具调用耗时对应的临时状态键。
+func ToolDurationStateKey(callID string) string { return ToolDurationStatePrefix + callID }
+
+// takeToolDurations 取出并移除事件里的工具耗时键，避免它们触发
+// adk_event 备份或进入会话状态。
+func takeToolDurations(event *session.Event) map[string]int64 {
+	if event == nil || event.Actions.StateDelta == nil {
+		return nil
+	}
+	var durations map[string]int64
+	for key, value := range event.Actions.StateDelta {
+		callID, ok := strings.CutPrefix(key, ToolDurationStatePrefix)
+		if !ok {
+			continue
+		}
+		delete(event.Actions.StateDelta, key)
+		ms, ok := toInt64(value)
+		if !ok {
+			continue
+		}
+		if durations == nil {
+			durations = map[string]int64{}
+		}
+		durations[callID] = ms
+	}
+	return durations
+}
+
+// attachToolDurations 把耗时写入对应的工具结果行。仍在上报占位状态的
+// 异步调用不写，等最终结果到达时再记录真实耗时。
+func attachToolDurations(lines []map[string]any, durations map[string]int64) {
+	if len(durations) == 0 {
+		return
+	}
+	for _, line := range lines {
+		if line["role"] != "tool" || line["tool_status"] == "running" {
+			continue
+		}
+		callID, _ := line["tool_call_id"].(string)
+		if ms, ok := durations[callID]; ok {
+			line["tool_duration_ms"] = ms
+		}
+	}
 }
 
 // trimTempState 原地删除事件 StateDelta 中的 "temp:" 键；

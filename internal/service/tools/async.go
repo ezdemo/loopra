@@ -31,6 +31,7 @@ type AsyncResult struct {
 	Response     map[string]any
 	Err          error
 	Metadata     map[string]any
+	DurationMs   int64
 	ctx          context.Context
 	cancel       context.CancelFunc
 	stopping     bool
@@ -294,6 +295,7 @@ func (t *asyncTool) Run(ctx agent.Context, args any) (map[string]any, error) {
 		return t.asyncRunnable.Run(ctx, businessArgs)
 	}
 	j := &AsyncResult{ID: ctx.FunctionCallID(), InvocationID: ctx.InvocationID(), Name: t.Name(), done: make(chan struct{})}
+	started := time.Now()
 	r.mu.Lock()
 	if r.jobs[j.ID] != nil {
 		r.mu.Unlock()
@@ -330,6 +332,7 @@ func (t *asyncTool) Run(ctx agent.Context, args any) (map[string]any, error) {
 		}
 		r.mu.Lock()
 		j.Response, j.Err = response, err
+		j.DurationMs = time.Since(started).Milliseconds()
 		close(j.done)
 		r.mu.Unlock()
 		select {

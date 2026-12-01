@@ -38,6 +38,9 @@ func eventLines(ev *session.Event) []map[string]any {
 		base["tool_name"] = result["name"]
 		base["tool_status"] = result["status"]
 		base["async_tool_result"] = true
+		if ms, ok := toInt64(result["durationMs"]); ok {
+			base["tool_duration_ms"] = ms
+		}
 		response, _ := result["response"].(map[string]any)
 		base["content"] = resultText(&genai.FunctionResponse{Response: response})
 		if changes, ok := ev.CustomMetadata["fileChanges"]; ok {

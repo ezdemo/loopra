@@ -297,6 +297,7 @@ func (s *Controller) runTurn(ctx context.Context, sse *sseWriter, req *chatReque
 // 暂停时所等待的审批请求（轮次完成时为空）；第二个返回值
 // 表示本轮是否观察到正常的最终响应（取消与出错都是 false）。
 func (s *Controller) driveTurn(ctx context.Context, sse *sseWriter, sess session.Session, sessionName string, content *genai.Content, usage *usageTotals) ([]*hitl.Request, bool) {
+	results, _ := agentpkg.ToolResultSinkFromContext(ctx).(*sseToolResults)
 	started := time.Now()
 	toolCalls := 0
 	final := false
@@ -371,6 +372,9 @@ func (s *Controller) driveTurn(ctx context.Context, sse *sseWriter, sess session
 			case p.FunctionCall != nil:
 				toolCalls++
 				args, _ := json.Marshal(p.FunctionCall.Args)
+				if results != nil {
+					results.ToolStarted(p.FunctionCall.ID)
+				}
 				sse.send("tool_call", map[string]any{
 					"toolCallId": p.FunctionCall.ID,
 					"name":       p.FunctionCall.Name,
@@ -387,12 +391,18 @@ func (s *Controller) driveTurn(ctx context.Context, sse *sseWriter, sess session
 				if sink := agentpkg.ToolResultSinkFromContext(ctx); sink != nil && sink.ToolResultSent(p.FunctionResponse.ID) {
 					continue
 				}
-				sse.send("tool_result", map[string]any{
+				payload := map[string]any{
 					"toolCallId": p.FunctionResponse.ID,
 					"name":       p.FunctionResponse.Name,
 					"result":     resultString(p.FunctionResponse),
 					"status":     "completed",
-				})
+				}
+				if results != nil {
+					if duration, ok := results.Duration(p.FunctionResponse.ID); ok {
+						payload["duration"] = duration
+					}
+				}
+				sse.send("tool_result", payload)
 			}
 		}
 		if ev.IsFinalResponse() && ev.CustomMetadata["asyncContinuation"] != true {
