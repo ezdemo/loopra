@@ -415,13 +415,13 @@ Loopra 也可以对外发布自己的工具。设置页进入「MCP 服务器 �
 
 ### 连接器
 
-连接器把常用服务（高德地图、Notion、Gmail、钉钉等）包装成开箱即用的 MCP 能力，不需要手写 MCP 配置。侧栏进入「技能与插件 → 连接器」，按分类或搜索找到服务后点卡片上的 `+` 连接。
+侧栏进入「技能与插件 → 连接器 → 发现」，从腾讯云 MCP 广场实时浏览连接器。目录源与 SolonCode 的默认市场一致，支持中文搜索、分类和翻页。点卡片上的 `+` 后，选择文档提供的接入方式，在预填表单中补全地址、路径或凭据，再添加服务。卡片上的文档链接可查看项目安装说明。未提供 MCP JSON 配置的条目可按文档手动添加。
 
-登录方式按服务而定：支持 OAuth 的服务（如 Notion、Gmail）一键跳转浏览器完成授权；其余服务粘贴令牌或应用凭据即可，公开服务（auth 为 none）直接连接。目录只收录可一键安装的 MCP 服务；钉钉等本地 stdio 服务需要对应运行环境（npx/uvx/python/docker），缺失时卡片会标出具体依赖。凭据保存在 `~/.loopra/connectors.json`，不会出现在对话或日志里。
+从广场添加的服务保存在 `~/.loopra/mcp-servers.json`，在「我的内容」管理。保存前会探测连接，需要 OAuth 时跳转浏览器授权，本地 stdio 服务需要安装文档指定的运行环境。已有内置连接器继续在「我的内容」管理，凭据保存在 `~/.loopra/connectors.json`。
 
 连接后服务即作为 MCP 来源进入 Agent 的工具搜索，工具名以 `<连接器 id>/<工具>` 限定。输入栏的插头按钮统一管理 MCP。Loopra Native 会话在「MCP 服务」里启用或停用已连接的连接器、全局 MCP 和当前项目的 MCP，新会话的选择随首条消息保存，已有会话的修改从下一轮生效。连接器卡片仍可设置全局启用值。外部 ACP Agent 在同一入口打开「MCP 透传」，可以选择已连接的连接器、全局 MCP 和当前项目的 MCP。每个外部 Agent 默认选中 0 项，手动开启的服务按 Agent 保存，从下一轮开始透传。连接器工具调用由 Loopra 代理，登录授权也由 Loopra 管理，ACP Agent 需支持 HTTP 或 SSE MCP。任务需要某个尚未连接的服务时，Agent 会在输入框上方弹出连接卡片，在卡片里完成连接后同一轮继续执行；也可以直接对话让 Agent 启用、停用或断开连接器。「自定义连接器」区沿用现有 MCP 管理页。接口定义见 [API 契约](API_CONTRACT.md)。
 
-维护：内置目录是仓库根的 `connectors/` 数据包，编译期嵌入（不是 `~/.loopra` 的运行时凭据存储）。`catalog.json` 声明分类、参考来源（HowAI、dsh-mcp-center）和 `order` 展示顺序；`registry/<id>.json` 一个文件一个连接器，含 transport/auth 模板；`schema/connector.schema.json` 是描述符的 JSON Schema。新增连接器 = 加一个 registry 文件并把 id 插入 `order`，然后跑 `go test ./internal/service/connector` 校验全仓。完整字段规范见 [API 契约 §3.19](API_CONTRACT.md)。
+维护：发现页通过后端查询腾讯云 MCP 广场，分类沿用 SolonCode 的分类快照，配置从条目文档里的 MCP JSON 示例提取。兼容旧连接器及 Agent 连接请求的内置目录位于 `connectors/`，编译期嵌入，包含 `catalog.json`、`registry/<id>.json` 和 JSON Schema。运行 `go test ./internal/service/connector` 校验目录与在线源适配。完整字段规范见 [API 契约 §3.19](API_CONTRACT.md)。
 
 ### Loopra Mobile
 

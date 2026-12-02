@@ -308,10 +308,12 @@ GET `/sources`；GET `/search`（keyword* 空格 AND）；POST `/sources`（`{do
 
 ### 3.19 Connectors（/api/connectors）
 
-连接器是面向非技术用户的内置服务目录：选择服务、登录（OAuth 一键授权或粘贴令牌/凭据）后，其 MCP 工具以同名 MCP 服务进入每轮 toolsearch 管线，限定名形如 `<id>/<tool>`。目录条目描述见下文「连接器仓库」；凭据存于 `~/.loopra/connectors.json`（0600）；API 不回显字段值与令牌。
+连接器发现页使用腾讯云 MCP 广场，与 SolonCode 默认市场同源。在线条目经用户确认配置后通过现有 `/mcp/servers/add` 添加，存于 `~/.loopra/mcp-servers.json`。内置目录支持已有连接器及 Agent 连接请求，其 MCP 工具以同名 MCP 服务进入每轮 toolsearch 管线，限定名形如 `<id>/<tool>`。内置条目描述见下文「连接器仓库」，凭据存于 `~/.loopra/connectors.json`（0600），API 不回显用户字段值与令牌。
 
 | 方法与路径 | 请求 | data |
 | --- | --- | --- |
+| GET / HEAD `/connectors/market` | q: query?, category?, page?（默认 1） | `{source:{id:"tencent",name,url},categories:[{id,name}],items:[{id,name,description,iconUrl?,docsUrl}],nextPage?}`，每页 30 条，搜索与分类由源站执行 |
+| GET / HEAD `/connectors/market/detail` | q: id* | `{id,name,description,iconUrl?,docsUrl,configs:[{name,type,url?,command?,args?,env?,headers?}],params:[{fieldName,placeholder,required,isHeader,defaultValue,userVisible?}]}`，配置来自源站 README 的 MCP JSON/JSONC 代码块，可为空，前端提供文档和手动配置入口 |
 | GET / HEAD `/connectors` | q: workspaceHash? | `{categories:[{id,name}], connectors:[{id,name,category,color,icon,description,capabilities,docsUrl,status("available"/"connected"/"needs_reauth"/"missing_requirement"),enabled,connectedAt,methods:["mcp"/"skill"/"cli"],sources:[{id,entry,url}],tags?,authType("oauth"/"token"/"credentials"/"none"),authClient(""/"user"),fields:[{key,label,secret,optional,default,type,placeholder,helpUrl}],configuredFields:[key],helpUrl,requires,requirementsMet,missingRequirements:[label],allowed?}], custom:[{name,type,enabled,allowed?}]}`；`custom` 为自配 MCP 服务；带 workspaceHash 时清单外条目标记 `allowed:false` |
 | POST `/connectors/{id}/connect` | `{fields:{key:value}}` | token/credentials/none：校验字段并以 15s 工具探测，成功才持久化，返回 `{status:"connected",toolCount}`；oauth：启动授权流程，返回 `{flowId,authorizationUrl}` |
 | GET / HEAD `/connectors/flows/{flowId}` | — | `{status:"pending"/"connected"/"failed"/"cancelled",error?}` |

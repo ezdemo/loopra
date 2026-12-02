@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +26,8 @@ func (s *Controller) connectorsController(w http.ResponseWriter, r *http.Request
 	switch {
 	case action == "":
 		s.connectorsList(w, r)
+	case action == "market" || action == "market/detail":
+		s.connectorMarket(w, r, action == "market/detail")
 	case action == "session":
 		s.connectorSession(w, r)
 	case action == "custom/probe":
@@ -36,6 +39,51 @@ func (s *Controller) connectorsController(w http.ResponseWriter, r *http.Request
 	default:
 		s.connectorAction(w, r, action)
 	}
+}
+
+func (s *Controller) connectorMarket(w http.ResponseWriter, r *http.Request, detail bool) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeFail(w, http.StatusMethodNotAllowed, "仅支持 GET / HEAD")
+		return
+	}
+	q := r.URL.Query()
+	if detail {
+		id, err := strconv.Atoi(q.Get("id"))
+		if err != nil || id <= 0 {
+			writeFail(w, http.StatusBadRequest, "连接器 ID 无效")
+			return
+		}
+		result, err := s.connectors.MarketDetail(r.Context(), q.Get("id"))
+		if err != nil {
+			writeFail(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		writeOK(w, http.StatusOK, result)
+		return
+	}
+	page := 1
+	if category := q.Get("category"); category != "" && category != "all" {
+		id, err := strconv.Atoi(category)
+		if err != nil || id <= 0 {
+			writeFail(w, http.StatusBadRequest, "分类无效")
+			return
+		}
+	}
+	if raw := q.Get("page"); raw != "" {
+		var err error
+		page, err = strconv.Atoi(raw)
+		if err != nil || page < 1 || page > 10000 {
+			writeFail(w, http.StatusBadRequest, "页码无效")
+			return
+		}
+	}
+	result, err := s.connectors.MarketList(r.Context(), q.Get("query"), q.Get("category"), page)
+	if err != nil {
+		writeFail(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeOK(w, http.StatusOK, result)
 }
 
 // connectorsList 输出目录视图：不含传输模板与凭据值，附带连接

@@ -6,9 +6,10 @@ import {
   connectorsForView, customDescription, customStatusDisplay, filterConnectors, installedCustomConnectors,
   sortConnectors, statusDisplay, type ConnectorItem, type ConnectorsList, type CustomConnector,
 } from '../connectors';
-import { CapabilityCard, CapabilityControls, CapabilitySelect } from './CapabilityUI';
+import { CapabilityCard } from './CapabilityUI';
 import { ConnectorConnectDialog } from './ConnectorConnectDialog';
 import { ConnectorIcon } from './ConnectorIcon';
+import { ConnectorMarket } from './ConnectorMarket';
 import { CustomConnectorDialog } from './CustomConnectorDialog';
 import { OAuthWaiting, useOAuthFlow } from './OAuthFlow';
 import { ConfirmAction, errorText, query, RemoteState, useRemote } from './RemoteControls';
@@ -26,21 +27,18 @@ export default function ConnectorsPage({ api, notify, onStartChat, view = 'insta
 }) {
   const [revision, setRevision] = useState(0);
   const state = useRemote<ConnectorsList>(api, '/connectors', refreshKey + revision);
-  const [category, setCategory] = useState('all');
   const [connecting, setConnecting] = useState<ConnectorItem | null>(null);
   const [toolsFor, setToolsFor] = useState<ConnectorItem | null>(null);
   const [disconnecting, setDisconnecting] = useState<ConnectorItem | null>(null);
   const [customToolsFor, setCustomToolsFor] = useState<string | null>(null);
   const [editingCustom, setEditingCustom] = useState<string | null>(null);
-  const [addingCustom, setAddingCustom] = useState(false);
   const [authorizing, setAuthorizing] = useState<CustomConnector | null>(null);
   const [deleting, setDeleting] = useState<CustomConnector | null>(null);
   const refresh = useCallback(() => setRevision(value => value + 1), []);
 
-  const categories = state.data?.categories || [];
   const discover = view === 'discover';
-  const scoped = connectorsForView(state.data?.connectors || [], view);
-  const items = sortConnectors(filterConnectors(scoped, discover ? category : 'all', searchQuery));
+  const scoped = connectorsForView(state.data?.connectors || [], 'installed');
+  const items = sortConnectors(filterConnectors(scoped, 'all', searchQuery));
   const custom = installedCustomConnectors(state.data?.custom, searchQuery);
   const takenNames = (state.data?.custom || []).map(server => server.name)
     .concat((state.data?.connectors || []).map(item => item.id));
@@ -67,26 +65,18 @@ export default function ConnectorsPage({ api, notify, onStartChat, view = 'insta
     } catch (cause) { notify(`操作失败：${errorText(cause)}`); }
   }
 
+  if (discover) return <ConnectorMarket api={api} searchQuery={searchQuery} refreshKey={refreshKey + revision}
+    toolbarTarget={toolbarTarget} takenNames={takenNames} notify={notify} onDone={refresh} />;
+
   return <div className="connectors-page">
-    {discover && <CapabilityControls library target={toolbarTarget}>
-      <CapabilitySelect label="服务分类" value={category} onChange={setCategory}
-        options={[{ value: 'all', label: '全部' }, ...categories.map(item => ({ value: item.id, label: item.name }))]} />
-    </CapabilityControls>}
     <RemoteState {...state} />
-    {state.data && !items.length && !custom.length && (discover
-      ? <p className="composer-empty connectors-empty">{searchQuery || category !== 'all' ? '没有匹配的连接器' : '暂无可用的连接器'}</p>
-      : <div className="composer-empty connectors-empty connectors-empty-installed">
+    {state.data && !items.length && !custom.length && <div className="composer-empty connectors-empty connectors-empty-installed">
           {searchQuery ? '没有匹配的连接器' : <>
             <p>还没有连接任何服务</p>
             {onViewChange && <Button size="sm" color="primary" variant="flat" onPress={() => onViewChange('discover')}>去发现</Button>}
           </>}
-        </div>)}
+        </div>}
     <div className="library-grid connectors-grid">
-      {discover && <CapabilityCard className="connector-card"
-        title="自定义连接器" description="连接任意 MCP 服务"
-        icon={<Plus size="1.125rem" />}
-        actions={<IconButton label="添加自定义连接器" onClick={() => setAddingCustom(true)}><Plus size="1rem" /></IconButton>}>
-      </CapabilityCard>}
       {items.map(item => {
         const display = statusDisplay(item.status);
         const connected = item.status === 'connected';
@@ -117,7 +107,7 @@ export default function ConnectorsPage({ api, notify, onStartChat, view = 'insta
           </>}>
         </CapabilityCard>;
       })}
-      {!discover && custom.map(server => <CustomCard key={server.name} server={server}
+      {custom.map(server => <CustomCard key={server.name} server={server}
         onStartChat={onStartChat}
         onToggle={enabled => void toggleCustom(server, enabled)}
         onTools={() => setCustomToolsFor(server.name)}
@@ -136,8 +126,6 @@ export default function ConnectorsPage({ api, notify, onStartChat, view = 'insta
       <p>断开连接会删除已保存的凭据，{disconnecting.name} 的工具将不再可用。</p>
     </ConfirmAction>}
     {customToolsFor && <CustomTools api={api} name={customToolsFor} notify={notify} onClose={() => setCustomToolsFor(null)} />}
-    {addingCustom && <CustomConnectorDialog api={api} takenNames={takenNames} notify={notify}
-      onClose={() => setAddingCustom(false)} onDone={() => { setAddingCustom(false); refresh(); }} />}
     {editingCustom && <CustomConnectorDialog key={editingCustom} api={api} name={editingCustom} takenNames={takenNames} notify={notify}
       onClose={() => setEditingCustom(null)} onDone={() => { setEditingCustom(null); refresh(); }} />}
     {authorizing && <CustomAuthorize api={api} server={authorizing} notify={notify}

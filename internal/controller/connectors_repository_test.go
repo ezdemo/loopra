@@ -17,6 +17,22 @@ func repoTestController(t *testing.T, svc *connector.Service) *Controller {
 	return s
 }
 
+func TestConnectorMarketReadRoutes(t *testing.T) {
+	s := repoTestController(t, connector.New(connector.Catalog{}, t.TempDir()))
+	for _, path := range []string{"/api/connectors/market", "/api/connectors/market/detail"} {
+		status, _ := callAPI(t, s, http.MethodPost, path, `{}`)
+		if status != http.StatusMethodNotAllowed {
+			t.Fatalf("POST %s = %d", path, status)
+		}
+	}
+	for _, page := range []string{"zero", "0", "-1", "10001"} {
+		status, _ := callAPI(t, s, http.MethodGet, "/api/connectors/market?page="+page, "")
+		if status != http.StatusBadRequest {
+			t.Fatalf("page %q = %d", page, status)
+		}
+	}
+}
+
 func TestRepositoryAuthNoneConnects(t *testing.T) {
 	ts := newTokenMcpServer(t, "")
 	catalog := connector.Catalog{

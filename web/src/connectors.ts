@@ -46,6 +46,25 @@ export type ConnectorItem = {
 
 export type ConnectorCategory = { id: string; name: string };
 
+export type ConnectorMarketItem = { id: string; name: string; description: string; iconUrl?: string; docsUrl: string };
+export type ConnectorMarketPage = {
+  source: { id: string; name: string; url: string };
+  categories: ConnectorCategory[];
+  items: ConnectorMarketItem[];
+  nextPage?: number;
+};
+export type ConnectorMarketConfig = {
+  name: string;
+  type: 'stdio' | 'sse' | 'streamable';
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  url?: string;
+  headers?: Record<string, string>;
+};
+export type ConnectorMarketParam = { fieldName: string; placeholder: string; required: boolean; isHeader: boolean };
+export type ConnectorMarketDetail = ConnectorMarketItem & { configs: ConnectorMarketConfig[]; params: ConnectorMarketParam[] };
+
 export type ConnectorsList = {
   categories: ConnectorCategory[];
   connectors: ConnectorItem[];
@@ -272,6 +291,20 @@ export function customDraftError(draft: CustomDraft, takenNames: string[], origi
     } catch { return '地址必须是 http(s) URL'; }
   } else if (!draft.command.trim()) return '请填写启动命令';
   if (draft.timeout.trim() && !/^\d+(\.\d+)?(ms|s|m|h)$/.test(draft.timeout.trim())) return '超时格式不正确（如 30s、500ms、2m）';
+  return '';
+}
+
+export function marketDraftError(draft: CustomDraft, params: ConnectorMarketParam[]): string {
+  const server = customDraftPayload(draft);
+  const values = (draft.mode === 'stdio' ? server.env : server.headers) as Record<string, string> | undefined;
+  const missing = params.find(param => param.required && (draft.mode === 'stdio' || param.isHeader) && !values?.[param.fieldName]?.trim());
+  if (missing) return `请填写 ${missing.fieldName}`;
+  const strings = draft.mode === 'stdio'
+    ? [draft.command, draft.argsText, draft.envText]
+    : [draft.url, draft.headersText];
+  if (strings.some(value => /<[^<>\n]+>|\bYOUR[_-][\w-]+|\$\{[^}]+\}|\{\{[^}]+\}\}|你的|您的|请输入/i.test(value))) {
+    return '请将配置中的占位符替换为实际值';
+  }
   return '';
 }
 

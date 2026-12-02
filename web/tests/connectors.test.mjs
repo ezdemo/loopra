@@ -8,7 +8,28 @@ async function compile(path) {
   const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } });
   return 'data:text/javascript;base64,' + Buffer.from(outputText).toString('base64');
 }
-const { filterConnectors, sortConnectors, statusDisplay, connectPayload, missingFields, reduceFlow, connectorRequestOf, connectorsForView, installedCustomConnectors, customStatusDisplay, customDescription, suggestConnectorName, customDraftFromServer, customDraftPayload, customDraftError } = await import(await compile('../src/connectors.ts'));
+const { filterConnectors, sortConnectors, statusDisplay, connectPayload, missingFields, reduceFlow, connectorRequestOf, connectorsForView, installedCustomConnectors, customStatusDisplay, customDescription, suggestConnectorName, customDraftFromServer, customDraftPayload, customDraftError, marketDraftError } = await import(await compile('../src/connectors.ts'));
+
+test('market drafts preserve imported transport and require credentials to replace placeholders', () => {
+  const config = { name: 'docs', type: 'streamable', url: 'https://example.com/mcp', headers: { Authorization: '你的Token值' } };
+  const draft = customDraftFromServer(config);
+  const params = [{ fieldName: 'Authorization', required: true, isHeader: true }];
+  assert.match(marketDraftError(draft, params), /占位符/);
+  draft.headersText = 'Authorization: ';
+  assert.match(marketDraftError(draft, params), /Authorization/);
+  draft.headersText = 'Authorization: Bearer test-token';
+  assert.equal(marketDraftError(draft, params), '');
+  assert.deepEqual(customDraftPayload(draft), { ...config, enabled: true, headers: { Authorization: 'Bearer test-token' } });
+  const local = customDraftFromServer({ name: 'maps', type: 'stdio', command: 'npx', args: ['-y', '@maps/server'], env: { API_KEY: '<YOUR_API_KEY>' } });
+  assert.match(marketDraftError(local, []), /占位符/);
+  local.envText = 'API_KEY=test-token';
+  assert.equal(marketDraftError(local, []), '');
+  assert.deepEqual(customDraftPayload(local).args, ['-y', '@maps/server']);
+  local.url = 'https://example.com/mcp?token=<YOUR_TOKEN>';
+  assert.equal(marketDraftError(local, []), '');
+  draft.envText = 'TOKEN=<YOUR_TOKEN>';
+  assert.equal(marketDraftError(draft, params), '');
+});
 
 const base = { enabled: false, requirementsMet: true, fields: [] };
 const items = [

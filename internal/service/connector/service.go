@@ -37,6 +37,7 @@ type Service struct {
 	ctx          context.Context // 进程生命周期，取消时全部流程终止
 	cancel       context.CancelFunc
 	lookPath     func(string) (string, error)
+	marketClient *http.Client
 	flowTimeout  time.Duration
 	urlWaitTime  time.Duration
 }
@@ -65,6 +66,7 @@ func New(catalog Catalog, home string, opts ...Option) *Service {
 		ctx:          ctx,
 		cancel:       cancel,
 		lookPath:     exec.LookPath,
+		marketClient: &http.Client{Timeout: 25 * time.Second},
 		flowTimeout:  5 * time.Minute,
 		urlWaitTime:  30 * time.Second,
 	}

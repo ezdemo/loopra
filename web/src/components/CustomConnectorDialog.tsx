@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@nextui-org/react';
 import type { LoopraClient } from '../backend';
 import {
-  customDraftError, customDraftFromServer, customDraftPayload, suggestConnectorName,
-  type CustomDraft,
+  customDraftError, customDraftFromServer, customDraftPayload, marketDraftError, suggestConnectorName,
+  type ConnectorMarketConfig, type ConnectorMarketParam, type CustomDraft,
 } from '../connectors';
 import { OAuthWaiting, useOAuthFlow } from './OAuthFlow';
 import { errorText } from './RemoteControls';
@@ -12,7 +12,7 @@ import { Field, SelectField, SettingDisclosure, SettingSegments, TextField } fro
 // 自定义连接器添加 / 编辑对话框，取代连接器页内嵌的 MCP 管理表单。
 // 保存前先探测：可匿名访问直接保存；需要 OAuth 时保存后走与内置
 // 连接器相同的浏览器授权等待态；探测失败允许「仍然保存」。
-export function CustomConnectorDialog({ api, name, takenNames, notify, onClose, onDone }: {
+export function CustomConnectorDialog({ api, name, takenNames, notify, onClose, onDone, initialServer, params = [], children }: {
   api: LoopraClient;
   // 编辑时传入原服务名；添加时为空。
   name?: string;
@@ -20,8 +20,11 @@ export function CustomConnectorDialog({ api, name, takenNames, notify, onClose, 
   notify: (message: string) => void;
   onClose: () => void;
   onDone: () => void;
+  initialServer?: ConnectorMarketConfig;
+  params?: ConnectorMarketParam[];
+  children?: ReactNode;
 }) {
-  const [draft, setDraft] = useState<CustomDraft>(() => customDraftFromServer(undefined));
+  const [draft, setDraft] = useState<CustomDraft>(() => customDraftFromServer(initialServer));
   const [existing, setExisting] = useState<Record<string, any> | undefined>();
   const [loaded, setLoaded] = useState(!name);
   const [busy, setBusy] = useState(false);
@@ -71,7 +74,7 @@ export function CustomConnectorDialog({ api, name, takenNames, notify, onClose, 
   }
 
   async function submit(skipProbe: boolean) {
-    const invalid = customDraftError(draft, takenNames, name);
+    const invalid = customDraftError(draft, takenNames, name) || (initialServer ? marketDraftError(draft, params) : '');
     if (invalid) { setError(invalid); return; }
     setBusy(true); setError('');
     const serverName = (payload().name as string) || '';
@@ -123,6 +126,7 @@ export function CustomConnectorDialog({ api, name, takenNames, notify, onClose, 
         {phase === 'waiting' && <OAuthWaiting name={savedName} authURL={authURL} blocked={blocked} />}
         {phase === 'failed' && <p role="alert" className="settings-error">授权失败，请重试。</p>}
         {phase !== 'waiting' && phase !== 'failed' && <>
+          {children}
           <SettingSegments label="连接方式" options={['远程地址', '本地命令']}
             value={draft.mode === 'remote' ? '远程地址' : '本地命令'}
             onChange={value => setDraft(current => ({ ...current, mode: value === '远程地址' ? 'remote' : 'stdio' }))} />
@@ -137,7 +141,7 @@ export function CustomConnectorDialog({ api, name, takenNames, notify, onClose, 
             </>}
           <Field label="名称" placeholder={suggested || '服务名称'} value={draft.name}
             onChange={value => setDraft(current => ({ ...current, name: value }))} />
-          <SettingDisclosure heading="高级">
+          <SettingDisclosure heading="高级" defaultExpanded={!!initialServer}>
             {draft.mode === 'remote' && <>
               <SelectField label="传输" value={draft.transport} options={[{ value: 'streamable', label: 'Streamable HTTP' }, { value: 'sse', label: 'SSE' }]}
                 onChange={value => setDraft(current => ({ ...current, transport: value as CustomDraft['transport'] }))} />
