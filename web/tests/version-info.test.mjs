@@ -46,6 +46,7 @@ export const SelectField = ({ label, value, onChange, options, disabled }) => cr
   options.map(option => { const item = typeof option === 'string' ? { value: option, label: option } : option; return createElement('option', { key: item.value, value: item.value }, item.label); }));
 `);
 const updateScriptsUrl = await sourceUrl('update-scripts.ts');
+const { MIRROR_SOURCES, UPDATE_SOURCE_NORMAL } = await import(updateScriptsUrl);
 const releaseNotesPanelUrl = await sourceUrl('components/ReleaseNotes.tsx', {
   '@nextui-org/react': nextuiStub,
   'lucide-react': import.meta.resolve('lucide-react'),
@@ -202,7 +203,10 @@ test('desktop source selection offers core mirrors, restores the saved choice an
     const select = view.container.querySelector('select[aria-label="桌面端更新源"]');
     assert.equal(select.value, 'https://ghproxy.net/');
     assert.equal(select.disabled, false);
-    assert.equal(select.options.length, 11);
+    assert.deepEqual([...select.options].map(option => option.value), [
+      UPDATE_SOURCE_NORMAL,
+      ...MIRROR_SOURCES.map(mirror => mirror.value),
+    ]);
     for (const source of ['https://gh-proxy.org/', 'normal']) {
       await act(async () => { select.value = source; select.dispatchEvent(new dom.window.Event('change', { bubbles: true })); });
       assert.equal(select.value, source);
