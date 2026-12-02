@@ -110,6 +110,12 @@ func newDesktopUpdater(home string, quit func(), version, buildTime string) *des
 	if runtime.GOOS == "windows" {
 		u.state.PackageType = windowsDesktopPackageType(executable, runtime.GOARCH)
 	}
+	if packageType := LinuxDesktopPackageType(executable); packageType != "" {
+		u.state.PackageType = packageType
+		u.state.Supported, u.state.Status = false, "unsupported"
+		u.state.UnsupportedReason = "请从发布页下载同格式的新版安装包。"
+		return u
+	}
 	if data, err := os.ReadFile(filepath.Join(home, "updates", "desktop-source.json")); err == nil {
 		var source string
 		if json.Unmarshal(data, &source) == nil {
@@ -189,6 +195,23 @@ func windowsDesktopPackageType(executable, arch string) string {
 		return "portable"
 	}
 	return "nsis"
+}
+
+// LinuxDesktopPackageType identifies packages whose files are managed outside
+// the portable binary updater. Use the resolved executable path.
+func LinuxDesktopPackageType(executable string) string {
+	if runtime.GOOS != "linux" || executable == "" {
+		return ""
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(executable), "loopra-package-type"))
+	if err != nil {
+		return ""
+	}
+	switch kind := strings.TrimSpace(string(data)); kind {
+	case "deb", "rpm", "appimage":
+		return kind
+	}
+	return ""
 }
 
 func (u *desktopUpdater) updateAssetName() string {

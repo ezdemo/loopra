@@ -41,6 +41,15 @@ test('discovers additional architectures and formats when they are actually publ
   assert.equal(assetInfo(asset('Loopra-windows-arm64.msi')).arch, 'arm64');
 });
 
+test('labels native Linux packages and AppImages as desktop downloads', () => {
+  for (const [arch, label] of [['amd64', 'x64'], ['arm64', 'arm64']]) {
+    for (const format of ['deb', 'rpm', 'AppImage']) {
+      const info = assetInfo(asset(`loopra-desktop-linux-${arch}.${format}`));
+      assert.deepEqual([info.platform, info.kind, info.arch, info.format], ['linux', 'desktop', label, format.toLowerCase()]);
+    }
+  }
+});
+
 test('distinguishes Windows installers from portable desktop downloads', () => {
   const setup = assetInfo(asset('loopra-desktop-windows-amd64-setup.exe'));
   const portable = assetInfo(asset('loopra-desktop-windows-amd64.exe'));

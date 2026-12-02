@@ -65,6 +65,34 @@ func TestDesktopBuildMetadataControlsUpdates(t *testing.T) {
 	}
 }
 
+func TestLinuxDesktopPackageDisablesPortableBinaryUpdates(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux desktop package detection")
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(filepath.Dir(executable), "loopra-package-type")
+	t.Cleanup(func() { os.Remove(marker) })
+	for _, kind := range []string{"deb", "rpm", "appimage"} {
+		t.Run(kind, func(t *testing.T) {
+			if err := os.WriteFile(marker, []byte(kind+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			u := newDesktopUpdater(t.TempDir(), func() { t.Error("packaged app quit for update") }, "26.12.201", "2026-12-02T08:00:00Z")
+			defer u.cancel()
+			state := u.snapshot()
+			if state.Supported || state.Development || state.Status != "unsupported" || state.PackageType != kind {
+				t.Fatalf("packaged build classification = %+v", state)
+			}
+			if err := u.install(); err == nil || err.Error() != state.UnsupportedReason {
+				t.Fatalf("portable install attempt = %v", err)
+			}
+		})
+	}
+}
+
 func TestDevelopmentDesktopNeverChecksDownloadsOrInstalls(t *testing.T) {
 	u := newDesktopUpdater(t.TempDir(), func() { t.Error("development app quit for update") }, "0.1.0-go", "")
 	defer u.cancel()

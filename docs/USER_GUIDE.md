@@ -102,6 +102,10 @@ curl -fsSL https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release
 
 命令行装到 `~/.loopra/bin`（Windows 为 `%LOCALAPPDATA%\Loopra\bin`）。macOS 桌面端解压到 `~/Applications/Loopra.app`。
 
+Linux 桌面端也可从 [Releases](https://github.com/ezdemo/loopra-release/releases/latest) 下载对应架构的安装包。Debian / Ubuntu 使用 `sudo apt install ./<包名>.deb`，Fedora 使用 `sudo dnf install ./<包名>.rpm`。AppImage 赋予执行权限后即可运行，需要系统提供 GTK 3 和 WebKitGTK（4.1 或 4.0）。如果没有 FUSE，可以用 `./<包名>.AppImage --appimage-extract-and-run`。
+
+使用 DEB、RPM 或 AppImage 时，从发布页下载同格式的新版本进行升级。
+
 <details>
 <summary>国内网络、指定镜像与指定版本</summary>
 

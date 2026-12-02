@@ -126,8 +126,11 @@ func main() {
 		<-ctx.Done()
 		mygo.App.Quit()
 	}()
-	if err := appicon.Install(); err != nil {
-		logging.Debugf("desktop", "launcher icon: %v", err)
+	executable, _ := os.Executable()
+	if controller.LinuxDesktopPackageType(executable) == "" {
+		if err := appicon.Install(); err != nil {
+			logging.Debugf("desktop", "launcher icon: %v", err)
+		}
 	}
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
