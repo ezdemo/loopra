@@ -4,6 +4,7 @@
 
   var SOURCES = [
     { id: 'github', label: 'GitHub', prefix: '' },
+    { id: 'v4-gh-proxy-org', label: 'v4.gh-proxy.org', prefix: 'https://v4.gh-proxy.org/' },
     { id: 'gh-proxy-org', label: 'gh-proxy.org', prefix: 'https://gh-proxy.org/' },
     { id: 'gh-proxy-com', label: 'gh-proxy.com', prefix: 'https://gh-proxy.com/' },
     { id: 'ghfast', label: 'ghfast.top', prefix: 'https://ghfast.top/' },

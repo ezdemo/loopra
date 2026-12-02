@@ -18,6 +18,7 @@ test('all install commands use the selected mirror for the script and release do
 
 test('switches between direct and mirrored URLs without stacking prefixes', () => {
   assert.equal(downloadUrl(original, 'github'), original);
+  assert.equal(downloadUrl(original, 'v4-gh-proxy-org'), 'https://v4.gh-proxy.org/' + original);
   assert.equal(downloadUrl(original, 'gh-proxy-org'), 'https://gh-proxy.org/' + original);
   assert.equal(downloadUrl(original, 'ghfast'), 'https://ghfast.top/' + original);
   for (const source of SOURCES) {
@@ -42,7 +43,7 @@ test('probes a small release manifest, passing Range and omitting credentials', 
     return new Response('version: 26.10.2503\nfiles:\n', { status: 206 });
   });
   assert.ok(result.latency > 0);
-  assert.equal(request.url, 'https://gh-proxy.org/https://github.com/ezdemo/loopra-release/releases/latest/download/latest.yml');
+  assert.equal(request.url, 'https://v4.gh-proxy.org/https://github.com/ezdemo/loopra-release/releases/latest/download/latest.yml');
   assert.equal(request.options.headers.Range, 'bytes=0-2047');
   assert.equal(request.options.credentials, 'omit');
   assert.equal(request.options.referrerPolicy, 'no-referrer');

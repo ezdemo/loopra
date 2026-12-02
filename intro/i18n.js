@@ -64,7 +64,7 @@ window.LOOPRA_I18N_EN = {
   'qs.s3.title': 'Configure model channels',
   'qs.s3.desc': "For Loopra Native, save model channels in Settings, or edit <code>~/.loopra/config.json</code> and restart. Each channel has its own endpoint, key, protocol and model capabilities. Replace the sample key and workspace path. External agents keep their own login and model configuration.",
   'qs.note': "Install and update from GitHub directly or through a mirror with <code>LOOPRA_MIRROR</code>. Native supports <code>chat_completions</code>, <code>responses</code> and <code>anthropic</code>, plus optional OpenCode compatibility. <code>maxTokens</code> is the maximum output tokens for one request, including reasoning tokens.",
-  'qs.mirrorNote': 'Install commands share the selected source with downloads. A mirror is passed to the official script through <code>LOOPRA_MIRROR</code>. Every setup script, including <code>-mirror</code> and <code>-gui</code> variants, accepts it. When unset, the standard scripts use GitHub directly and <code>-mirror</code> scripts default to gh-proxy.org.',
+  'qs.mirrorNote': 'Install commands share the selected source with downloads. A mirror is passed to the official script through <code>LOOPRA_MIRROR</code>. Every setup script, including <code>-mirror</code> and <code>-gui</code> variants, accepts it. When unset, the standard scripts use GitHub directly and <code>-mirror</code> scripts default to v4.gh-proxy.org.',
 
   /* 核心能力 */
   'features.tag': 'Features',
