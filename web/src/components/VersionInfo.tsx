@@ -77,7 +77,7 @@ export function VersionInfoPanel({ api, notify, initialCheck, coreUpdate, deskto
         <div className="version-card-number">{desktop?.currentVersion ? `v${desktop.currentVersion}` : '读取中…'}</div>
         <p className="version-card-latest">{desktop?.latestVersion ? <>最新版本 <strong>v{desktop.latestVersion}</strong></> : '安装包包含桌面端与核心服务'}</p>
         <p className="version-card-description">{desktop?.development ? desktop.unsupportedReason : desktop?.status === 'error' ? '更新遇到问题，打开详情后可重试'
-          : desktop?.supported ? '后台下载新版，退出时安装' : '从发布页下载桌面端安装包'}</p>
+          : desktop?.supported ? '后台下载新版，确认后安装' : '从发布页下载桌面端安装包'}</p>
         <div className="version-card-actions"><Button size="sm" variant="flat" onPress={desktopUpdate.show} startContent={<Download size=".875rem" />}>{desktop?.development ? '版本详情' : desktop?.status === 'downloaded' ? '查看并安装' : '桌面端更新'}</Button></div>
       </article>}
       <article className="version-card" aria-label="核心服务">

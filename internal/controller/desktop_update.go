@@ -31,6 +31,7 @@ type desktopUpdateState struct {
 	Development       bool    `json:"development,omitempty"`
 	UnsupportedReason string  `json:"unsupportedReason,omitempty"`
 	PackageType       string  `json:"packageType,omitempty"`
+	InstallHint       string  `json:"installHint,omitempty"`
 	Supported         bool    `json:"supported"`
 	CurrentVersion    string  `json:"currentVersion"`
 	LatestVersion     string  `json:"latestVersion"`
@@ -112,9 +113,9 @@ func newDesktopUpdater(home string, quit func(), version, buildTime string) *des
 	}
 	if packageType := LinuxDesktopPackageType(executable); packageType != "" {
 		u.state.PackageType = packageType
-		u.state.Supported, u.state.Status = false, "unsupported"
-		u.state.UnsupportedReason = "请从发布页下载同格式的新版安装包。"
-		return u
+		if packageType == "deb" || packageType == "rpm" {
+			u.state.InstallHint = "如果系统弹出管理员授权窗口，请确认后继续安装。"
+		}
 	}
 	if data, err := os.ReadFile(filepath.Join(home, "updates", "desktop-source.json")); err == nil {
 		var source string
@@ -219,12 +220,20 @@ func (u *desktopUpdater) updateAssetName() string {
 	if u.platform == "windows" && u.state.PackageType == "nsis" {
 		name = strings.TrimSuffix(name, ".exe") + "-setup.exe"
 	}
+	if u.platform == "linux" {
+		name += linuxDesktopPackageExtension(u.state.PackageType)
+	}
 	return name
 }
 
 func (u *desktopUpdater) stagedPackage() string {
 	if u.platform == "windows" && u.state.PackageType == "nsis" {
 		return "Loopra-Update.exe"
+	}
+	if u.platform == "linux" {
+		if extension := linuxDesktopPackageExtension(u.state.PackageType); extension != "" {
+			return "Loopra-Update" + extension
+		}
 	}
 	return "package"
 }
@@ -445,11 +454,16 @@ func (u *desktopUpdater) download(ctx context.Context, asset desktopAsset, sourc
 	if transferred != asset.Size || !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), checksum) {
 		return "", fmt.Errorf("更新包校验失败，请重新下载")
 	}
-	if u.platform == "darwin" {
+	switch {
+	case u.platform == "darwin":
 		if err := extractDesktopApp(packagePath, work); err != nil {
 			return "", err
 		}
-	} else {
+	case u.platform == "linux" && u.state.PackageType != "":
+		if err := validateLinuxDesktopPackage(packagePath, u.state.PackageType); err != nil {
+			return "", err
+		}
+	default:
 		if err := validateDesktopBinary(packagePath, u.platform); err != nil {
 			return "", err
 		}

@@ -89,7 +89,7 @@ export function DesktopUpdateDialog({ controller: c }: { controller: DesktopUpda
           <div className="desktop-update-status" role="status">
             <span className={`desktop-update-status-icon${busy ? ' is-spinning' : ''}`}><StatusIcon size="1.25rem" aria-hidden="true" /></span>
             <div><strong>{s ? desktopUpdateLabel(s) : '正在读取更新状态…'}</strong>
-              <p>{s?.development ? '本地开发版本通过重新编译更新。' : ready ? '新版已准备就绪，可在方便时重启完成更新。'
+              <p>{s?.development ? '本地开发版本通过重新编译更新。' : ready ? '新版已下载，确认后安装并重新打开 Loopra。'
                 : s?.supported ? '自动检查 · 后台下载 · 重启安装' : '从官方发布页获取适合当前系统的安装包'}</p></div>
           </div>
           <div className="desktop-update-version-path" aria-label="版本对比">

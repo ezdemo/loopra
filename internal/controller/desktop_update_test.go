@@ -65,7 +65,7 @@ func TestDesktopBuildMetadataControlsUpdates(t *testing.T) {
 	}
 }
 
-func TestLinuxDesktopPackageDisablesPortableBinaryUpdates(t *testing.T) {
+func TestLinuxDesktopPackageEnablesSameFormatUpdates(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("Linux desktop package detection")
 	}
@@ -80,14 +80,14 @@ func TestLinuxDesktopPackageDisablesPortableBinaryUpdates(t *testing.T) {
 			if err := os.WriteFile(marker, []byte(kind+"\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			u := newDesktopUpdater(t.TempDir(), func() { t.Error("packaged app quit for update") }, "26.12.201", "2026-12-02T08:00:00Z")
+			u := newDesktopUpdater(t.TempDir(), func() {}, "26.12.201", "2026-12-02T08:00:00Z")
 			defer u.cancel()
 			state := u.snapshot()
-			if state.Supported || state.Development || state.Status != "unsupported" || state.PackageType != kind {
+			if !state.Supported || state.Development || state.Status != "idle" || state.PackageType != kind {
 				t.Fatalf("packaged build classification = %+v", state)
 			}
-			if err := u.install(); err == nil || err.Error() != state.UnsupportedReason {
-				t.Fatalf("portable install attempt = %v", err)
+			if hasHint := state.InstallHint != ""; hasHint != (kind != "appimage") {
+				t.Fatalf("authorization hint = %q", state.InstallHint)
 			}
 		})
 	}

@@ -110,6 +110,10 @@ func (u *desktopUpdater) install() error {
 	if u.state.Status != "downloaded" || u.staged == "" {
 		return fmt.Errorf("请先下载并校验桌面更新")
 	}
+	if u.platform == "linux" && u.state.PackageType != "" {
+		u.startLinuxDesktopInstall(u.staged, u.state.PackageType, u.asset)
+		return nil
+	}
 	target, staged := u.executable, filepath.Join(u.staged, u.stagedPackage())
 	if u.platform == "darwin" {
 		if filepath.Base(filepath.Dir(target)) != "MacOS" || filepath.Base(filepath.Dir(filepath.Dir(target))) != "Contents" {
@@ -154,21 +158,31 @@ func (u *desktopUpdater) install() error {
 		args := []string{helper, strconv.Itoa(os.Getpid()), target, staged, cwd, u.platform}
 		cmd = exec.Command("sh", append(args, os.Args[1:]...)...)
 	}
-	hideconsole.Apply(cmd)
-	log, err := os.OpenFile(filepath.Join(u.staged, "install.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
+	if err := startDesktopHelper(cmd, u.staged); err != nil {
 		return err
 	}
-	cmd.Stdout, cmd.Stderr = log, log
-	if err := cmd.Start(); err != nil {
-		log.Close()
-		return err
-	}
-	log.Close()
-	go cmd.Wait()
 	u.state.Status = "installing"
 	u.state.Revision++
 	// Give the install response time to reach the renderer before stopping HTTP.
 	time.AfterFunc(500*time.Millisecond, u.quit)
 	return nil
+}
+
+func startDesktopHelper(cmd *exec.Cmd, stagingDir string) error {
+	hideconsole.Apply(cmd)
+	log, err := openDesktopInstallLog(stagingDir)
+	if err != nil {
+		return err
+	}
+	defer log.Close()
+	cmd.Stdout, cmd.Stderr = log, log
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}
+
+func openDesktopInstallLog(stagingDir string) (*os.File, error) {
+	return os.OpenFile(filepath.Join(stagingDir, "install.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 }

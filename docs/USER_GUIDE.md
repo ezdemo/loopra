@@ -104,7 +104,7 @@ curl -fsSL https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release
 
 Linux 桌面端也可从 [Releases](https://github.com/ezdemo/loopra-release/releases/latest) 下载对应架构的安装包。Debian / Ubuntu 使用 `sudo apt install ./<包名>.deb`，Fedora 使用 `sudo dnf install ./<包名>.rpm`。AppImage 赋予执行权限后即可运行，需要系统提供 GTK 3 和 WebKitGTK（4.1 或 4.0）。如果没有 FUSE，可以用 `./<包名>.AppImage --appimage-extract-and-run`。
 
-使用 DEB、RPM 或 AppImage 时，从发布页下载同格式的新版本进行升级。
+DEB、RPM 和 AppImage 都可以在 Loopra 的「设置 → 关于 → 桌面端更新」中升级。Loopra 会自动下载并校验同格式、同架构的新版本，点击「重启并安装」后完成更新。DEB 和 RPM 通过系统包管理器升级，需要桌面系统提供 polkit 授权服务。AppImage 需要从原文件启动，且该文件所在目录可写。旧版若显示「手动更新」，可从发布页手动升级一次。
 
 <details>
 <summary>国内网络、指定镜像与指定版本</summary>
