@@ -51,7 +51,7 @@ export class Terminal {
 `);
 const { terminals } = await import(xtermUrl);
 const themeUrl = await sourceUrl('document-theme.ts', { './accent-color': accentColorUrl });
-const { useShellTerminal, shellTerminalTheme } = await import(await sourceUrl('shell-terminal.ts', {
+const { useShellTerminal, shellTerminalTheme, shellTerminalFont } = await import(await sourceUrl('shell-terminal.ts', {
   '@xterm/xterm': xtermUrl,
   '@xterm/addon-fit': dataUrl('export class FitAddon {}'),
   '@xterm/xterm/css/xterm.css': dataUrl(''),
@@ -63,6 +63,13 @@ function TerminalHost() {
   const ref = useShellTerminal('http://localhost', 'project', 'shell-1', true);
   return createElement('div', { ref });
 }
+
+test('Linux uses the system monospace family without proportional font substitutions', () => {
+  assert.equal(shellTerminalFont('Linux x86_64'), 'monospace');
+  assert.equal(shellTerminalFont('Linux aarch64'), 'monospace');
+  assert.match(shellTerminalFont('Win32'), /^Cascadia Mono/);
+  assert.match(shellTerminalFont('MacIntel'), /^Cascadia Mono/);
+});
 
 test('terminal follows light and dark appearance without replacing the terminal or connection', async () => {
   const container = document.createElement('div');

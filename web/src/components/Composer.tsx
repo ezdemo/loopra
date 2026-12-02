@@ -6,6 +6,7 @@ import { acpSlashCommands, appendPreset, attachmentViews, estimateContext, forma
 import type { ComposerContext, ComposerOptions, LiveSpeed, PromptPreset, QueuedMessage, ServerCommand, ServerSkill, ServerPreset, SlashCommand } from '../composer';
 import { contextFromUsage, contextPartPercent, FOLD_THRESHOLD_RATIO, foldThreshold, formatUsageCost, usagePath, type UsageDTO } from '../usage';
 import { attachmentLimitReached, fileKind, extractDocumentText, formatFileSize, LARGE_PASTE_THRESHOLD_CHARS, MAX_DOC_FILE_SIZE, MAX_IMAGE_COUNT, MAX_TEXT_FILE_SIZE, MAX_UPLOAD_FILES } from '../documents';
+import { desktopAttachmentRuntime, readDesktopClipboardImage, subscribeDesktopAttachments } from '../desktop-attachments';
 import { useLocalState, type Provider } from '../lib';
 import type { AcpCommand, AcpSessionState, AgentEngine, LoopraClient, Workspace } from '../backend';
 import { Popup } from './Motion';
@@ -294,12 +295,27 @@ export default function Composer(props: Props) {
     lastComposerSize.current = { key: inputKey, height: inputHeight };
     if (previous.key === inputKey && previous.height !== inputHeight) onInputResize.current?.();
   }, [inputKey, inputHeight]);
-  async function addFiles(files: FileList | File[]) {
-    const attachments = [...(context.attachments || [])];
+  const attachmentScope = useMemo(() => ({ pending: Promise.resolve() }), [props.api, inputKey, props.agentId, chatMode]);
+  const attachmentState = useRef<{ scope: typeof attachmentScope | null; context: ComposerContext; onContext: Props['onContext'] }>({ scope: attachmentScope, context, onContext });
+  attachmentState.current = { scope: attachmentScope, context, onContext };
+  function addFiles(files: FileList | File[]) {
+    const selected = Array.from(files);
+    if (!selected.length) return Promise.resolve();
+    const next = attachmentScope.pending.then(() => appendFiles(selected, attachmentScope));
+    attachmentScope.pending = next.catch(error => {
+      if (attachmentState.current.scope === attachmentScope) notify(`添加附件失败：${error instanceof Error ? error.message : String(error)}`);
+    });
+    return attachmentScope.pending;
+  }
+  async function appendFiles(files: File[], scope: typeof attachmentScope) {
+    if (attachmentState.current.scope !== scope) return;
+    const attachments = attachmentState.current.context.attachments || [];
+    const added: NonNullable<ComposerContext['attachments']> = [];
     let imageCount = attachments.filter(file => file.image).length;
     let docCount = attachments.length - imageCount;
     let limitNotified = false;
-    for (const file of Array.from(files)) {
+    for (const file of files) {
+      if (attachmentState.current.scope !== scope) return;
       const kind = fileKind(file.name, file.type);
       if (kind === 'unsupported') { notify(`${file.name} 暂不支持，请使用图片、文本、PDF、Word 或 Excel`); continue; }
       if (attachmentLimitReached(imageCount, docCount, kind)) {
@@ -314,28 +330,63 @@ export default function Composer(props: Props) {
       try {
         if (kind === 'image') {
           const image = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); });
-          attachments.push({ name: file.name, image, size: file.size });
+          added.push({ name: file.name, image, size: file.size });
           imageCount += 1;
         } else {
-          attachments.push({ name: file.name, text: await extractDocumentText(file), size: file.size });
+          const attachment = { name: file.name, text: await extractDocumentText(file), size: file.size };
+          added.push(attachment);
           docCount += 1;
         }
       } catch (error) {
-        notify(`${file.name} 解析失败：${error instanceof Error ? error.message : String(error)}`);
+        if (attachmentState.current.scope === scope) notify(`${file.name} 解析失败：${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    onContext({ ...context, files: [...new Set([...context.files, ...attachments.map(file => file.name)])], attachments });
+    if (attachmentState.current.scope !== scope || !added.length) return;
+    const current = attachmentState.current.context;
+    const next = { ...current, files: [...new Set([...current.files, ...added.map(file => file.name)])], attachments: [...(current.attachments || []), ...added] };
+    attachmentState.current.context = next;
+    attachmentState.current.onContext(next);
   }
+  const attachmentCallbacks = useRef({ addFiles, notify });
+  attachmentCallbacks.current = { addFiles, notify };
+  useEffect(() => {
+    attachmentState.current.scope = attachmentScope;
+    const off = subscribeDesktopAttachments(root.current,
+      file => { if (attachmentState.current.scope === attachmentScope) return attachmentCallbacks.current.addFiles([file]); }, setDragging,
+      message => { if (attachmentState.current.scope === attachmentScope) attachmentCallbacks.current.notify(message); });
+    return () => {
+      off();
+      if (attachmentState.current.scope === attachmentScope) attachmentState.current.scope = null;
+    };
+  }, [attachmentScope]);
   // Large plain-text pastes are saved into the project instead of the draft.
   async function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    const files: File[] = [];
-    for (const item of Array.from(event.clipboardData?.items || [])) {
-      if (item.kind !== 'file') continue;
-      const file = item.getAsFile();
-      if (file) files.push(file);
+    const files = Array.from(event.clipboardData?.files || []);
+    if (!files.length) {
+      for (const item of Array.from(event.clipboardData?.items || [])) {
+        if (item.kind !== 'file') continue;
+        const file = item.getAsFile();
+        if (file) files.push(file);
+      }
     }
     if (files.length) { event.preventDefault(); await addFiles(files); return; }
     const text = event.clipboardData?.getData('text/plain') || '';
+    const input = event.currentTarget;
+    const scope = attachmentScope;
+    const runtime = desktopAttachmentRuntime();
+    if (runtime && !text && event.nativeEvent.isTrusted) {
+      // GTK can deliver an empty paste payload even when the clipboard has an
+      // image. Keep nonempty text on the browser's native editing/undo path.
+      event.preventDefault();
+      try {
+        const image = await readDesktopClipboardImage(runtime);
+        if (attachmentState.current.scope !== scope || !input.isConnected) return;
+        if (image) { await addFiles([image]); return; }
+      } catch (error) {
+        if (attachmentState.current.scope !== scope || !input.isConnected) return;
+        notify(`图片粘贴失败：${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     if (external || chatMode || !props.workspaceHash || text.length <= LARGE_PASTE_THRESHOLD_CHARS) return;
     event.preventDefault();
     try {

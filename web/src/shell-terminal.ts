@@ -34,6 +34,12 @@ const cellSize = (term: Terminal) => {
   return { cellW: Math.max(4, Math.round(size * 0.6 * ratio)), cellH: Math.max(8, Math.round(size * 1.15 * ratio)) };
 };
 
+export function shellTerminalFont(platform = navigator.platform): string {
+  // Fontconfig can substitute a missing named font with a proportional CJK
+  // face. The generic family keeps Linux terminals on the system monospace.
+  return /linux/i.test(platform) ? 'monospace' : 'Cascadia Mono, Consolas, "Sarasa Mono SC", monospace';
+}
+
 export function useShellTerminal(server: string, workspaceHash: string, sessionId: string, active: boolean) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -44,7 +50,7 @@ export function useShellTerminal(server: string, workspaceHash: string, sessionI
     const pending: string[] = [];
     const terminal = new Terminal({
       cursorBlink: true,
-      fontFamily: 'Cascadia Mono, Consolas, "Sarasa Mono SC", monospace',
+      fontFamily: shellTerminalFont(),
       fontSize: 13,
       lineHeight: 1.15,
       theme: shellTerminalTheme(document.documentElement.classList.contains('dark')),

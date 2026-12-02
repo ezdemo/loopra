@@ -8,7 +8,7 @@ import { reactI18nextStubUrl } from './i18n-test-utils.mjs';
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true, url: 'http://test.invalid' });
 const globals = {
   window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement,
-  Element: dom.window.Element, IS_REACT_ACT_ENVIRONMENT: true,
+  Element: dom.window.Element, File: dom.window.File, FileReader: dom.window.FileReader, IS_REACT_ACT_ENVIRONMENT: true,
   requestAnimationFrame: callback => { callback(); return 0; },
 };
 const previous = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
@@ -86,11 +86,12 @@ const Composer = (await import(await sourceUrl('components/Composer.tsx', {
   '../agent-config': await sourceUrl('agent-config.ts'),
   '../documents': dataUrl(`
     export const LARGE_PASTE_THRESHOLD_CHARS=10000, MAX_DOC_FILE_SIZE=1000000, MAX_IMAGE_COUNT=10, MAX_TEXT_FILE_SIZE=1000000, MAX_UPLOAD_FILES=10;
-    export const attachmentLimitReached=()=>false, fileKind=()=>null, extractDocumentText=()=>'', formatFileSize=()=>'';
+    export const attachmentLimitReached=()=>false, fileKind=(_, type)=>type.startsWith('image/') ? 'image' : 'text', extractDocumentText=()=>'', formatFileSize=()=>'';
   `),
   './PetCompanion': placeholder, './ModelReasoningSelector': selector, './AgentConfigControls': configControls, './AgentMcpControls': mcpControls, './ComposerQueue': placeholder,
   '../pets': dataUrl('export const petScale=()=>1;'),
   '../composer-resize': await sourceUrl('composer-resize.ts'),
+  '../desktop-attachments': await sourceUrl('desktop-attachments.ts'),
   '../layout/menu-placement': await sourceUrl('layout/menu-placement.ts'),
 }))).default;
 const { parseSolonCodeQueueCommand } = await import(await sourceUrl('composer.ts'));
@@ -152,6 +153,35 @@ async function mount(overrides = {}, requestCommands = () => Promise.resolve(adv
     async close() { await act(async () => root.unmount()); host.remove(); },
   };
 }
+
+test('the Linux composer attaches an image when WebKit paste exposes no files', async () => {
+  const calls = [];
+  window.mygo = {
+    platform: 'linux', on: () => idle, channel: () => { throw new Error('no drop expected'); },
+    async call(method) {
+      calls.push(method);
+      return { name: 'clipboard.png', type: 'image/png', data: 'iVBORw==' };
+    },
+  };
+  const attached = deferred();
+  const view = await mount({ draft: '', onContext: attached.resolve });
+  try {
+    const input = view.host.querySelector('textarea');
+    const paste = text => Simulate.paste(input, {
+      clipboardData: { files: [], items: [], getData: () => text }, nativeEvent: { isTrusted: true },
+    });
+    await act(async () => paste('plain text'));
+    assert.deepEqual(calls, []);
+    await act(async () => {
+      paste('');
+      assert.deepEqual((await attached.promise).attachments, [{ name: 'clipboard.png', image: 'data:image/png;base64,iVBORw==', size: 4 }]);
+    });
+    assert.deepEqual(calls, ['DesktopAttachments.ReadClipboardImage']);
+  } finally {
+    await view.close();
+    delete window.mygo;
+  }
+});
 
 test('initial configuration loading reserves toolbar controls with skeletons and swaps in real options', async () => {
   const agentConfig = { busy: true, options: undefined, onChange: idle, onPrepare: idle };

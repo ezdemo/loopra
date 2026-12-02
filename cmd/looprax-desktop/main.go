@@ -64,6 +64,7 @@ func main() {
 		options.Port = positional[0]
 	}
 	mygo.App.SetName("Loopra")
+	attachments := desktop.NewAttachments()
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
@@ -155,6 +156,7 @@ func main() {
 			logging.Errorf("desktop", "background tray unavailable: %v", err)
 		}
 		desktop.HandleDownloads(win)
+		attachments.Attach(win, origin)
 		win.OnClosed(func() { stop() })
 	})
 	if err := mygo.App.Run(); err != nil {
