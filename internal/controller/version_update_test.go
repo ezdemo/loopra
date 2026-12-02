@@ -19,6 +19,19 @@ import (
 	"unicode/utf8"
 )
 
+func TestUpdateMirrorDefaultsToV4GhProxy(t *testing.T) {
+	mirror, err := updateMirror("mirror")
+	if err != nil || mirror != "https://v4.gh-proxy.org/" {
+		t.Fatalf("default mirror = %q, %v", mirror, err)
+	}
+	for _, source := range []string{"https://v4.gh-proxy.org/", "https://gh-proxy.org/"} {
+		mirror, err = updateMirror(source)
+		if err != nil || mirror != source {
+			t.Fatalf("explicit mirror %s = %q, %v", source, mirror, err)
+		}
+	}
+}
+
 func TestVersionUpdateIdle(t *testing.T) {
 	ts, key := newTestServer(t)
 	_, env := call(t, ts, http.MethodGet, "/api/version/update", key, nil)

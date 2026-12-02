@@ -21,10 +21,10 @@ test('builds direct and mirror update commands per platform', () => {
   assert.equal(direct.windows, 'irm https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup.ps1 | iex');
   assert.equal(direct.windowsLabel, direct.windows);
   assert.match(direct.unix, /setup\.sh \| bash$/);
-  const mirror = buildUpdateCommand('https://gh-proxy.org/');
-  assert.equal(mirror.windows, "$env:LOOPRA_MIRROR='https://gh-proxy.org/'; irm https://gh-proxy.org/https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup.ps1 | iex");
+  const mirror = buildUpdateCommand('https://v4.gh-proxy.org/');
+  assert.equal(mirror.windows, "$env:LOOPRA_MIRROR='https://v4.gh-proxy.org/'; irm https://v4.gh-proxy.org/https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup.ps1 | iex");
   assert.equal(mirror.windowsLabel, mirror.windows);
-  assert.equal(mirror.unix, "export LOOPRA_MIRROR='https://gh-proxy.org/'; curl -fsSL https://gh-proxy.org/https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup.sh | bash");
+  assert.equal(mirror.unix, "export LOOPRA_MIRROR='https://v4.gh-proxy.org/'; curl -fsSL https://v4.gh-proxy.org/https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup.sh | bash");
   assert.equal(updateScriptName(UPDATE_SOURCE_NORMAL, true, 'ps1'), 'setup-gui.ps1');
 });
 
@@ -37,8 +37,8 @@ test('all explicit mirrors use the same official scripts, including GUI variants
       assert.equal(mirrored.unix, `export LOOPRA_MIRROR='${source.value}'; curl -fsSL ${source.value}${direct.unix.slice('curl -fsSL '.length).split(' | bash')[0]} | bash`);
     }
   }
-  assert.equal(buildUpdateCommand(UPDATE_SOURCE_MIRROR).windows, "$env:LOOPRA_MIRROR='https://gh-proxy.org/'; irm https://gh-proxy.org/https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup-mirror.ps1 | iex");
-  assert.equal(buildUpdateCommand(UPDATE_SOURCE_MIRROR, true).unix, "export LOOPRA_MIRROR='https://gh-proxy.org/'; curl -fsSL https://gh-proxy.org/https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup-gui-mirror.sh | bash");
+  assert.equal(buildUpdateCommand(UPDATE_SOURCE_MIRROR).windows, "$env:LOOPRA_MIRROR='https://v4.gh-proxy.org/'; irm https://v4.gh-proxy.org/https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup-mirror.ps1 | iex");
+  assert.equal(buildUpdateCommand(UPDATE_SOURCE_MIRROR, true).unix, "export LOOPRA_MIRROR='https://v4.gh-proxy.org/'; curl -fsSL https://v4.gh-proxy.org/https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup-gui-mirror.sh | bash");
 });
 
 test('the update prompt names the source and both platforms', () => {

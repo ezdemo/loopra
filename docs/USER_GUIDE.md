@@ -109,7 +109,7 @@ Linux 桌面端也可从 [Releases](https://github.com/ezdemo/loopra-release/rel
 <details>
 <summary>国内网络、指定镜像与指定版本</summary>
 
-国内网络使用镜像脚本。未设置 `LOOPRA_MIRROR` 时，直连脚本走 GitHub 官方源，镜像脚本默认使用 `https://gh-proxy.org/`。所有安装脚本都接受 `LOOPRA_MIRROR`，用来指定镜像；桌面端的下载源列表可以先测速再挑选。
+国内网络使用镜像脚本。未设置 `LOOPRA_MIRROR` 时，直连脚本走 GitHub 官方源，镜像脚本默认使用 `https://v4.gh-proxy.org/`。所有安装脚本都接受 `LOOPRA_MIRROR`，用来指定镜像；桌面端的下载源列表可以先测速再挑选。
 
 `LOOPRA_VERSION=v26.10.2901` 安装该版本。不设置时安装最新正式版。
 
@@ -137,18 +137,18 @@ irm https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup-
 curl -fsSL https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup-gui-mirror.sh | bash
 ```
 
-指定镜像源。下面的例子把官方脚本配到 `gh-proxy.org`。
+指定镜像源。下面的例子把官方脚本配到 `v4.gh-proxy.org`。
 
 Windows PowerShell：
 
 ```powershell
-$env:LOOPRA_MIRROR='https://gh-proxy.org/'; irm https://gh-proxy.org/https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup.ps1 | iex
+$env:LOOPRA_MIRROR='https://v4.gh-proxy.org/'; irm https://v4.gh-proxy.org/https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup.ps1 | iex
 ```
 
 macOS / Linux：
 
 ```bash
-export LOOPRA_MIRROR='https://gh-proxy.org/'; curl -fsSL https://gh-proxy.org/https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup.sh | bash
+export LOOPRA_MIRROR='https://v4.gh-proxy.org/'; curl -fsSL https://v4.gh-proxy.org/https://raw.githubusercontent.com/ezdemo/loopra-release/main/.release/setup.sh | bash
 ```
 
 </details>

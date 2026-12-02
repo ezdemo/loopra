@@ -8,8 +8,11 @@ export const RELEASES_URL = 'https://github.com/ezdemo/loopra-release/releases';
 
 export type MirrorSource = { value: string; label: string };
 
+export const DEFAULT_MIRROR_URL = 'https://v4.gh-proxy.org/';
+
 // GitHub 下载镜像（gh-proxy 加速）。与旧前端保持同一份列表。
 export const MIRROR_SOURCES: MirrorSource[] = [
+  { value: DEFAULT_MIRROR_URL, label: 'v4.gh-proxy.org' },
   { value: 'https://gh-proxy.org/', label: 'gh-proxy.org' },
   { value: 'https://github.boki.moe/', label: 'github.boki.moe' },
   { value: 'https://wget.la/', label: 'wget.la' },
@@ -60,7 +63,7 @@ export function buildUpdateCommand(source: string, electron = false) {
   const windowsScript = updateScriptName(source, electron, 'ps1');
   const unixScript = updateScriptName(source, electron, 'sh');
   const mirrorUrl = isMirrorSource(source)
-    ? (source === UPDATE_SOURCE_MIRROR ? 'https://gh-proxy.org/' : source.replace(/\/+$/, '') + '/')
+    ? (source === UPDATE_SOURCE_MIRROR ? DEFAULT_MIRROR_URL : source.replace(/\/+$/, '') + '/')
     : '';
   const envWin = mirrorUrl ? `$env:LOOPRA_MIRROR='${mirrorUrl}'; ` : '';
   const envUnix = mirrorUrl ? `export LOOPRA_MIRROR='${mirrorUrl}'; ` : '';
@@ -79,7 +82,7 @@ export function buildUpdatePrompt(source: string, electron = false) {
   const commands = buildUpdateCommand(source, electron);
   const sourceDesc = source === UPDATE_SOURCE_NORMAL
     ? 'GitHub 直连'
-    : source === UPDATE_SOURCE_MIRROR ? '镜像（脚本默认 gh-proxy）' : `镜像（${source}）`;
+    : source === UPDATE_SOURCE_MIRROR ? '镜像（默认 v4.gh-proxy.org）' : `镜像（${source}）`;
   if (electron) {
     return `请帮我执行 Loopra 桌面端自动更新。请使用当前操作系统对应的桌面运行时更新脚本，下载源为${sourceDesc}：\n\n- Windows 系统：在 PowerShell 中运行 \`${commands.windows}\`\n- macOS / Linux 系统：在终端中运行 \`${commands.unix}\`\n\n桌面运行时必须安装到 ~/.loopra-gui，配置继续使用 ~/.loopra。执行完成后请报告结果。`;
   }

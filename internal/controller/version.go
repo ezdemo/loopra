@@ -100,13 +100,13 @@ func updateMirror(source string) (string, error) {
 	case "", "normal":
 		return "", nil
 	case "mirror":
-		return "https://gh-proxy.org/", nil
+		return "https://v4.gh-proxy.org/", nil
 	}
 	parsed, err := url.Parse(source)
 	if err != nil || parsed.Scheme != "https" || parsed.User != nil || parsed.Port() != "" || parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") {
 		return "", fmt.Errorf("不支持的更新来源")
 	}
-	if !containsString([]string{"gh-proxy.org", "github.boki.moe", "wget.la", "gh.monlor.com", "fastgit.cc", "ghproxy.net", "ghfast.top", "gh-proxy.com", "down.npee.cn", "ghproxy.vip"}, parsed.Hostname()) {
+	if !containsString([]string{"v4.gh-proxy.org", "gh-proxy.org", "github.boki.moe", "wget.la", "gh.monlor.com", "fastgit.cc", "ghproxy.net", "ghfast.top", "gh-proxy.com", "down.npee.cn", "ghproxy.vip"}, parsed.Hostname()) {
 		return "", fmt.Errorf("不支持的更新来源")
 	}
 	return "https://" + parsed.Hostname() + "/", nil
