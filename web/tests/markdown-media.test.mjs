@@ -94,6 +94,7 @@ const markdownUrl = dataUrl(rewrite(
     'rehype-katex': import.meta.resolve('rehype-katex'),
     'katex/dist/katex.min.css': dataUrl('export default {};'),
     './ChatImage': dataUrl('export default () => null;'),
+    './ChatImageGallery': dataUrl('export default () => null;'),
     './ChatMedia': chatMediaUrl,
     './MediaPreview': mediaPreviewUrl,
     './LinkPopover': linkPopoverUrl,

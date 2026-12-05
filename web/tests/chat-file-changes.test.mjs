@@ -3,6 +3,7 @@ import { after, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 import { JSDOM } from 'jsdom';
+import { reactI18nextStubUrl } from './i18n-test-utils.mjs';
 
 // The chat file-change card expands the patch the turn saved as a single-column
 // diff inside the message, and keeps the workspace pane one click away. The
@@ -57,10 +58,11 @@ const diff = await compile('../src/diff.ts');
 const chat = await compile('../src/chat.ts');
 const toolParams = await compile('../src/tool-params.ts');
 const unifiedDiff = await compile('../src/components/UnifiedDiff.tsx', { '../diff': diff, '../highlight': highlightStub });
-const imagePreview = await compile('../src/components/ImagePreview.tsx', { 'react-dom': import.meta.resolve('react-dom') });
+const markdownImages = await compile('../src/markdown-images.ts');
+const imagePreview = await compile('../src/components/ImagePreview.tsx', { 'react-dom': import.meta.resolve('react-dom'), 'react-i18next': reactI18nextStubUrl, '../markdown-images': markdownImages });
 const { ImagePreviewProvider } = await import(imagePreview);
-const chatImage = await compile('../src/components/ChatImage.tsx', { './ImagePreview': imagePreview, '../markdown-images': await compile('../src/markdown-images.ts') });
-const toolImageResult = await compile('../src/components/ToolImageResult.tsx', { './ChatImage': chatImage });
+const chatImage = await compile('../src/components/ChatImage.tsx', { 'react-i18next': reactI18nextStubUrl, './ImagePreview': imagePreview, '../markdown-images': markdownImages });
+const toolImageResult = await compile('../src/components/ToolImageResult.tsx', { './ChatImage': chatImage, './ImagePreview': imagePreview, '../markdown-images': markdownImages });
 const { ImageSourceProvider } = await import(chatImage);
 const fileGlyph = await compile('../src/components/FileGlyph.tsx', { '../file-icons': await compile('../src/file-icons.ts') });
 const { default: BlockRenderer } = await import(await compile('../src/components/BlockRenderer.tsx', {

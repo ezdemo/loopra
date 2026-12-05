@@ -61,7 +61,80 @@ export function remarkLocalImages() {
   };
 }
 
-type HastNode = { type?: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[] };
+type HastNode = { type?: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HastNode[] };
+
+export const IMAGE_GALLERY_ATTR = 'data-loopra-gallery';
+
+export type MarkdownGalleryImage = {
+  src: string;
+  alt: string;
+  title?: string;
+};
+
+const DATA_IMAGE_EXT: Record<string, string> = {
+  png: 'png',
+  jpeg: 'jpg',
+  jpg: 'jpg',
+  gif: 'gif',
+  webp: 'webp',
+  bmp: 'bmp',
+  'x-ms-bmp': 'bmp',
+  avif: 'avif',
+};
+
+const NON_IMAGE_MEDIA_EXT = /\.(?:mp4|m4v|webm|mov|ogv|mkv|mp3|wav|ogg|oga|m4a|aac|flac|opus|weba)(?:[?#]|$)/i;
+
+export function buildImageThumbnailUrl(url: string, maxWidth: number): string {
+  if (!url || maxWidth <= 0 || /^(?:data:|blob:)/i.test(url)) return url;
+  try {
+    const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+    const parsed = new URL(url, base);
+    if (parsed.pathname.endsWith('/files/image')) {
+      parsed.searchParams.set('w', String(Math.round(maxWidth)));
+      return /^https?:\/\//i.test(url) ? parsed.href : `${parsed.pathname}${parsed.search}`;
+    }
+  } catch { /* keep original */ }
+  return url;
+}
+
+export function buildImageDownloadUrl(url: string): string {
+  if (!url || /^(?:data:|blob:)/i.test(url)) return url;
+  try {
+    const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+    const parsed = new URL(url, base);
+    if (parsed.pathname.endsWith('/files/image')) {
+      parsed.searchParams.delete('w');
+      parsed.searchParams.set('download', '1');
+      return /^https?:\/\//i.test(url) ? parsed.href : `${parsed.pathname}${parsed.search}`;
+    }
+  } catch { /* keep original */ }
+  return url;
+}
+
+export function imageDisplayName(source: string, fallback = ''): string {
+  const cleanFallback = fallback.trim();
+  let candidate = source.trim();
+  const dataMatch = /^data:image\/([a-z0-9.+-]+);/i.exec(candidate);
+  if (dataMatch) {
+    const ext = DATA_IMAGE_EXT[dataMatch[1].toLowerCase()] || 'png';
+    if (cleanFallback) return /\.[a-z0-9]{2,5}$/i.test(cleanFallback) ? cleanFallback : `${cleanFallback}.${ext}`;
+    return `image.${ext}`;
+  }
+  if (/^https?:\/\//i.test(candidate) || candidate.startsWith('/')) {
+    try {
+      const parsed = new URL(candidate, 'http://localhost');
+      const queryPath = parsed.pathname.endsWith('/files/image') ? parsed.searchParams.get('path') : null;
+      candidate = queryPath || parsed.pathname;
+    } catch { /* fall through */ }
+  } else {
+    candidate = localImagePath(candidate) || candidate;
+  }
+  const segment = candidate.split(/[?#]/, 1)[0].split(/[\\/]/).filter(Boolean).pop() || '';
+  if (segment) {
+    try { return decodeURIComponent(segment); } catch { return segment; }
+  }
+  return cleanFallback || 'image';
+}
 
 // Protect drive letters before sanitizing; the private scheme never reaches an
 // img element. Markdown URI escaping is decoded once, then encoded for transport.
@@ -79,4 +152,120 @@ export function rehypeLocalImages() {
     for (const child of node.children || []) visit(child);
   };
   return (tree: HastNode) => visit(tree);
+}
+
+const GALLERY_CONTAINERS = new Set(['div', 'blockquote', 'li', 'section', 'article', 'details']);
+
+function isWhitespaceText(node: HastNode): boolean {
+  return node.type === 'text' && !(node.value || '').trim();
+}
+
+function defaultIsMediaSource(src: string): boolean {
+  if (/^(?:loopra-media:|data:(?:video|audio)\/)/i.test(src)) return true;
+  let decoded = src.replace(/^loopra-image:/i, '');
+  try { decoded = decodeURIComponent(decoded); } catch { /* keep literal */ }
+  return NON_IMAGE_MEDIA_EXT.test(decoded);
+}
+
+function galleryImageFromNode(node: HastNode, isMedia: (src: string) => boolean): MarkdownGalleryImage | null {
+  if (node.type !== 'element' || node.tagName !== 'img') return null;
+  const src = typeof node.properties?.src === 'string' ? node.properties.src.trim() : '';
+  if (!src || isMedia(src)) return null;
+  const alt = typeof node.properties?.alt === 'string' ? node.properties.alt : '';
+  const title = typeof node.properties?.title === 'string' && node.properties.title ? node.properties.title : undefined;
+  return title ? { src, alt, title } : { src, alt };
+}
+
+function extractImageOnlyBlock(node: HastNode, isMedia: (src: string) => boolean): MarkdownGalleryImage[] | null {
+  const single = galleryImageFromNode(node, isMedia);
+  if (single) return [single];
+  if (node.type !== 'element' || node.tagName !== 'p') return null;
+  const images: MarkdownGalleryImage[] = [];
+  for (const child of node.children || []) {
+    if (isWhitespaceText(child)) continue;
+    if (child.type === 'element' && child.tagName === 'br') continue;
+    const img = galleryImageFromNode(child, isMedia);
+    if (!img) return null;
+    images.push(img);
+  }
+  return images.length > 0 ? images : null;
+}
+
+// Group consecutive image-only blocks (2+ images in one paragraph or across
+// adjacent paragraphs) into a single gallery node so large image bursts render
+// as a compact album grid instead of a tall vertical stack.
+export function rehypeImageGallery(options?: { isMedia?: (src: string) => boolean }) {
+  const isMedia = options?.isMedia ?? defaultIsMediaSource;
+  const visit = (node: HastNode) => {
+    const children = node.children;
+    if (!children || children.length === 0) return;
+
+    const canGroup = node.type === 'root' || (node.type === 'element' && GALLERY_CONTAINERS.has(node.tagName || ''));
+    if (canGroup) {
+      const next: HastNode[] = [];
+      let i = 0;
+      while (i < children.length) {
+        const firstImages = extractImageOnlyBlock(children[i], isMedia);
+        if (!firstImages) {
+          visit(children[i]);
+          next.push(children[i]);
+          i += 1;
+          continue;
+        }
+        const collected: MarkdownGalleryImage[] = [...firstImages];
+        let lastImageBlockIndex = i;
+        let j = i + 1;
+        while (j < children.length) {
+          if (isWhitespaceText(children[j])) {
+            j += 1;
+            continue;
+          }
+          const more = extractImageOnlyBlock(children[j], isMedia);
+          if (!more) break;
+          collected.push(...more);
+          lastImageBlockIndex = j;
+          j += 1;
+        }
+        if (collected.length >= 2) {
+          next.push({
+            type: 'element',
+            tagName: 'div',
+            properties: { [IMAGE_GALLERY_ATTR]: JSON.stringify(collected) },
+            children: [],
+          });
+          i = lastImageBlockIndex + 1;
+        } else {
+          next.push(children[i]);
+          i += 1;
+        }
+      }
+      node.children = next;
+      return;
+    }
+
+    for (const child of children) visit(child);
+  };
+  return (tree: HastNode) => visit(tree);
+}
+
+export function parseGalleryItems(raw: unknown): MarkdownGalleryImage[] {
+  if (typeof raw !== 'string' || !raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const items: MarkdownGalleryImage[] = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== 'object') continue;
+      const record = entry as Record<string, unknown>;
+      if (typeof record.src !== 'string' || !record.src) continue;
+      items.push({
+        src: record.src,
+        alt: typeof record.alt === 'string' ? record.alt : '',
+        title: typeof record.title === 'string' && record.title ? record.title : undefined,
+      });
+    }
+    return items;
+  } catch {
+    return [];
+  }
 }

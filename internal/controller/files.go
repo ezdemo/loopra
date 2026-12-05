@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/ezdemo/looprax/internal/infrastructure/fsutil"
@@ -56,11 +57,31 @@ func (s *Controller) filesImage(w http.ResponseWriter, r *http.Request) {
 		writeFail(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	download := r.URL.Query().Get("download") == "1"
+	if !download {
+		if rawWidth := strings.TrimSpace(r.URL.Query().Get("w")); rawWidth != "" {
+			if maxEdge, parseErr := strconv.Atoi(rawWidth); parseErr == nil && maxEdge > 0 {
+				var resized bool
+				data, mimeType, resized = service.ResizeImageThumbnail(data, mimeType, maxEdge)
+				if resized {
+					w.Header().Set("X-Loopra-Image-Resized", "1")
+				}
+			}
+		}
+	}
 	w.Header().Set("Content-Type", mimeType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
+	if download {
+		filename := filepath.Base(strings.ReplaceAll(path, "\\", "/"))
+		if disposition := mime.FormatMediaType("attachment", map[string]string{"filename": filename}); disposition != "" {
+			w.Header().Set("Content-Disposition", disposition)
+		}
+	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(data)
+	}
 }
 
 func (s *Controller) filesMedia(w http.ResponseWriter, r *http.Request) {

@@ -22,8 +22,8 @@ export default function MessageContext({ context, documents, images = [] }: { co
   const previewImage = useImagePreview();
   if (!items.length && !images.length) return null;
   return <>
-    <div className="message-context-items">{images.map((src, index) => <Button key={`image-${index}`} size="sm" variant="light" className="message-context-chip message-context-image" aria-label={`预览图片 ${index + 1}`} aria-haspopup="dialog" onPress={() => previewImage?.(src)}>
-      <img className="message-context-thumbnail" src={src} alt="" /><span className="message-context-name">图片 {index + 1}</span>
+    <div className="message-context-items">{images.map((src, index) => <Button key={`image-${index}`} size="sm" variant="light" className="message-context-chip message-context-image" aria-label={`预览图片 ${index + 1}`} aria-haspopup="dialog" onPress={() => previewImage?.(src, images.length > 1 ? { items: images.map((url, idx) => ({ src: url, downloadUrl: url, title: `图片 ${idx + 1}`, alt: `图片 ${idx + 1}` })), index } : { downloadUrl: src, title: `图片 ${index + 1}`, alt: `图片 ${index + 1}` })}>
+      <img className="message-context-thumbnail" src={src} alt="" loading="lazy" decoding="async" /><span className="message-context-name">图片 {index + 1}</span>
     </Button>)}{items.map((item, index) => <Button key={index} size="sm" variant="light" className={`message-context-chip message-context-${item.kind}`} aria-label={`查看${labels[item.kind]}：${item.name}`} aria-haspopup="dialog" title={item.name} onPress={() => setSelected(item)}>
       <span className="message-context-icon"><ContextIcon item={item} /></span><span className="message-context-name">{item.name}</span>
     </Button>)}</div>

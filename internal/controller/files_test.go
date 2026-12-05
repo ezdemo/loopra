@@ -1,6 +1,10 @@
 package controller
 
 import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"net/http"
 	"net/url"
@@ -206,5 +210,54 @@ func TestFilesMediaStreamingAndDownload(t *testing.T) {
 	code, _ = call(t, ts, http.MethodGet, "/api/files/media?path=../secret.mp4", key, nil)
 	if code != http.StatusBadRequest {
 		t.Fatalf("path traversal = %d", code)
+	}
+}
+
+func TestFilesImageThumbnailDownloadAndRKAuth(t *testing.T) {
+	ts, key, _, ws := newGitServer(t)
+	if err := os.MkdirAll(filepath.Join(ws, "photos"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 1200, 800))
+	for y := 0; y < 800; y++ {
+		for x := 0; x < 1200; x++ {
+			img.SetRGBA(x, y, color.RGBA{R: uint8((x*5 + y) % 256), G: uint8((y*11 + x) % 256), B: uint8((x ^ y) % 256), A: 255})
+		}
+	}
+	var origBuf bytes.Buffer
+	if err := png.Encode(&origBuf, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "photos", "large.png"), origBuf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Thumbnail query ?w=480 downscales and flags X-Loopra-Image-Resized: 1.
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/files/image?path=photos/large.png&w=480", nil)
+	req.Header.Set("X-Loopra-Key", key)
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	thumbBytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("X-Loopra-Image-Resized") != "1" {
+		t.Fatalf("thumb = %d resized=%q orig=%d thumb=%d", resp.StatusCode, resp.Header.Get("X-Loopra-Image-Resized"), origBuf.Len(), len(thumbBytes))
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(thumbBytes))
+	if err != nil || cfg.Width != 480 || cfg.Height != 320 {
+		t.Fatalf("thumb dimensions = %dx%d err=%v", cfg.Width, cfg.Height, err)
+	}
+
+	// Download query ?download=1 with ?rk= returns full original image with Content-Disposition attachment.
+	req, _ = http.NewRequest(http.MethodGet, ts.URL+"/api/files/image?path=photos/large.png&w=480&download=1&rk="+url.QueryEscape(key), nil)
+	resp, err = ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dlBytes, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !bytes.Equal(dlBytes, origBuf.Bytes()) || !strings.Contains(resp.Header.Get("Content-Disposition"), "attachment") {
+		t.Fatalf("download = %d len=%d/%d disp=%q", resp.StatusCode, len(dlBytes), origBuf.Len(), resp.Header.Get("Content-Disposition"))
 	}
 }

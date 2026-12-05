@@ -357,11 +357,91 @@
 /* 消息 / Markdown 中的图片（对齐 ChatMessage.vue / BlockRenderer.vue） */
 .loopra-conversation .block-content img { max-width: 100%; border-radius: var(--radius-sm); }
 .markdown-image-button { display: inline-block; max-width: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
-.markdown-image-button img { display: block; max-width: 100%; max-height: 32rem; width: auto; height: auto; object-fit: contain; }
+.markdown-image-button img { display: block; max-width: 100%; max-height: 28rem; width: auto; height: auto; object-fit: contain; }
 .markdown-image-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .chat-image-state { display: inline-flex; align-items: center; gap: .5rem; padding: .5rem 0; color: var(--muted); font-size: .8125rem; }
 .chat-image-state button { padding: .125rem .25rem; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--blue); cursor: pointer; }
 .chat-image-state button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.chat-image-static { position: relative; display: block; width: 100%; height: 100%; }
+
+/* 连续多图相册网格（减少长图堆叠与高分辨率解码卡顿） */
+.image-gallery {
+  display: grid;
+  gap: .375rem;
+  margin: .5rem 0 .75rem;
+  max-width: 33rem;
+  contain: layout paint;
+}
+.image-gallery.is-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 28rem;
+}
+.image-gallery.is-cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.image-gallery-cell {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--soft);
+  contain: layout paint;
+}
+.image-gallery-cell .chat-image-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: .5rem;
+  text-align: center;
+  font-size: .75rem;
+}
+.image-gallery-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+.loopra-conversation .block-content .image-gallery-tile img,
+.loopra-conversation .block-content .image-gallery-cell .chat-image-static img,
+.image-gallery-tile img,
+.image-gallery-cell .chat-image-static img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+  border-radius: 0;
+  transition: transform .18s ease;
+}
+.image-gallery-tile:hover img {
+  transform: scale(1.025);
+}
+.image-gallery-tile:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.image-gallery-more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.54);
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+  pointer-events: none;
+}
 /* Inline file chip in the message body: glyph + file name + (line N), all in
    the accent blue; the line hint is dimmed so the name stays the anchor. */
 .loopra-conversation .block-content a.ai-file-link { display: inline-flex; align-items: baseline; gap: .25rem; max-width: 100%; padding: 0 .25rem; margin: 0 -.125rem; border-radius: var(--radius-sm); color: var(--accent); font-weight: 500; text-decoration: none; vertical-align: baseline; cursor: pointer; }
@@ -378,43 +458,208 @@
 .block-content a.ai-file-link .ai-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .block-content a.ai-file-link .ai-file-line { flex: none; opacity: .62; font-size: .9em; font-variant-numeric: tabular-nums; }
 
-/* 图片放大预览（对齐 Chat.vue 的 Teleport overlay） */
+/* 图片放大预览 / 相册弹窗（Portal to body） */
 .image-preview-overlay {
   position: fixed;
   inset: 0;
-  z-index: 200;
-  display: grid;
-  place-items: center;
-  padding: 2.5rem;
-  background: rgba(0, 0, 0, 0.72);
+  z-index: 210;
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 10, 12, 0.86);
+  backdrop-filter: blur(6px);
+  color: #f4f4f5;
 }
-.image-preview-full {
-  display: block;
-  max-width: min(calc(100vw - 5rem), 90rem);
-  max-height: calc(100vh - 5rem);
-  object-fit: contain;
+.image-preview-topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: calc(.75rem + env(safe-area-inset-top, 0px)) calc(1rem + env(safe-area-inset-right, 0px)) .75rem calc(1rem + env(safe-area-inset-left, 0px));
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), transparent);
+}
+.image-preview-meta {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  min-width: 0;
+  font-size: .8125rem;
+}
+.image-preview-counter {
+  flex: none;
+  padding: .1875rem .5rem;
   border-radius: var(--radius-sm);
-  box-shadow: 0 0.75rem 2.5rem rgba(0, 0, 0, 0.4);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
 }
+.image-preview-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.86);
+}
+.image-preview-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+}
+.image-preview-btn,
 .image-preview-close {
-  position: fixed;
-  top: calc(1rem + env(safe-area-inset-top, 0px));
-  right: calc(1rem + env(safe-area-inset-right, 0px));
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  gap: .375rem;
+  height: 2rem;
+  padding: 0 .6875rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: var(--radius-sm);
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: .75rem;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.image-preview-btn.is-icon,
+.image-preview-close {
+  width: 2rem;
+  padding: 0;
+}
+.image-preview-btn:hover,
+.image-preview-btn:focus-visible,
+.image-preview-close:hover,
+.image-preview-close:focus-visible {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.18);
+  outline: none;
+}
+.image-preview-btn:focus-visible,
+.image-preview-close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.image-preview-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: .5rem 4rem;
+  overflow: hidden;
+}
+.image-preview-stage.is-zoomed {
+  display: block;
+  overflow: auto;
+  padding: 1rem;
+  text-align: center;
+}
+.image-preview-full {
+  display: block;
+  max-width: min(calc(100vw - 8rem), 90rem);
+  max-height: calc(100vh - 9.5rem);
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0.75rem 2.5rem rgba(0, 0, 0, 0.45);
+  cursor: zoom-in;
+  user-select: none;
+}
+.image-preview-full.is-zoomed {
+  display: inline-block;
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+.image-preview-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .625rem;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: .875rem;
+}
+.image-preview-nav {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
   color: #fff;
   cursor: pointer;
+  transition: background .15s, border-color .15s;
 }
-.image-preview-close:hover,
-.image-preview-close:focus-visible { border-color: #fff; background: rgba(0, 0, 0, 0.6); }
-.image-preview-close:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.image-preview-nav.is-prev { left: 1rem; }
+.image-preview-nav.is-next { right: 1rem; }
+.image-preview-nav:hover,
+.image-preview-nav:focus-visible {
+  border-color: rgba(255, 255, 255, 0.65);
+  background: rgba(0, 0, 0, 0.72);
+  outline: none;
+}
+.image-preview-nav:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.image-preview-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  padding: .625rem 1rem calc(.75rem + env(safe-area-inset-bottom, 0px));
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.image-preview-strip-item {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.08);
+  opacity: .56;
+  cursor: pointer;
+  transition: opacity .15s, border-color .15s;
+}
+.image-preview-strip-item:hover { opacity: .88; }
+.image-preview-strip-item.is-active {
+  border-color: #fff;
+  opacity: 1;
+}
+.image-preview-strip-item:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.image-preview-strip-item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.image-preview-strip-placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 640px) {
+  .image-preview-stage { padding: .5rem 1rem; }
+  .image-preview-full { max-width: calc(100vw - 2rem); max-height: calc(100vh - 10rem); }
+  .image-preview-nav { width: 2.125rem; height: 2.125rem; }
+  .image-preview-nav.is-prev { left: .5rem; }
+  .image-preview-nav.is-next { right: .5rem; }
+  .image-preview-btn > span { display: none; }
+}
 
 /* 链接悬停浮层（旧 ChatMessage.vue）：悬停外部链接时出现的打开方式工具条 */
 .link-popover { position: fixed; transform: translateX(-50%); z-index: 9999; display: flex; gap: 0.125rem; padding: 0.25rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.12), 0 0.0625rem 0.25rem rgba(0, 0, 0, 0.08); animation: link-popover-in 0.15s ease-out; }
