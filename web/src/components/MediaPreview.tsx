@@ -49,10 +49,14 @@ export function MediaPreviewProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!item) return;
     const onKeydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
+      if (event.key === 'Escape' && !document.fullscreenElement) {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
     };
-    window.addEventListener('keydown', onKeydown);
-    return () => window.removeEventListener('keydown', onKeydown);
+    window.addEventListener('keydown', onKeydown, true);
+    return () => window.removeEventListener('keydown', onKeydown, true);
   }, [item, close]);
 
   const title = item ? mediaDisplayName(item.src, item.title) : '';

@@ -177,6 +177,27 @@ func TestFilesMediaStreamingAndDownload(t *testing.T) {
 		t.Fatalf("download media = %d %s %s", resp.StatusCode, resp.Header.Get("Content-Type"), resp.Header.Get("Content-Disposition"))
 	}
 
+	// Query ?rk= auth works for native <video>/<audio> and download links without X-Loopra-Key header.
+	req, _ = http.NewRequest(http.MethodGet, ts.URL+"/api/files/media?path=media/demo.mp4&rk="+url.QueryEscape(key), nil)
+	resp, err = ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || string(raw) != string(payload) {
+		t.Fatalf("rk media = %d %q", resp.StatusCode, raw)
+	}
+	req, _ = http.NewRequest(http.MethodHead, ts.URL+"/api/files/media?path=media/demo.mp4&rk="+url.QueryEscape(key), nil)
+	resp, err = ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("head rk media = %d", resp.StatusCode)
+	}
+
 	// Rejects unsupported formats and path traversal.
 	code, _ := call(t, ts, http.MethodGet, "/api/files/media?path=media/note.txt", key, nil)
 	if code != http.StatusBadRequest {

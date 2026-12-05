@@ -16,7 +16,7 @@ function loadXgPlayer(): Promise<XgPlayerCtor> {
   if (!xgplayerLoader) {
     xgplayerLoader = Promise.all([
       import('xgplayer'),
-      import('xgplayer/es/index.css'),
+      import('xgplayer/dist/index.min.css'),
     ]).then(([mod]) => (mod.default ?? mod) as unknown as XgPlayerCtor);
   }
   return xgplayerLoader;
