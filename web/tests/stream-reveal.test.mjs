@@ -42,8 +42,9 @@ const imagesUrl = await moduleUrl('../src/markdown-images.ts');
 const mediaUrl = await moduleUrl('../src/markdown-media.ts');
 const mediaPreviewStub = dataUrl('export const useMediaPreview = () => null; export const useMediaSource = () => null;');
 const chatMediaStub = dataUrl('export default () => null;');
-const previewUrl = await componentUrl('../src/components/ImagePreview.tsx');
+const previewUrl = dataUrl(rewrite(transpile(await readFile(new URL('../src/components/ImagePreview.tsx', import.meta.url), 'utf8'), true), { ...jsxImports, '../markdown-images': imagesUrl }));
 const chatImageUrl = dataUrl(rewrite(transpile(await readFile(new URL('../src/components/ChatImage.tsx', import.meta.url), 'utf8'), true), { ...jsxImports, '../markdown-images': imagesUrl, './ImagePreview': previewUrl }));
+const chatImageGalleryUrl = dataUrl(rewrite(transpile(await readFile(new URL('../src/components/ChatImageGallery.tsx', import.meta.url), 'utf8'), true), { ...jsxImports, '../markdown-images': imagesUrl, './ChatImage': chatImageUrl, './ImagePreview': previewUrl }));
 
 const specifiers = {
   react: reactUrl,
@@ -56,6 +57,7 @@ const specifiers = {
   '../markdown-images': imagesUrl,
   '../markdown-media': mediaUrl,
   './ChatImage': chatImageUrl,
+  './ChatImageGallery': chatImageGalleryUrl,
   './ChatMedia': chatMediaStub,
   './MediaPreview': mediaPreviewStub,
   '../markdown-schema': schemaUrl,
@@ -71,7 +73,7 @@ const specifiers = {
   // Monaco is stubbed: this suite covers the reveal pass, not tokenizing.
   '../highlight': (await import('./helpers/highlight.mjs')).highlightStub,
   'lucide-react': import.meta.resolve('lucide-react'),
-  './ImagePreview': await componentUrl('../src/components/ImagePreview.tsx'),
+  './ImagePreview': previewUrl,
   './ui': uiStub,
   './Motion': dataUrl('export const useCollapseAll = () => {};'),
   './LinkPopover': dataUrl(`const { createElement } = await import(${JSON.stringify(reactUrl)}); export const LinkPopoverProvider = ({ children }) => children; export const useLinkPopover = () => ({ show() {}, scheduleHide() {} });`),

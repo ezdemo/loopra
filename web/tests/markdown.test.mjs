@@ -44,7 +44,7 @@ const schemaUrl = dataUrl(schemaTranspiled.replaceAll("'rehype-sanitize'", JSON.
 
 const previewSource = await readFile(new URL('../src/components/ImagePreview.tsx', import.meta.url), 'utf8');
 let previewTranspiled = ts.transpileModule(previewSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-for (const [specifier, url] of Object.entries({ react: reactUrl, 'react-i18next': reactI18nextStubUrl, 'react/jsx-runtime': import.meta.resolve('react/jsx-runtime'), 'react-dom': import.meta.resolve('react-dom'), 'lucide-react': import.meta.resolve('lucide-react') })) {
+for (const [specifier, url] of Object.entries({ react: reactUrl, 'react-i18next': reactI18nextStubUrl, 'react/jsx-runtime': import.meta.resolve('react/jsx-runtime'), 'react-dom': import.meta.resolve('react-dom'), 'lucide-react': import.meta.resolve('lucide-react'), '../markdown-images': imagesUrl })) {
   previewTranspiled = previewTranspiled.replaceAll(`'${specifier}'`, JSON.stringify(url)).replaceAll(`"${specifier}"`, JSON.stringify(url));
 }
 const previewUrl = dataUrl(previewTranspiled);
@@ -53,6 +53,9 @@ let imageText = ts.transpileModule(await readFile(new URL('../src/components/Cha
 for (const [specifier, url] of Object.entries({ react: reactUrl, 'react-i18next': reactI18nextStubUrl, 'react/jsx-runtime': import.meta.resolve('react/jsx-runtime'), '../markdown-images': imagesUrl, './ImagePreview': previewUrl })) imageText = imageText.replaceAll(`'${specifier}'`, JSON.stringify(url)).replaceAll(`"${specifier}"`, JSON.stringify(url));
 const chatImageUrl = dataUrl(imageText);
 const { SessionImageSourceProvider } = await import(chatImageUrl);
+let galleryText = ts.transpileModule(await readFile(new URL('../src/components/ChatImageGallery.tsx', import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+for (const [specifier, url] of Object.entries({ react: reactUrl, 'react-i18next': reactI18nextStubUrl, 'react/jsx-runtime': import.meta.resolve('react/jsx-runtime'), '../markdown-images': imagesUrl, './ChatImage': chatImageUrl, './ImagePreview': previewUrl })) galleryText = galleryText.replaceAll(`'${specifier}'`, JSON.stringify(url)).replaceAll(`"${specifier}"`, JSON.stringify(url));
+const chatImageGalleryUrl = dataUrl(galleryText);
 
 // Real LinkPopover (link hover toolbar) so the markdown wiring is covered here.
 const linkPureText = ts.transpileModule(await readFile(new URL('../src/link-popover.ts', import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
@@ -74,6 +77,7 @@ const specifiers = {
   '../markdown-images': imagesUrl,
   '../markdown-media': mediaUrl,
   './ChatImage': chatImageUrl,
+  './ChatImageGallery': chatImageGalleryUrl,
   './ChatMedia': chatMediaStub,
   './MediaPreview': mediaPreviewStub,
   '../markdown-schema': schemaUrl,

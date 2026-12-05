@@ -12,12 +12,13 @@ import 'katex/dist/katex.min.css';
 import { normalizeMathMarkdown } from '../markdown-math';
 import { normalizeAlertMarkdown } from '../markdown-alert';
 import { LOCAL_FILE_SCHEME, fileLineFromHref, localFilePath, rehypeLocalFileLinks } from '../markdown-links';
-import { isDirectImage, LOCAL_IMAGE_SCHEME, rehypeLocalImages, remarkLocalImages } from '../markdown-images';
+import { IMAGE_GALLERY_ATTR, isDirectImage, LOCAL_IMAGE_SCHEME, parseGalleryItems, rehypeImageGallery, rehypeLocalImages, remarkLocalImages } from '../markdown-images';
 import { isDirectMedia, LOCAL_MEDIA_SCHEME, mediaDisplayName, mediaKindFromSource, rehypeLocalMedia } from '../markdown-media';
 import { markdownSchema } from '../markdown-schema';
 import { rehypeStreamReveal } from '../markdown-reveal';
 import { useColorizedFence } from '../highlight';
 import ChatImage from './ChatImage';
+import ChatImageGallery from './ChatImageGallery';
 import ChatMedia from './ChatMedia';
 import FileGlyph from './FileGlyph';
 import { LinkPopoverProvider, useLinkPopover } from './LinkPopover';
@@ -142,10 +143,20 @@ function MarkdownAudio({ src, title, children }: { src?: string; title?: string;
   return <ChatMedia source={resolved} kind="audio" title={title} />;
 }
 
+function MarkdownDiv({ node: _node, ...props }: Record<string, unknown> & { node?: unknown; children?: ReactNode }) {
+  const rawGallery = props[IMAGE_GALLERY_ATTR];
+  if (typeof rawGallery === 'string') {
+    const items = parseGalleryItems(rawGallery);
+    if (items.length > 0) return <ChatImageGallery items={items} />;
+  }
+  return <div {...props} />;
+}
+
 const components: Components = {
   pre: MarkdownPre,
   a: MarkdownLink,
   img: MarkdownImage,
+  div: MarkdownDiv as Components['div'],
   video: MarkdownVideo,
   audio: MarkdownAudio,
   table: ({ children }) => <div className="markdown-table-scroll"><table>{children}</table></div>,
@@ -205,9 +216,12 @@ export default memo(function Markdown({ text, notify, onOpenFile, streaming = fa
   // The reveal pass is appended only while the turn is live. Both arrays keep a
   // stable identity across deltas: a new plugin list per token would hand
   // react-markdown fresh props for no benefit.
-  const rehypePlugins = useMemo<NonNullable<Options['rehypePlugins']>>(() => streaming
-    ? [rehypeRaw, rehypeLocalFileLinks, rehypeLocalImages, rehypeLocalMedia, [rehypeSanitize, markdownSchema], rehypeKatex, rehypeStreamReveal]
-    : [rehypeRaw, rehypeLocalFileLinks, rehypeLocalImages, rehypeLocalMedia, [rehypeSanitize, markdownSchema], rehypeKatex], [streaming]);
+  const rehypePlugins = useMemo<NonNullable<Options['rehypePlugins']>>(() => {
+    const galleryPlugin: NonNullable<Options['rehypePlugins']>[number] = [rehypeImageGallery, { isMedia: (src: string) => Boolean(mediaKindFromSource(src)) }];
+    return streaming
+      ? [rehypeRaw, rehypeLocalFileLinks, rehypeLocalImages, rehypeLocalMedia, [rehypeSanitize, markdownSchema], galleryPlugin, rehypeKatex, rehypeStreamReveal]
+      : [rehypeRaw, rehypeLocalFileLinks, rehypeLocalImages, rehypeLocalMedia, [rehypeSanitize, markdownSchema], galleryPlugin, rehypeKatex];
+  }, [streaming]);
   const remarkPlugins = useMemo<NonNullable<Options['remarkPlugins']>>(() => [remarkGfm, remarkMath, remarkBreaks, remarkLocalImages], []);
   return <LinkPopoverProvider><NoticeContext.Provider value={notify}><OpenFileContext.Provider value={onOpenFile ?? null}><div className="block-content"><ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} urlTransform={urlTransform} components={components}>{source}</ReactMarkdown></div></OpenFileContext.Provider></NoticeContext.Provider></LinkPopoverProvider>;
 });
