@@ -1,4 +1,4 @@
-import { Coffee, Container, Database, FileArchive, FileCode, FileImage, FileJson, FileText, GitBranch, ListTree, Package, Palette, Settings, Terminal, type LucideIcon } from 'lucide-react';
+import { Coffee, Container, Database, FileArchive, FileAudio, FileCode, FileImage, FileJson, FileText, Film, GitBranch, ListTree, Package, Palette, Settings, Terminal, type LucideIcon } from 'lucide-react';
 import { fileIconFor } from '../file-icons';
 
 const FILE_GLYPHS: Record<string, LucideIcon> = {
@@ -6,6 +6,7 @@ const FILE_GLYPHS: Record<string, LucideIcon> = {
   java: Coffee, kotlin: FileCode, json: FileJson, markdown: FileText, css: Palette, sass: Palette,
   html: FileCode, xml: FileCode, yaml: ListTree, python: FileCode, go: FileCode, rust: Settings,
   php: FileCode, shell: Terminal, powershell: Terminal, database: Database, image: FileImage,
+  video: Film, audio: FileAudio,
   svg: Palette, pdf: FileText, archive: FileArchive, config: Settings, git: GitBranch,
   npm: Package, docker: Container, maven: Package, gradle: Package,
 };

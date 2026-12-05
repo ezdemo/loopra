@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	internalmodel "github.com/ezdemo/looprax/internal/model"
@@ -34,6 +35,9 @@ func (f *fakeFileService) Tree(root, relative string) ([]internalmodel.FileEntry
 func (*fakeFileService) Search(string, string) []internalmodel.FileEntry { return nil }
 func (*fakeFileService) Delete(string, string) error                     { return nil }
 func (*fakeFileService) Image(string, string) ([]byte, string, error)    { return nil, "", nil }
+func (*fakeFileService) Media(string, string) (*os.File, os.FileInfo, string, error) {
+	return nil, nil, "", nil
+}
 
 // TestInjectedApplicationPorts keeps HTTP adapters dependent on contracts,
 // matching the composition style used by Spring controllers and services.

@@ -11,7 +11,7 @@ type PropertyDefinition = NonNullable<Attributes[string]>[number];
 const SVG_TAGS = ['svg', 'g', 'path', 'polyline', 'circle', 'line', 'rect', 'polygon', 'animate', 'defs', 'use', 'text', 'tspan', 'marker', 'linearGradient', 'stop'];
 const SVG_ATTRS = ['viewBox', 'd', 'points', 'fill', 'fillRule', 'stroke', 'strokeWidth', 'strokeLinecap', 'strokeLinejoin', 'cx', 'cy', 'r', 'x', 'y', 'rx', 'ry', 'x1', 'x2', 'y1', 'y2', 'width', 'height', 'opacity', 'transform', 'dur', 'begin', 'values', 'repeatCount'];
 const MATH_ATTRS = ['mathVariant', 'ariaHidden'];
-const LEGACY_TAGS = ['mark', 'sub', 'sup', 'u', 'kbd', 'button', 'input', 'details', 'summary', 'div', 'span', 'figure', 'figcaption'];
+const LEGACY_TAGS = ['mark', 'sub', 'sup', 'u', 'kbd', 'button', 'input', 'details', 'summary', 'div', 'span', 'figure', 'figcaption', 'video', 'audio', 'source'];
 
 function strings(base: readonly string[] | null | undefined, extra: string[]): string[] {
   return [...new Set([...(base || []), ...extra])];
@@ -34,6 +34,9 @@ export const markdownSchema: Schema = {
     '*': properties(defaultSchema.attributes?.['*'], ['className', 'id', 'style', 'title', 'data*', ...SVG_ATTRS, ...MATH_ATTRS]),
     a: properties(defaultSchema.attributes?.a, ['href', 'target', 'rel', 'className', 'title']),
     img: properties(defaultSchema.attributes?.img, ['src', 'alt', 'title', 'width', 'height', 'className']),
+    video: ['src', 'poster', 'controls', 'loop', 'muted', 'playsInline', 'preload', 'width', 'height', 'title', 'className'],
+    audio: ['src', 'controls', 'loop', 'muted', 'preload', 'title', 'className'],
+    source: ['src', 'type'],
     input: ['type', 'checked', 'disabled', 'className'],
     code: properties(defaultSchema.attributes?.code, ['className']),
     pre: properties(defaultSchema.attributes?.pre, ['className']),
@@ -42,7 +45,7 @@ export const markdownSchema: Schema = {
   },
   protocols: {
     ...defaultSchema.protocols,
-    src: ['http', 'https', 'data', 'loopra-image'],
+    src: ['http', 'https', 'data', 'loopra-image', 'loopra-media'],
     // Workspace file links are rewritten to `loopra-file:` by rehypeLocalFileLinks.
     href: [...(defaultSchema.protocols?.href || []), 'loopra-file'],
   },

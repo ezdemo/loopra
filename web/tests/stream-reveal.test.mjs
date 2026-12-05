@@ -39,6 +39,9 @@ const schemaUrl = dataUrl(transpile(await readFile(new URL('../src/markdown-sche
   .replaceAll("'rehype-sanitize'", JSON.stringify(import.meta.resolve('rehype-sanitize'))));
 
 const imagesUrl = await moduleUrl('../src/markdown-images.ts');
+const mediaUrl = await moduleUrl('../src/markdown-media.ts');
+const mediaPreviewStub = dataUrl('export const useMediaPreview = () => null; export const useMediaSource = () => null;');
+const chatMediaStub = dataUrl('export default () => null;');
 const previewUrl = await componentUrl('../src/components/ImagePreview.tsx');
 const chatImageUrl = dataUrl(rewrite(transpile(await readFile(new URL('../src/components/ChatImage.tsx', import.meta.url), 'utf8'), true), { ...jsxImports, '../markdown-images': imagesUrl, './ImagePreview': previewUrl }));
 
@@ -51,7 +54,10 @@ const specifiers = {
   '../markdown-alert': await moduleUrl('../src/markdown-alert.ts'),
   '../markdown-links': await moduleUrl('../src/markdown-links.ts'),
   '../markdown-images': imagesUrl,
+  '../markdown-media': mediaUrl,
   './ChatImage': chatImageUrl,
+  './ChatMedia': chatMediaStub,
+  './MediaPreview': mediaPreviewStub,
   '../markdown-schema': schemaUrl,
   '../markdown-reveal': await moduleUrl('../src/markdown-reveal.ts'),
   'react-markdown': import.meta.resolve('react-markdown'),

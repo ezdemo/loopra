@@ -57,6 +57,7 @@ type FileService interface {
 	Search(root, query string) []internalmodel.FileEntry
 	Delete(root, relative string) error
 	Image(root, path string) ([]byte, string, error)
+	Media(root, path string) (*os.File, os.FileInfo, string, error)
 }
 
 type Controller struct {

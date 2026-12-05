@@ -131,3 +131,47 @@ func (s *FileService) Image(root, path string) ([]byte, string, error) {
 	}
 	return data, mime, nil
 }
+
+var mediaExtensions = map[string]string{
+	".mp4":  "video/mp4",
+	".m4v":  "video/mp4",
+	".webm": "video/webm",
+	".mov":  "video/quicktime",
+	".ogv":  "video/ogg",
+	".mkv":  "video/x-matroska",
+	".mp3":  "audio/mpeg",
+	".wav":  "audio/wav",
+	".ogg":  "audio/ogg",
+	".oga":  "audio/ogg",
+	".m4a":  "audio/mp4",
+	".aac":  "audio/aac",
+	".flac": "audio/flac",
+	".opus": "audio/opus",
+	".weba": "audio/webm",
+}
+
+func (s *FileService) Media(root, path string) (*os.File, os.FileInfo, string, error) {
+	abs := path
+	if !filepath.IsAbs(path) {
+		var err error
+		abs, err = fsutil.SafeJoin(root, path)
+		if err != nil {
+			return nil, nil, "", errors.New("Invalid path")
+		}
+	}
+	ext := strings.ToLower(filepath.Ext(abs))
+	mimeType, ok := mediaExtensions[ext]
+	if !ok {
+		return nil, nil, "", errors.New("不支持的音视频格式")
+	}
+	file, err := os.Open(abs)
+	if err != nil {
+		return nil, nil, "", errors.New("音视频文件不存在或不可读取")
+	}
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		file.Close()
+		return nil, nil, "", errors.New("音视频路径必须是普通文件")
+	}
+	return file, info, mimeType, nil
+}

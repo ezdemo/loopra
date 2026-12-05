@@ -69,6 +69,7 @@ const Panel = (await import(await sourceUrl('components/SubAgentsPanel.tsx', {
   './BlockRenderer': blocksStub,
   './ChatImage': dataUrl('export const SessionImageSourceProvider = ({ children }) => children;'),
   './ImagePreview': dataUrl('export const ImagePreviewProvider = ({ children }) => children;'),
+  './MediaPreview': dataUrl('export const SessionMediaSourceProvider = ({ children }) => children;'),
   '../sub-sessions': subSessionsUrl,
 }))).default;
 
