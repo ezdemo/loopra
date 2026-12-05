@@ -59,7 +59,7 @@ export function MediaPreviewProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKeydown, true);
   }, [item, close]);
 
-  const title = item ? mediaDisplayName(item.src, item.title) : '';
+  const title = item ? (item.title?.trim() || mediaDisplayName(item.src)) : '';
   const downloadTarget = item ? (item.downloadUrl || item.src) : '';
 
   return (

@@ -73,9 +73,11 @@ export function mediaDisplayName(source: string, fallback = ''): string {
   if (/^data:/i.test(candidate)) {
     return cleanFallback || (mediaKindFromSource(candidate) === 'audio' ? 'audio' : 'video');
   }
-  if (/^https?:\/\//i.test(candidate)) {
+  if (/^https?:\/\//i.test(candidate) || candidate.startsWith('/')) {
     try {
-      candidate = new URL(candidate).pathname;
+      const parsed = new URL(candidate, 'http://localhost');
+      const queryPath = parsed.pathname.endsWith('/files/media') ? parsed.searchParams.get('path') : null;
+      candidate = queryPath || parsed.pathname;
     } catch { /* fall through */ }
   } else {
     candidate = localMediaPath(candidate) || candidate;

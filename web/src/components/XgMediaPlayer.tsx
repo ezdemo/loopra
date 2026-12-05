@@ -5,7 +5,7 @@ import { buildMediaDownloadUrl, mediaDisplayName, type MediaKind } from '../mark
 type XgPlayerInstance = {
   destroy: (isDelDom?: boolean) => void;
   on: (event: string, listener: (...args: unknown[]) => void) => void;
-  getPlugin?: (name: string) => { download?: (event?: Event) => void; _handler?: (event?: Event) => void; unbind?: (events: string[], handler?: (event?: Event) => void) => void; bind?: (events: string[], handler: (event?: Event) => void) => void } | undefined;
+  getPlugin?: (name: string) => { root?: HTMLElement | null } | undefined;
 };
 
 type XgPlayerCtor = new (config: Record<string, unknown>) => XgPlayerInstance;
@@ -147,18 +147,16 @@ export default function XgMediaPlayer({
       });
       instance = player;
 
-      // Replace xgplayer's XHR-only download handler with our streaming/CORS-safe helper.
-      const downloadPlugin = player.getPlugin?.('download');
-      if (downloadPlugin?.unbind && downloadPlugin?.bind) {
-        const customDownload = (event?: Event) => {
-          event?.preventDefault();
-          event?.stopPropagation();
+      // Intercept xgplayer's download icon in capture phase so clicks always use our
+      // streaming/CORS-safe helper instead of xgplayer's XHR-only saveAsWithAuth.
+      const downloadRoot = player.getPlugin?.('download')?.root;
+      if (downloadRoot) {
+        downloadRoot.addEventListener('click', event => {
+          event.preventDefault();
+          event.stopPropagation();
+          event.stopImmediatePropagation();
           void downloadMedia(resolvedDownload, resolvedName);
-        };
-        downloadPlugin.unbind(['click', 'touchend'], downloadPlugin._handler);
-        downloadPlugin._handler = customDownload;
-        downloadPlugin.download = customDownload;
-        downloadPlugin.bind(['click', 'touchend'], customDownload);
+        }, true);
       }
 
       player.on('error', () => {

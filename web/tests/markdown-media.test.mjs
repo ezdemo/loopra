@@ -117,6 +117,7 @@ test('mediaKindFromSource detects video and audio across URLs, data URIs and loc
   assert.equal(isDirectMedia('output/a.mp4'), false);
   assert.equal(localMediaPath('loopra-media:assets%2Fdemo.mp4'), 'assets/demo.mp4');
   assert.equal(mediaDisplayName('https://cdn.example.com/path/%E6%BC%94%E7%A4%BA.mp4?a=1'), '演示.mp4');
+  assert.equal(mediaDisplayName('/api/files/media?path=media%2Fdemo.mp4&rk=key'), 'demo.mp4');
   assert.equal(buildMediaDownloadUrl('/api/files/media?path=demo.mp4'), '/api/files/media?path=demo.mp4&download=1');
   assert.equal(buildMediaDownloadUrl('https://cdn.example.com/demo.mp4'), 'https://cdn.example.com/demo.mp4');
 });
