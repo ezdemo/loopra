@@ -29,7 +29,7 @@ const nextuiStub = dataUrl(`
 const { createElement } = await import(${JSON.stringify(reactUrl)});
 export const Button = ({ children, onPress, isDisabled, isLoading, ...rest }) => createElement('button', { type: 'button', disabled: !!isDisabled || !!isLoading, onClick: onPress, ...rest }, children);
 `);
-const iconNames = ['ChevronRight', 'ChevronsDownUp', 'Coffee', 'Container', 'Database', 'ExternalLink', 'FileArchive', 'FileCode', 'FileImage', 'FileJson', 'FileText', 'FolderClosed', 'FolderOpen', 'GitBranch', 'ListTree', 'Package', 'Palette', 'Pencil', 'RefreshCw', 'Search', 'Settings', 'Terminal', 'Trash2', 'X'];
+const iconNames = ['ChevronRight', 'ChevronsDownUp', 'Coffee', 'Container', 'Database', 'ExternalLink', 'FileArchive', 'FileAudio', 'FileCode', 'FileImage', 'FileJson', 'FileText', 'Film', 'FolderClosed', 'FolderOpen', 'GitBranch', 'ListTree', 'Package', 'Palette', 'Pencil', 'RefreshCw', 'Search', 'Settings', 'Terminal', 'Trash2', 'X'];
 const iconsStub = dataUrl(`
 const { createElement } = await import(${JSON.stringify(reactUrl)});
 const make = () => props => createElement('svg', props);

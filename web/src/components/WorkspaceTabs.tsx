@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { Bot, FileCode2, MessageSquare, RefreshCw, X } from 'lucide-react';
+import { Bot, Download, FileCode2, MessageSquare, RefreshCw, X } from 'lucide-react';
 import type { LoopraClient } from '../backend';
 import { subAgentTabKey, type WorkspaceFile, type WorkspaceTabs as TabsState } from '../workspace-tabs';
 import { watchWorkspaceChanges } from '../workspace-events';
+import { mediaDisplayName, mediaKindFromSource } from '../markdown-media';
 import { errorText, query } from './RemoteControls';
 import CodeViewer from './CodeViewer';
 import SubAgentView from './SubAgentView';
+import XgMediaPlayer, { downloadMedia } from './XgMediaPlayer';
 
 type Props = {
   api: LoopraClient; workspaceHash: string; state: TabsState; children: ReactNode;
@@ -67,11 +69,13 @@ export default function WorkspaceTabs({ api, workspaceHash, state, children, onS
 
 type FileData = { content?: string | null; exists?: boolean; message?: string; diff?: string };
 function WorkspaceFileView({ api, workspaceHash, file, revision, active }: { api: LoopraClient; workspaceHash: string; file: WorkspaceFile; revision: number; active: boolean }) {
+  const mediaKind = mediaKindFromSource(file.path);
   const [state, setState] = useState<{ data?: FileData; loading: boolean; error: string }>({ loading: true, error: '' });
   const [reload, setReload] = useState(0);
   const [gitDiff, setGitDiff] = useState<string>();
   const loadedKey = useRef('');
   useEffect(() => {
+    if (mediaKind) return;
     setGitDiff(undefined);
     const key = `${workspaceHash}/${file.environment || ''}/${file.path}`;
     const sameFile = loadedKey.current === key; loadedKey.current = key;
@@ -90,7 +94,29 @@ function WorkspaceFileView({ api, workspaceHash, file, revision, active }: { api
       .then(data => { if (!controller.signal.aborted) setGitDiff(data.diff); })
       .catch(() => {});
     return () => controller.abort();
-  }, [api, workspaceHash, file.environment, file.path, revision, reload]);
+  }, [api, workspaceHash, file.environment, file.path, revision, reload, mediaKind]);
+
+  if (mediaKind) {
+    const mediaParams = file.environment
+      ? { workspaceHash, sessionName: file.environment, path: file.path }
+      : { workspaceHash, path: file.path };
+    const mediaUrl = api.assetUrl(`/files/media?${query(mediaParams)}`);
+    const displayName = mediaDisplayName(file.path);
+    return <>
+      <header className="workspace-file-toolbar">
+        <span className="workspace-file-path" title={file.path}>{file.path}</span>
+        <div className="workspace-file-actions">
+          <button type="button" onClick={() => void downloadMedia(mediaUrl, displayName)}><Download size={13} style={{ display: 'inline', verticalAlign: '-2px', marginInlineEnd: '4px' }} />下载</button>
+        </div>
+      </header>
+      <div className="workspace-file-body is-media">
+        <div className={`workspace-file-media-stage is-${mediaKind}`}>
+          <XgMediaPlayer key={`${mediaUrl}:${revision}`} src={mediaUrl} kind={mediaKind} fileName={displayName} />
+        </div>
+      </div>
+    </>;
+  }
+
   const data = state.data;
   const deletedFile = !data?.exists && /^@@ -\d+(?:,\d+)? \+0,0 @@/m.test(gitDiff || '');
   const content = data?.exists && typeof data.content === 'string' ? data.content : deletedFile ? '' : null;

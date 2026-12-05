@@ -13,12 +13,15 @@ import { normalizeMathMarkdown } from '../markdown-math';
 import { normalizeAlertMarkdown } from '../markdown-alert';
 import { LOCAL_FILE_SCHEME, fileLineFromHref, localFilePath, rehypeLocalFileLinks } from '../markdown-links';
 import { isDirectImage, LOCAL_IMAGE_SCHEME, rehypeLocalImages, remarkLocalImages } from '../markdown-images';
+import { isDirectMedia, LOCAL_MEDIA_SCHEME, mediaDisplayName, mediaKindFromSource, rehypeLocalMedia } from '../markdown-media';
 import { markdownSchema } from '../markdown-schema';
 import { rehypeStreamReveal } from '../markdown-reveal';
 import { useColorizedFence } from '../highlight';
 import ChatImage from './ChatImage';
+import ChatMedia from './ChatMedia';
 import FileGlyph from './FileGlyph';
 import { LinkPopoverProvider, useLinkPopover } from './LinkPopover';
+import { useMediaPreview, useMediaSource } from './MediaPreview';
 import { Check, ChevronDown, Code2, Copy } from 'lucide-react';
 import { IconButton } from './ui';
 import { useCollapseAll } from './Motion';
@@ -64,9 +67,11 @@ function MarkdownPre({ children }: { children?: ReactNode }) {
 function MarkdownLink({ href, children }: { href?: string; children?: ReactNode }) {
   const { t } = useTranslation();
   const openFile = useContext(OpenFileContext);
+  const openMedia = useMediaPreview();
+  const resolveMedia = useMediaSource();
   const { show, scheduleHide } = useLinkPopover();
   const path = localFilePath(href);
-  if (path && openFile) {
+  if (path && (openFile || (openMedia && resolveMedia && mediaKindFromSource(path)))) {
     // The chip reads like a file header: type glyph, file name, then the line the
     // agent pointed at, e.g. `AttachmentBiz.java (line 25)`.
     const text = plainText(children).trim();
@@ -79,7 +84,20 @@ function MarkdownLink({ href, children }: { href?: string; children?: ReactNode 
     // A custom link text (`查看实现`) is worth keeping, but path-shaped text adds nothing.
     const extra = text && !/[\\/]/.test(text) && text.replace(/\s*\(line\s+\d+\)\s*$/i, '') !== label ? text : '';
     const title = extra ? `${pathTitle} · ${extra}` : pathTitle;
-    return <a href="#" className="ai-link ai-file-link" title={`${t('markdown.openFilePreview')} · ${title}`} onClick={event => { event.preventDefault(); openFile(path); }}><FileGlyph name={path} size="0.875rem" className="ai-file-glyph" mono /><span className="ai-file-name">{label}</span>{line !== null && <span className="ai-file-line">(line {line})</span>}</a>;
+    const localMediaKind = mediaKindFromSource(path);
+    if (localMediaKind && openMedia && resolveMedia) {
+      const actionLabel = localMediaKind === 'audio' ? t('markdown.playAudio') : t('markdown.playVideo');
+      return <a href="#" className="ai-link ai-file-link ai-media-link" title={`${actionLabel} · ${title}`} onClick={event => { event.preventDefault(); openMedia({ src: resolveMedia(path), kind: localMediaKind, title: mediaDisplayName(path, extra) }); }}><FileGlyph name={path} size="0.875rem" className="ai-file-glyph" mono /><span className="ai-file-name">{label}</span></a>;
+    }
+    if (openFile) {
+      return <a href="#" className="ai-link ai-file-link" title={`${t('markdown.openFilePreview')} · ${title}`} onClick={event => { event.preventDefault(); openFile(path); }}><FileGlyph name={path} size="0.875rem" className="ai-file-glyph" mono /><span className="ai-file-name">{label}</span>{line !== null && <span className="ai-file-line">(line {line})</span>}</a>;
+    }
+  }
+  const externalMediaKind = mediaKindFromSource(href);
+  if (externalMediaKind && href && openMedia) {
+    const label = mediaDisplayName(href, plainText(children).trim());
+    const actionLabel = externalMediaKind === 'audio' ? t('markdown.playAudio') : t('markdown.playVideo');
+    return <a href={href} className="ai-link ai-media-link" title={actionLabel} target="_blank" rel="noopener noreferrer" onClick={event => { event.preventDefault(); openMedia({ src: href, kind: externalMediaKind, title: label, externalUrl: href }); }} onMouseEnter={event => show(event.currentTarget)} onMouseLeave={scheduleHide}>{children}</a>;
   }
   // Hovering an external link offers the system browser action.
   return <a href={href} className="ai-link" target="_blank" rel="noopener noreferrer" onMouseEnter={event => show(event.currentTarget)} onMouseLeave={scheduleHide}>{children}</a>;
@@ -93,14 +111,43 @@ function plainText(node: ReactNode): string {
   return '';
 }
 
+function sourceFromMediaChildren(node: ReactNode): string {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = sourceFromMediaChildren(child);
+      if (found) return found;
+    }
+    return '';
+  }
+  if (isValidElement(node) && node.type === 'source') {
+    const src = (node.props as { src?: unknown }).src;
+    return typeof src === 'string' ? src : '';
+  }
+  return '';
+}
+
 function MarkdownImage({ src, alt, title }: { src?: string; alt?: string; title?: string }) {
+  const mediaKind = mediaKindFromSource(src);
+  if (mediaKind) return <ChatMedia source={src} kind={mediaKind} title={title || alt} />;
   return <ChatImage source={src} alt={alt} title={title} />;
+}
+
+function MarkdownVideo({ src, poster, title, children }: { src?: string; poster?: string; title?: string; children?: ReactNode }) {
+  const resolved = src || sourceFromMediaChildren(children);
+  return <ChatMedia source={resolved} kind="video" title={title} poster={poster} />;
+}
+
+function MarkdownAudio({ src, title, children }: { src?: string; title?: string; children?: ReactNode }) {
+  const resolved = src || sourceFromMediaChildren(children);
+  return <ChatMedia source={resolved} kind="audio" title={title} />;
 }
 
 const components: Components = {
   pre: MarkdownPre,
   a: MarkdownLink,
   img: MarkdownImage,
+  video: MarkdownVideo,
+  audio: MarkdownAudio,
   table: ({ children }) => <div className="markdown-table-scroll"><table>{children}</table></div>,
   blockquote: ({ children }) => <AlertQuote>{children}</AlertQuote>,
 };
@@ -112,7 +159,12 @@ const ALERT_MARKER = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i;
 // file previews. Keep those verbatim; everything else still goes through the
 // default transform and the sanitize schema.
 const urlTransform: NonNullable<Options['urlTransform']> = (url, key, node) => {
-  if (key === 'src' && node.tagName === 'img') return url.startsWith(LOCAL_IMAGE_SCHEME) || isDirectImage(url) ? url : '';
+  if (key === 'src' && (node.tagName === 'video' || node.tagName === 'audio' || node.tagName === 'source')) {
+    return url.startsWith(LOCAL_MEDIA_SCHEME) || isDirectMedia(url) ? url : '';
+  }
+  if (key === 'src' && node.tagName === 'img') {
+    return url.startsWith(LOCAL_IMAGE_SCHEME) || url.startsWith(LOCAL_MEDIA_SCHEME) || isDirectImage(url) || isDirectMedia(url) ? url : '';
+  }
   return url.startsWith(LOCAL_FILE_SCHEME) || localFilePath(url) ? url : defaultUrlTransform(url);
 };
 
@@ -154,8 +206,8 @@ export default memo(function Markdown({ text, notify, onOpenFile, streaming = fa
   // stable identity across deltas: a new plugin list per token would hand
   // react-markdown fresh props for no benefit.
   const rehypePlugins = useMemo<NonNullable<Options['rehypePlugins']>>(() => streaming
-    ? [rehypeRaw, rehypeLocalFileLinks, rehypeLocalImages, [rehypeSanitize, markdownSchema], rehypeKatex, rehypeStreamReveal]
-    : [rehypeRaw, rehypeLocalFileLinks, rehypeLocalImages, [rehypeSanitize, markdownSchema], rehypeKatex], [streaming]);
+    ? [rehypeRaw, rehypeLocalFileLinks, rehypeLocalImages, rehypeLocalMedia, [rehypeSanitize, markdownSchema], rehypeKatex, rehypeStreamReveal]
+    : [rehypeRaw, rehypeLocalFileLinks, rehypeLocalImages, rehypeLocalMedia, [rehypeSanitize, markdownSchema], rehypeKatex], [streaming]);
   const remarkPlugins = useMemo<NonNullable<Options['remarkPlugins']>>(() => [remarkGfm, remarkMath, remarkBreaks, remarkLocalImages], []);
   return <LinkPopoverProvider><NoticeContext.Provider value={notify}><OpenFileContext.Provider value={onOpenFile ?? null}><div className="block-content"><ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} urlTransform={urlTransform} components={components}>{source}</ReactMarkdown></div></OpenFileContext.Provider></NoticeContext.Provider></LinkPopoverProvider>;
 });

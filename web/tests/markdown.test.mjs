@@ -34,6 +34,9 @@ const linksTranspiled = ts.transpileModule(linksSource, { compilerOptions: { tar
 const linksUrl = dataUrl(linksTranspiled);
 const { isLocalFilePath, filePathFromHref, fileLineFromHref } = await import(linksUrl);
 const imagesUrl = dataUrl(ts.transpileModule(await readFile(new URL('../src/markdown-images.ts', import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText);
+const mediaUrl = dataUrl(ts.transpileModule(await readFile(new URL('../src/markdown-media.ts', import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText);
+const mediaPreviewStub = dataUrl('export const useMediaPreview = () => null; export const useMediaSource = () => null;');
+const chatMediaStub = dataUrl(`const { createElement } = await import(${JSON.stringify(reactUrl)});\nexport default ({ source, kind }) => createElement('div', { className: 'chat-media-stub', 'data-src': source, 'data-kind': kind });`);
 
 const schemaSource = await readFile(new URL('../src/markdown-schema.ts', import.meta.url), 'utf8');
 const schemaTranspiled = ts.transpileModule(schemaSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
@@ -69,7 +72,10 @@ const specifiers = {
   '../markdown-alert': alertUrl,
   '../markdown-links': linksUrl,
   '../markdown-images': imagesUrl,
+  '../markdown-media': mediaUrl,
   './ChatImage': chatImageUrl,
+  './ChatMedia': chatMediaStub,
+  './MediaPreview': mediaPreviewStub,
   '../markdown-schema': schemaUrl,
   '../markdown-reveal': dataUrl('export const rehypeStreamReveal = () => () => {};'),
   'react-markdown': import.meta.resolve('react-markdown'),

@@ -135,3 +135,55 @@ func TestReplyImagesFollowSessionEnvironment(t *testing.T) {
 	}
 	check(http.MethodGet, "image session", name, key, http.StatusBadRequest, nil)
 }
+
+func TestFilesMediaStreamingAndDownload(t *testing.T) {
+	ts, key, _, ws := newGitServer(t)
+	os.MkdirAll(filepath.Join(ws, "media"), 0o755)
+	payload := []byte("0123456789abcdef")
+	if err := os.WriteFile(filepath.Join(ws, "media", "demo.mp4"), payload, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "media", "clip.mp3"), payload, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "media", "note.txt"), []byte("hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Range request returns 206 Partial Content for video seeking.
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/files/media?path=media/demo.mp4", nil)
+	req.Header.Set("X-Loopra-Key", key)
+	req.Header.Set("Range", "bytes=4-7")
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusPartialContent || string(raw) != "4567" || resp.Header.Get("Content-Type") != "video/mp4" {
+		t.Fatalf("range media = %d %q %s", resp.StatusCode, raw, resp.Header.Get("Content-Type"))
+	}
+
+	// Download query param sets Content-Disposition attachment.
+	req, _ = http.NewRequest(http.MethodGet, ts.URL+"/api/files/media?path=media/clip.mp3&download=1", nil)
+	req.Header.Set("X-Loopra-Key", key)
+	resp, err = ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || string(raw) != string(payload) || resp.Header.Get("Content-Type") != "audio/mpeg" || !strings.Contains(resp.Header.Get("Content-Disposition"), "attachment") {
+		t.Fatalf("download media = %d %s %s", resp.StatusCode, resp.Header.Get("Content-Type"), resp.Header.Get("Content-Disposition"))
+	}
+
+	// Rejects unsupported formats and path traversal.
+	code, _ := call(t, ts, http.MethodGet, "/api/files/media?path=media/note.txt", key, nil)
+	if code != http.StatusBadRequest {
+		t.Fatalf("unsupported format = %d", code)
+	}
+	code, _ = call(t, ts, http.MethodGet, "/api/files/media?path=../secret.mp4", key, nil)
+	if code != http.StatusBadRequest {
+		t.Fatalf("path traversal = %d", code)
+	}
+}

@@ -28,7 +28,9 @@ const subAgentView = dataUrl(`
 const { createElement } = await import(${JSON.stringify(import.meta.resolve('react'))});
 export default ({ subSessionId, label }) => createElement('div', { className: 'subagent-view-stub' }, label + ':' + subSessionId);
 `);
-const { default: WorkspaceTabs } = await import(await compile('../src/components/WorkspaceTabs.tsx', { './RemoteControls': controls, './CodeViewer': codeViewerStub, './SubAgentView': subAgentView, '../workspace-tabs': modelUrl, '../workspace-events': events }));
+const mediaUrl = await compile('../src/markdown-media.ts');
+const xgPlayerStub = dataUrl(`const { createElement } = await import(${JSON.stringify(import.meta.resolve('react'))});\nexport const downloadMedia = () => {};\nexport default ({ src, kind }) => createElement('div', { className: 'xg-player-stub', 'data-src': src, 'data-kind': kind });`);
+const { default: WorkspaceTabs } = await import(await compile('../src/components/WorkspaceTabs.tsx', { './RemoteControls': controls, './CodeViewer': codeViewerStub, './SubAgentView': subAgentView, './XgMediaPlayer': xgPlayerStub, '../markdown-media': mediaUrl, '../workspace-tabs': modelUrl, '../workspace-events': events }));
 const click = async element => act(async () => element.click());
 const tab = name => [...document.querySelectorAll('.workspace-tabs [role="tab"]')].find(element => element.textContent === name);
 

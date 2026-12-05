@@ -26,6 +26,8 @@ const FILE_ICONS: Record<string, [string, string]> = {
   powershell: ['codicon-terminal-powershell', '#519aba'],
   database: ['codicon-database', '#f55385'],
   image: ['codicon-file-media', '#a074c4'],
+  video: ['codicon-file-media', '#519aba'],
+  audio: ['codicon-file-media', '#8dc149'],
   svg: ['codicon-symbol-color', '#a074c4'],
   pdf: ['codicon-file-pdf', '#cc3e44'],
   archive: ['codicon-file-zip', '#cc3e44'],
@@ -47,6 +49,9 @@ const EXTENSION_ICONS: Record<string, string> = {
   db: 'database', sqlite: 'database', png: 'image', jpg: 'image', jpeg: 'image', gif: 'image',
   webp: 'image', ico: 'image', svg: 'svg', pdf: 'pdf', zip: 'archive', rar: 'archive',
   '7z': 'archive', tar: 'archive', gz: 'archive', toml: 'config', ini: 'config', conf: 'config',
+  mp4: 'video', m4v: 'video', webm: 'video', mov: 'video', ogv: 'video', mkv: 'video',
+  mp3: 'audio', wav: 'audio', ogg: 'audio', oga: 'audio', m4a: 'audio', aac: 'audio',
+  flac: 'audio', opus: 'audio', weba: 'audio',
 };
 
 export function iconKind(name?: string): string {

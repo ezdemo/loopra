@@ -3,6 +3,7 @@ package controller
 func (s *Controller) registerFilesRoutes(api *apiRouter) {
 	readRoute(api, "/files/tree", s.action((*Controller).filesController))
 	readRoute(api, "/files/image", s.action((*Controller).filesDeepController))
+	readRoute(api, "/files/media", s.action((*Controller).filesDeepController))
 	readRoute(api, "/files/search", s.action((*Controller).filesDeepController))
 	api.DELETE("/files/delete", s.action((*Controller).filesDeepController))
 	api.POST("/files/paste", s.action((*Controller).filesController))
