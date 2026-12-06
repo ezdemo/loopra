@@ -56,6 +56,11 @@ export async function downloadImage(url: string, fileName?: string) {
     triggerAnchorDownload(target, name);
     return;
   }
+  // Workbench images (/api/files/image) need the X-Loopra-Key header that the
+  // patched window.fetch adds. A plain <a href> download carries no header, so
+  // the server answers 401 (the desktop WebView2 reports it as interrupt
+  // reason 20, SERVER_UNAUTHORIZED). Download them through fetch and a blob.
+  const authenticated = needsAuthenticatedFetch(target);
   let sameOrigin = false;
   try {
     const parsed = new URL(target, window.location.href);
@@ -63,7 +68,7 @@ export async function downloadImage(url: string, fileName?: string) {
   } catch {
     sameOrigin = true;
   }
-  if (sameOrigin) {
+  if (sameOrigin && !authenticated) {
     triggerAnchorDownload(target, name);
     return;
   }
@@ -74,7 +79,12 @@ export async function downloadImage(url: string, fileName?: string) {
     const objectUrl = URL.createObjectURL(blob);
     triggerAnchorDownload(objectUrl, name);
     setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
-  } catch {
+  } catch (error) {
+    // Without the access key a direct link can only fail again.
+    if (authenticated) {
+      console.error('image download failed', error);
+      return;
+    }
     triggerAnchorDownload(target, name, true);
   }
 }
