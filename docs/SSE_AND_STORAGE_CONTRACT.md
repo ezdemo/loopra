@@ -110,6 +110,8 @@ ChatBlock= content|reasoning|reasoning_started{content,segmentId?} | tool_call{t
 
 ## 4. 伴生文件与目录
 
+新建办公会话在首发消息或随该消息上传原件时，创建 `$LOOPRA_HOME/work/<会话 ID>/`（默认在 `~/.loopra/work/`）。会话的 `.jsonl`、`.events`、`.meta`、用量记录统一放在该目录的 `.loopra/` 下，保持原有格式。原始附件在 `附件/` 下，终端以会话目录为默认工作目录并在此输出交付文件。打开空白草稿只保存临时设置快照，首发时再把设置带入办公目录。会话列表按专家整合原有位置与新目录中的会话，两处均可恢复历史。删除单条会话时保留附件和产物。
+
 `hash` = 项目绝对路径 UTF-8 MD5 前 6 字节 hex（12 位）。会话簇（`{name}` 为 sanitize 基名）：
 - `{name}.jsonl`：主日志（见 §3）。**延迟创建**：新建会话只切换当前会话并写 `.meta` 设置快照，首条消息写入时才创建 `.jsonl`/`.events`；会话列表只包含已写入过消息的会话（`.jsonl` 或从不重写的 `.events` 有内容；回滚截断为空也仍算）。只有 `.meta` 或旧版本遗留的“只有 0 字节 `.jsonl`、无 `.events`”空白会话不进入列表。
 - `{name}.events`：**append-only 审计镜像**（append 时与 .jsonl 同步双写，rewrite 不触碰）。

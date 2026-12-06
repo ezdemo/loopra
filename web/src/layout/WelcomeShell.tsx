@@ -1,0 +1,11 @@
+import type { ReactNode } from 'react';
+import { Enter } from '../components/Motion';
+import { LoopraMark } from '../components/ui';
+
+export default function WelcomeShell({ switchers, children }: { switchers: ReactNode; children: ReactNode }) {
+  return <section className="welcome-shell">
+    <Enter as="div" className="welcome-intro"><h1 className="welcome-logo" aria-label="Loopra"><LoopraMark /><span className="welcome-wordmark">Loopra</span></h1></Enter>
+    <div className="welcome-switchers">{switchers}</div>
+    {children}
+  </section>;
+}

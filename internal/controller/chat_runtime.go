@@ -174,7 +174,13 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 	if fusion.model != "" {
 		scope = s.fusionScope(req.SessionName, fusion.model, fusion.epoch, fusion.channel, linkedRoots)
 	}
-	instruction := s.withMemoryInstruction(s.systemInstructionFor(s.workspaceRoot(), s.agent.App(), defaults))
+	officeDir := jsonl.OfficeDir(s.home, s.agent.App(), req.SessionName)
+	instruction := s.systemInstructionFor(s.workspaceRoot(), s.agent.App(), defaults)
+	if officeDir != "" {
+		cfg.WorkspaceDir = officeDir
+		instruction = s.chatInstructionFor(officeDir)
+	}
+	instruction = s.withMemoryInstruction(instruction)
 	if fusion.model != "" {
 		instruction += "\n\n" + fusionLeadInstruction
 	}
@@ -183,12 +189,14 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 	changed := sessionPersona || fusion.model != "" || model != cfg.Model || channel != cfg.ModelChannelID || effort != cfg.ReasoningEffort || cfg.FastMode != s.cfg.FastMode || req.FastMode != nil || len(linkedRoots) > 0 || len(s.linkedProjectRoots) > 0 || strings.TrimSpace(instruction) != s.agent.Instruction()
 	var turnSet *toolsearch.Set
 	var closers []io.Closer
-	if !chat {
+	if !chat || (s.profile != nil && len(s.profile.Connectors) > 0) {
 		if len(req.Connectors) > 0 {
 			s.mergeRequestConnectors(req.SessionName, req.Connectors)
 		}
 		turnSet, closers = s.turnMcpSets(req.SessionName)
 		changed = changed || turnSet != nil
+	}
+	if !chat {
 		// 在新建的轮次中纳入已更新的项目/用户指令。
 		for _, path := range []string{filepath.Join(s.home, "loopra.md"), filepath.Join(s.workspaceRoot(), "loopra.md"), filepath.Join(s.workspaceRoot(), "AGENTS.md")} {
 			if _, err := os.Stat(path); err == nil {
@@ -215,6 +223,12 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 	var sets []tool.Toolset
 	if s.registry != nil {
 		view.registry = tools.NewRegistry(s.registry.Entries()...)
+		view.registry.SetChatScope(chat)
+		if officeDir != "" {
+			for _, entry := range tools.ShellTools(officeDir) {
+				view.registry.Add(entry)
+			}
+		}
 		view.applyToolConfig()
 		sets = []tool.Toolset{view.registry}
 	}

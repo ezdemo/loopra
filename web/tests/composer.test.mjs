@@ -106,7 +106,8 @@ test('outgoing context is folded into a leading block ahead of the prompt', asyn
   // Attachment chips are delivered as document text, not file references.
   assert.ok(!composeOutgoing('hi', { ...context, files: ['report.pdf'], attachments: [{ name: 'report.pdf', text: 'x' }] }).includes('引用文件：'));
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /const text = composeOutgoing\(prompt, context, savedInput\)/);
+  assert.match(app, /composeOutgoing\(prompt, context, savedInput\)/);
+  assert.match(composeOutgoing('查看', context, undefined, ['附件/123/report.xlsx']), /会话附件原件：\n- 附件\/123\/report\.xlsx/);
   // Externalized typed input is folded with no visible prompt remainder.
   assert.equal(composeOutgoing('', { projects: [], skills: [], files: [], attachments: [] }, '大段输入内容（已保存）：\n- a.txt'), '```折叠块\n大段输入内容（已保存）：\n- a.txt\n```');
 });

@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -168,6 +169,87 @@ func TestCustomAgentCatalogShape(t *testing.T) {
 		if entry["scope"] == nil || entry["name"] == nil {
 			t.Fatalf("skill = %v", entry)
 		}
+	}
+}
+
+func TestOfficePresetWorkspace(t *testing.T) {
+	prompts := make(chan string, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		select {
+		case prompts <- string(body):
+		default:
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"id\":\"reply\",\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"周报草稿\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"reply\",\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer upstream.Close()
+	ts, key, _, _ := parityServer(t, upstream.URL+"/v1")
+	code, response := call(t, ts, http.MethodGet, "/api/custom-agents?officePresets=1", key, nil)
+	if code != http.StatusOK {
+		t.Fatalf("presets = %d %v", code, response)
+	}
+	presets := response["data"].([]any)
+	if len(presets) != 5 {
+		t.Fatalf("presets = %v", presets)
+	}
+	preset := presets[0].(map[string]any)
+	id := preset["id"].(string)
+	if id != "agent_office_general" || preset["officePreset"] != "general" || preset["name"] != "通用专家" {
+		t.Fatalf("general = %v", preset)
+	}
+	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		if code, _ := call(t, ts, method, "/api/custom-agents/"+id, key, nil); code != http.StatusForbidden {
+			t.Fatalf("%s preset = %d", method, code)
+		}
+	}
+	if code, response := postAgent(t, ts, key, map[string]any{"name": "通用专家副本", "instruction": preset["instruction"]}); code != http.StatusOK ||
+		response["data"].(map[string]any)["officePreset"] != nil {
+		t.Fatalf("copy = %d %v", code, response)
+	}
+	code, response = call(t, ts, http.MethodPost, "/api/agent-engines/prepare", key, map[string]any{
+		"workspaceHash": id, "agentId": "native",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("prepare = %d %v", code, response)
+	}
+	name := response["data"].(map[string]any)["sessionName"].(string)
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/chat/stream", strings.NewReader(fmt.Sprintf(
+		`{"workspaceHash":%q,"sessionName":%q,"message":"写周报","agentId":"native"}`, id, name)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Loopra-Key", key)
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	stream, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(stream), "周报草稿") {
+		t.Fatalf("chat stream = %d %s", resp.StatusCode, stream)
+	}
+	select {
+	case prompt := <-prompts:
+		if !strings.Contains(prompt, preset["instruction"].(string)) {
+			t.Fatal("role instructions did not reach the model")
+		}
+	default:
+		t.Fatal("expert did not call the model")
+	}
+	code, response = call(t, ts, http.MethodGet, "/api/sessions?workspaceHash="+id, key, nil)
+	if code != http.StatusOK {
+		t.Fatalf("history list = %d %v", code, response)
+	}
+	if rows := response["data"].([]any); len(rows) != 1 || rows[0].(map[string]any)["name"] != name {
+		t.Fatalf("history list = %v", rows)
 	}
 }
 

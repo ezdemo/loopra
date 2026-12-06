@@ -9,10 +9,12 @@ import { getSessionMessages, useLocalState } from './lib';
 import { useProjectPanel } from './useProjectPanel';
 import type { Provider, Session } from './lib';
 import Sidebar from './layout/Sidebar';
+import WorkbenchSidebar from './layout/WorkbenchSidebar';
 import ProfileEditor from './components/LocalProfile';
 import { normalizeProfile, useLocalProfile } from './local-profile';
 import Header from './layout/Header';
 import HomeView from './layout/HomeView';
+import { ManageExperts, OfficeHome, OfficeSidebar, officeExpertName, WorkbenchModeSwitch } from './layout/OfficeWorkbench';
 import IsolationSwitch from './layout/IsolationSwitch';
 import ChatDock from './layout/ChatDock';
 import { Messages } from './components/Conversation';
@@ -93,6 +95,16 @@ export default function App({ startupPending = false, initialServer }: { startup
   useEffect(() => { if (initialServer) { setServer(initialServer); setAppliedInitialServer(initialServer); } }, [initialServer, setServer]);
   const workspaceLoading = startupPending || (backend.status === 'connecting' && !backend.config);
   const { api, sessions, setSessions, providers, workspaces } = backend;
+  const [officeMode, setOfficeMode] = useLocalState('office-mode', false);
+  const [officeSelection, setOfficeSelection] = useState<{ server: string; hash: string }>();
+  const codingAgents = useMemo(() => backend.agents.filter(agent => !agent.officePreset), [backend.agents]);
+  const codingWorkspaces = useMemo(() => workspaces.filter(item => !item.agent?.officePreset), [workspaces]);
+  const officeExperts = useMemo(() => backend.agents.filter(agent => !agent.projectHash), [backend.agents]);
+  const officeExpertsByID = useMemo(() => new Map(officeExperts.map(agent => [agent.id, agent])), [officeExperts]);
+  const officeSessions = useMemo(() => sessions
+    .filter(item => item.workspaceHash && officeExpertsByID.has(item.workspaceHash) && item.mode !== 'tui')
+    .sort((a, b) => (b.mtime || 0) - (a.mtime || 0)), [sessions, officeExpertsByID]);
+  const visibleSessions = officeMode ? officeSessions : sessions.filter(item => !item.office && (!item.workspaceHash || !officeExpertsByID.get(item.workspaceHash)?.officePreset));
   const pets = usePets(api, backend.status === 'connected');
   const initialTheme = bootTheme();
   const [preferences, setPreferences] = useLocalState<Preferences>('preferences', initialTheme ? { ...defaultPreferences, theme: initialTheme } : defaultPreferences);
@@ -114,8 +126,18 @@ export default function App({ startupPending = false, initialServer }: { startup
   const [petReply, setPetReply] = useState<PetReply | null>(null);
   const [composerContext, setComposerContext] = useState<ComposerContext>(emptyContext);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const { workspace, select: setWorkspace, receive: receiveLastWorkspace, fail: failLastWorkspace } =
-    useWorkspaceSelection(server, api, workspaces, backend.config?.workspace);
+  const session = sessions.find(item => item.id === activeId);
+  const officeSessionName = officeMode && session?.office ? session.name : undefined;
+  const { workspace: codingWorkspace, select: selectCodingWorkspace, receive: receiveLastWorkspace, fail: failLastWorkspace } =
+    useWorkspaceSelection(server, api, codingWorkspaces, backend.config?.workspace);
+  const defaultOfficeWorkspace = officeExperts.find(expert => expert.officePreset === 'general')?.id ?? officeExperts[0]?.id ?? '';
+  const officeWorkspace = officeSelection?.server === server && officeExpertsByID.has(officeSelection.hash)
+    ? officeSelection.hash : defaultOfficeWorkspace;
+  const workspace = officeMode ? officeWorkspace : codingWorkspace;
+  function setWorkspace(hash: string, inOffice = officeMode) {
+    if (inOffice) setOfficeSelection({ server, hash });
+    else selectCodingWorkspace(hash);
+  }
   const [sidebar, setSidebar] = useState(() => window.innerWidth > 760);
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 760px)').matches);
   const [expandedWorkspaces, setExpandedWorkspaces] = useState<string[]>([]);
@@ -125,7 +147,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     openedSelectedWorkspace.current = next.applied;
     if (next.expanded.length !== expandedWorkspaces.length || next.expanded.some((hash, index) => hash !== expandedWorkspaces[index])) setExpandedWorkspaces(next.expanded);
   }, [expandedWorkspaces, workspace, workspaces]);
-  // Both sidebars slide both ways, so they stay mounted until their exit slide ends.
+  // Keep the shared sidebar mounted until its exit slide ends.
   const sidebarMounted = usePresence(sidebar);
   const [sessionDetails, setSessionDetails] = useState(false);
   const [sessionDetailsTab, setSessionDetailsTab] = useState('events');
@@ -133,11 +155,13 @@ export default function App({ startupPending = false, initialServer }: { startup
   const [rollbackMessage, setRollbackMessage] = useState<Message>();
   const [progressRevision, setProgressRevision] = useState(0);
   const [workspaceEditors, setWorkspaceEditors] = useState<Record<string, WorkspaceTabsState>>({});
-  const editorKey = `${server}/${workspace}`;
+  const editorKey = `${server}/${workspace}${officeSessionName ? `/${officeSessionName}` : ''}`;
   const editorTabs = workspaceEditors[editorKey] || emptyWorkspaceTabs;
   const [projectDialog, setProjectDialog] = useState<Workspace>();
   // 'new' = 新建；否则携带正在编辑的智能体。
   const [agentEditor, setAgentEditor] = useState<'new' | CustomAgent>();
+  const [manageExperts, setManageExperts] = useState(false);
+  const [expertCopy, setExpertCopy] = useState<CustomAgent>();
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
@@ -182,6 +206,9 @@ export default function App({ startupPending = false, initialServer }: { startup
   }, [pluginNav, pluginPage]);
   const [menu, setMenu] = useState<string | { composer: ComposerMenu } | null>(null);
   const [draft, setDraft] = useState('');
+  const modeViews = useRef<Partial<Record<'office' | 'coding', {
+    server: string; workspace: string; activeId: string | null; draft: string; context: ComposerContext;
+  }>>>({});
   const [newAgentId, setNewAgentId] = useLocalState('agent-engine', 'native');
   // 新项目会话绑定的自定义智能体角色；仅项目工作区 + 内置引擎生效。
   const [newCustomAgentId, setNewCustomAgentId] = useLocalState('agent-persona', '');
@@ -267,18 +294,17 @@ export default function App({ startupPending = false, initialServer }: { startup
   // Legacy Chat.vue floating log stack (SSE `log`, `copy-success`, `app-notify`).
   const chatLogs = useChatLogs();
   const settingsQueue = useRef(Promise.resolve());
-  const session = sessions.find(item => item.id === activeId);
   const composerHistory = useMemo(() => session ? getSessionMessages(session).map(message => message.text) : [], [session?.messages, session?.kind]);
   const sessionTabs = useMemo(() => tabsForSession(editorTabs, session?.name), [editorTabs, session?.name]);
   const isHome = !session;
   const workspaceEntry = workspaces.find(item => item.hash === workspace);
   const sessionWorkspaceEntry = session ? workspaces.find(item => item.hash === session.workspaceHash) : undefined;
   // 聊天域（纯聊天与未绑定项目的智能体）不带项目上下文：隐藏文件/Git 面板、@ 引用、MCP 透传、关联项目与隔离分支。
-  const chatMode = isChatScoped(workspaceEntry) || isChatScoped(sessionWorkspaceEntry)
+  const chatMode = officeMode || isChatScoped(workspaceEntry) || isChatScoped(sessionWorkspaceEntry)
     || workspace === CHAT_WORKSPACE.hash || session?.workspaceHash === CHAT_WORKSPACE.hash;
   // 自定义智能体只支持内置引擎，绑定项目的也一样。
   const agentLocked = isAgentWorkspace(workspaceEntry) || isAgentWorkspace(sessionWorkspaceEntry);
-  const [panelOpen, setChanges, changesTab, setChangesTab] = useProjectPanel(server, session?.workspaceHash || workspace);
+  const [panelOpen, setChanges, changesTab, setChangesTab] = useProjectPanel(server, officeMode ? '::office' : session?.workspaceHash || workspace);
   const surfaceOpen = skillsOpen || schedulesOpen || botsOpen || !!pluginPage || settingsOpen;
   const changes = panelOpen && !surfaceOpen;
   const changesMounted = usePresence(changes);
@@ -292,11 +318,11 @@ export default function App({ startupPending = false, initialServer }: { startup
   const draftAgentId = !session && !chatMode && !agentLocked && agentId === 'native' ? newCustomAgentId : '';
   // 草稿角色持久化在本地，指向的智能体可能已删除；列表加载完成后清空失效草稿。
   useEffect(() => {
-    if (!validDraftAgentId(newCustomAgentId, backend.agents, backend.agentsLoaded)) setNewCustomAgentId('');
-  }, [newCustomAgentId, backend.agents, backend.agentsLoaded, setNewCustomAgentId]);
+    if (!validDraftAgentId(newCustomAgentId, codingAgents, backend.agentsLoaded)) setNewCustomAgentId('');
+  }, [newCustomAgentId, codingAgents, backend.agentsLoaded, setNewCustomAgentId]);
   const agentPersonaId = session?.customAgentId || draftAgentId;
   const selectedEngineAvailable = engines.find(item => item.id === agentId)?.available;
-  const agentConfigKey = `${server}::${workspace}::${agentId}::${agentPersonaId}`;
+  const agentConfigKey = `${server}::${workspace}::${agentId}::${agentPersonaId}${officeMode ? '::office' : ''}`;
   const homeRunKey = draftRunKey(server, workspace, agentId, agentDraftRevision);
   const currentRunKey = session ? sessionRunKey(server, session.id) : homeRunKey;
   composerViewRef.current = { server, activeId, draft, draftKey: homeRunKey };
@@ -390,7 +416,8 @@ export default function App({ startupPending = false, initialServer }: { startup
   // 工作区只允许 Loopra Native。
   const branchWorkspace = branchTarget ? workspaces.find(item => item.hash === branchTarget.source.workspaceHash) : undefined;
   const branchEngines = branchWorkspace && !isProjectWorkspace(branchWorkspace) ? engines.filter(engine => engine.id === 'native') : engines;
-  const workspaceName = currentWorkspace?.name || '选择工作区';
+  const selectedExpert = officeMode ? officeExpertsByID.get(workspace) : undefined;
+  const workspaceName = selectedExpert ? officeExpertName(selectedExpert, t) : currentWorkspace?.name || '选择工作区';
   useEffect(() => {
     setTerminal(false);
     setShellOpen(false);
@@ -406,7 +433,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     const controller = new AbortController();
     // Debounce so StrictMode's throwaway first effect (and rapid Agent toggles)
     // never spawns a backend session that nobody asked for.
-    const timer = setTimeout(() => void loadNewAgentConfig(currentWorkspace.hash, agentId, controller.signal), 120);
+    const timer = setTimeout(() => void loadNewAgentConfig(currentWorkspace.hash, agentId, controller.signal, officeMode), 120);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [session, agentConfigKey, currentWorkspace?.hash, backend.status, backend.ready, newAgentConfig?.key, selectedEngineAvailable, agentId, agentPreferencesReady, agentSelectionBusy, agentDraftRevision]);
 
@@ -494,7 +521,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     notifiedUpdate.current = check.latestVersion;
     notify(`发现新版本 v${check.latestVersion}，点击顶栏版本查看`);
   }, [backend.updateCheck, desktopUpdate.available]);
-  function selectMainTab(path: string | null, hash = workspace) { const key = `${server}/${hash}`; setWorkspaceEditors(current => ({ ...current, [key]: { ...(current[key] || emptyWorkspaceTabs), active: path } })); }
+  function selectMainTab(path: string | null, key = editorKey) { setWorkspaceEditors(current => ({ ...current, [key]: { ...(current[key] || emptyWorkspaceTabs), active: path } })); }
   function openFile(file: WorkspaceFile) { setWorkspaceEditors(current => ({ ...current, [editorKey]: openWorkspaceFile(current[editorKey] || emptyWorkspaceTabs, file, currentWorkspace?.path) })); if (narrow) setChanges(false); }
   function changeFilePath(from: string, to?: string) { setWorkspaceEditors(current => ({ ...current, [editorKey]: updateWorkspaceFilePath(current[editorKey] || emptyWorkspaceTabs, from, to) })); }
   function closeFile(path: string) { setWorkspaceEditors(current => ({ ...current, [editorKey]: closeWorkspaceFile(current[editorKey] || emptyWorkspaceTabs, path) })); }
@@ -565,18 +592,18 @@ export default function App({ startupPending = false, initialServer }: { startup
    * session name is kept only as a draft: it becomes visible when the first
    * message is sent, so browsing the home page never adds empty sessions.
    */
-  async function loadNewAgentConfig(workspaceHash: string, requestedAgent: string, signal?: AbortSignal) {
-    const key = `${server}::${workspaceHash}::${requestedAgent}::${draftAgentId}`;
+  async function loadNewAgentConfig(workspaceHash: string, requestedAgent: string, signal?: AbortSignal, inOffice = false) {
+    const key = `${server}::${workspaceHash}::${requestedAgent}::${draftAgentId}${inOffice ? '::office' : ''}`;
     const request = ++agentConfigRequest.current;
     const busyId = `new:${key}:${request}`;
     setAgentConfigBusy(busyId); setAgentConfigError('');
     try {
-      const prepared = await api.request<{ sessionName: string; agentId: string; customAgentId?: string; configOptions: AgentConfigOption[] }>('/agent-engines/prepare', 'POST',
-        { workspaceHash, sessionName: undefined, agentId: requestedAgent, customAgentId: draftAgentId || undefined }, signal);
+      const prepared = await api.request<{ sessionName: string; agentId: string; customAgentId?: string; configOptions: AgentConfigOption[]; office?: boolean }>('/agent-engines/prepare', 'POST',
+        { workspaceHash, sessionName: undefined, agentId: requestedAgent, customAgentId: draftAgentId || undefined, office: inOffice || undefined }, signal);
       if (signal?.aborted || request !== agentConfigRequest.current) return;
       const project = workspaces.find(item => item.hash === workspaceHash);
       if (!project) return;
-      const target = remoteSession({ name: prepared.sessionName, agentId: prepared.agentId, customAgentId: prepared.customAgentId || draftAgentId || undefined, title: '新会话', messageCount: 0, mtime: Date.now() }, project);
+      const target = remoteSession({ name: prepared.sessionName, agentId: prepared.agentId, customAgentId: prepared.customAgentId || draftAgentId || undefined, title: '新会话', messageCount: 0, mtime: Date.now(), office: prepared.office }, project);
       preparedNewSession.current = { key, target };
       // Preparation restores the backend's per-Agent defaults before returning.
       storeNewAgentConfig({ key, options: prepared.configOptions });
@@ -593,10 +620,10 @@ export default function App({ startupPending = false, initialServer }: { startup
     if (!currentWorkspace) { notify('请先选择工作区'); return; }
     setAgentConfigBusy(session?.id || 'new'); setAgentConfigError('');
     try {
-      const prepared = await api.request<{ sessionName: string; agentId: string; customAgentId?: string; configOptions: AgentConfigOption[] }>('/agent-engines/prepare', 'POST',
-        { workspaceHash: currentWorkspace.hash, sessionName: session?.name, agentId, customAgentId: session?.customAgentId || draftAgentId || undefined });
+      const prepared = await api.request<{ sessionName: string; agentId: string; customAgentId?: string; configOptions: AgentConfigOption[]; office?: boolean }>('/agent-engines/prepare', 'POST',
+        { workspaceHash: currentWorkspace.hash, sessionName: session?.name, agentId, customAgentId: session?.customAgentId || draftAgentId || undefined, office: !session && officeMode || undefined });
       const options = prepared.configOptions;
-      const target = session || remoteSession({ name: prepared.sessionName, agentId: prepared.agentId, customAgentId: prepared.customAgentId || draftAgentId || undefined, title: '新会话', messageCount: 0, mtime: Date.now() }, currentWorkspace);
+      const target = session || remoteSession({ name: prepared.sessionName, agentId: prepared.agentId, customAgentId: prepared.customAgentId || draftAgentId || undefined, title: '新会话', messageCount: 0, mtime: Date.now(), office: prepared.office }, currentWorkspace);
       if (!session) cacheAgentConfig(prepared.agentId, options);
       setAgentConfigs(current => ({ ...current, [target.id]: options }));
       // A fresh session goes to the top, matching the server's newest-first list.
@@ -609,7 +636,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     if (!session && !agentPreferencesReady) { setAgentPreferencesRevision(value => value + 1); return; }
     if (!session && (enginesError || selectedEngineAvailable !== true)) { setEnginesRevision(value => value + 1); return; }
     if (session) { setAgentConfigRevision(value => value + 1); return; }
-    if (currentWorkspace) void loadNewAgentConfig(currentWorkspace.hash, agentId);
+    if (currentWorkspace) void loadNewAgentConfig(currentWorkspace.hash, agentId, undefined, officeMode);
   }
   async function changeAgentConfig(configId: string, value: string | boolean) {
     const prepared = preparedNewSession.current;
@@ -746,21 +773,40 @@ export default function App({ startupPending = false, initialServer }: { startup
     } catch (error) { notify(`保存智能体失败：${error instanceof Error ? error.message : String(error)}`); }
     finally { setAgentSelectionBusy(false); }
   }
-  function newSession(nextWorkspace = workspace || workspaces[0]?.hash || '') {
+  function newSession(nextWorkspace = officeMode ? defaultOfficeWorkspace : workspace || codingWorkspaces[0]?.hash || '',
+    inOffice = officeMode, { preserveSidebar = false } = {}) {
     closeSurface();
     agentConfigRequest.current++;
     setAgentDraftRevision(value => value + 1);
     preparedNewSession.current = null;
     storeNewAgentConfig(null);
-    selectMainTab(null, nextWorkspace);
-    if (narrow) setSidebar(false);
+    selectMainTab(null, `${server}/${nextWorkspace}`);
+    if (narrow && !preserveSidebar) setSidebar(false);
     historyRequest.current?.abort();
+    setHistoryState(undefined);
     if (getModelCatalog(providers).some(model => model.id === defaultModel))
       setComposerOptions(value => ({ ...value, modelId: defaultModel }));
-    setActiveId(null); setWorkspace(nextWorkspace); setDraft('');
+    setActiveId(null); setWorkspace(nextWorkspace, inOffice); setDraft('');
     setComposerContext(emptyContext);
     userScrolledAway.current = false; lastScrollTop.current = 0; setShowScrollBtn(false);
     setTimeout(() => textarea.current?.focus(), 50);
+  }
+  function switchWorkbenchMode(nextOffice: boolean) {
+    if (nextOffice === officeMode) return;
+    modeViews.current[officeMode ? 'office' : 'coding'] = { server, workspace, activeId, draft, context: composerContext };
+    const previous = modeViews.current[nextOffice ? 'office' : 'coding'];
+    const nextWorkspace = nextOffice ? officeWorkspace : codingWorkspace;
+    const saved = previous?.server === server && previous.workspace === nextWorkspace ? previous : undefined;
+    const previousSession = saved && sessions.find(item => item.id === saved.activeId);
+    setOfficeMode(nextOffice);
+    setShellOpen(false);
+    setTerminal(false);
+    if (previousSession) void selectSession(previousSession.id, previousSession, nextOffice, { preserveSidebar: true });
+    else newSession(nextWorkspace, nextOffice, { preserveSidebar: true });
+    if (saved) {
+      setDraft(saved.draft);
+      setComposerContext(saved.context);
+    }
   }
   // 会话的 GUI/TUI 模式在创建时固定；点顶栏图标立即建一个 TUI 会话并选中。
   async function createTuiSession() {
@@ -817,7 +863,7 @@ export default function App({ startupPending = false, initialServer }: { startup
       const view = composerViewRef.current;
       if (view.server !== server || view.activeId !== source.id) return true;
       historyRequest.current?.abort();
-      selectMainTab(null, next.workspaceHash || '');
+      selectMainTab(null, `${server}/${next.workspaceHash || ''}`);
       setActiveId(next.id); setWorkspace(next.workspaceHash || '');
       setMenu(null);
       userScrolledAway.current = false; lastScrollTop.current = 0; setShowScrollBtn(false);
@@ -841,14 +887,19 @@ export default function App({ startupPending = false, initialServer }: { startup
     setMenu(null);
   }
   // Legacy Chat.vue 清空按钮：后端 /new 命令已移除，改为在当前工作区新建空白会话。
-  function clearChat() { if (generatingId) { notify('生成中无法清空，请先停止生成'); return; } newSession(workspace || workspaces[0]?.hash || ''); notify('已新建空白会话'); }
-  async function selectSession(id: string, provided?: Session) {
+  function clearChat() { if (generatingId) { notify('生成中无法清空，请先停止生成'); return; } newSession(officeMode ? undefined : workspace || workspaces[0]?.hash || ''); notify('已新建空白会话'); }
+  async function selectSession(id: string, provided?: Session, inOffice = officeMode, { preserveSidebar = false } = {}) {
     closeSurface();
     const selected = provided || sessions.find(item => item.id === id); if (!selected) return;
-    selectMainTab(null, selected.workspaceHash || '');
-    if (narrow) setSidebar(false);
+    const selectedHash = selected.workspaceHash || '';
+    if (inOffice && !officeExpertsByID.has(selectedHash)) {
+      inOffice = false;
+      setOfficeMode(false);
+    }
+    selectMainTab(null, `${server}/${selected.workspaceHash || ''}${inOffice && selected.office ? `/${selected.name}` : ''}`);
+    if (narrow && !preserveSidebar) setSidebar(false);
     historyRequest.current?.abort(); const controller = new AbortController(); historyRequest.current = controller;
-    setActiveId(id); setWorkspace(selected.workspaceHash || ''); setDraft(''); setComposerContext(emptyContext);
+    setActiveId(id); setWorkspace(selectedHash, inOffice); setDraft(''); setComposerContext(emptyContext);
     // Opening a session always jumps to the newest message.
     userScrolledAway.current = false; lastScrollTop.current = 0; setShowScrollBtn(false);
     setHistoryState(undefined);
@@ -1052,7 +1103,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     setDraft('调用 npx petdex@latest install boba 初始化一个宠物');
     notify('已新建会话，确认后发送即可初始化宠物');
   }
-  function openShell() { setShellOpen(true); setMenu(null); }
+  function openShell() { if (!officeMode) setShellOpen(true); setMenu(null); }
   async function openWorkspace(application = preferences.openWith) {
     setMenu(null);
     try { await launchWorkspace(api, currentWorkspace?.hash || '', application); }
@@ -1359,14 +1410,17 @@ export default function App({ startupPending = false, initialServer }: { startup
     }
     if (preferences.sound) prepareCompletionSound();
     const sourceContext = overrideContext || composerContext;
-    const context = isChatScoped(sendWorkspace) ? { ...withoutWorkspaceContext(sourceContext), skills: [...sourceContext.skills] } : { ...sourceContext };
-    const text = composeOutgoing(prompt, context, savedInput);
+    const context = isChatScoped(sendWorkspace) ? {
+      ...withoutWorkspaceContext(sourceContext),
+      skills: [...sourceContext.skills],
+      connectors: sendWorkspace.agent?.connectors?.length ? sourceContext.connectors : undefined,
+    } : { ...sourceContext };
+    let text = composeOutgoing(prompt, context, savedInput);
     const controller = new AbortController(); const requestId = crypto.randomUUID();
     const request = runs.claim(requestKey, { controller, requestId, server, workspaceHash: sendWorkspace.hash, session: fresh ? undefined : sendSession });
     if (!request) { if (!queuedSession && !runs.get(requestKey)) notify(`已有 ${runs.limit} 个会话正在运行，请稍后发送`); return false; }
     const visible = () => isRunView(request, composerViewRef.current);
     const sameServer = () => composerViewRef.current.server === server;
-    if (queuedSession && queuedMessageId) replaceQueue(removeQueued(queuedRef.current, queuedSession.id, queuedMessageId));
     // A fresh send ignores the selected session so the prompt opens a new one.
     let target = fresh ? undefined : sendSession;
     // An auto-answered choice resumes the suspended assistant turn in place:
@@ -1388,6 +1442,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     const assistant: Message = { id: answerId, role: 'assistant', text: '', time, startedAt: now, blocks: [] };
     let petAnswer = assistant;
     try {
+      const starting = !target;
       if (!target) {
         // Reuse the draft prepared for the home composer so its Agent choices
         // (model, permission mode, effort…) survive into the first real turn.
@@ -1401,16 +1456,39 @@ export default function App({ startupPending = false, initialServer }: { startup
             cacheAgentConfig(target!.agentId || agentId, options);
             seededConfigAt.current[target!.id] = Date.now();
           }
-          preparedNewSession.current = null;
-          storeNewAgentConfig(null);
         } else {
-          const created = await api.request<{ sessionName: string; agentId: string; customAgentId?: string; configOptions: AgentConfigOption[] }>('/agent-engines/prepare', 'POST',
-            { workspaceHash: sendWorkspace.hash, agentId: sendAgentId, customAgentId: sendCustomAgentId || undefined }, controller.signal);
-          target = remoteSession({ name: created.sessionName, title: titleSource.slice(0, 60), messageCount: 0, mtime: now, agentId: created.agentId, customAgentId: created.customAgentId || sendCustomAgentId || undefined }, sendWorkspace);
+          const created = await api.request<{ sessionName: string; agentId: string; customAgentId?: string; configOptions: AgentConfigOption[]; office?: boolean }>('/agent-engines/prepare', 'POST',
+            { workspaceHash: sendWorkspace.hash, agentId: sendAgentId, customAgentId: sendCustomAgentId || undefined, office: officeMode || undefined }, controller.signal);
+          target = remoteSession({ name: created.sessionName, title: titleSource.slice(0, 60), messageCount: 0, mtime: now, agentId: created.agentId, customAgentId: created.customAgentId || sendCustomAgentId || undefined, office: created.office }, sendWorkspace);
           setAgentConfigs(current => ({ ...current, [target!.id]: created.configOptions }));
           seededConfigAt.current[target.id] = Date.now();
         }
+      }
+      if (target.office) {
+        const paths: string[] = [];
+        try {
+          for (const file of context.attachments || []) {
+            if (!file.original) continue;
+            const route = `${sessionRoute(target, '/office-attachments')}&name=${encodeURIComponent(file.name)}`;
+            const saved = await api.request<{ path: string }>(route, 'POST', file.original, controller.signal);
+            paths.push(saved.path);
+          }
+        } catch (error) {
+          if (!controller.signal.aborted) notify(t('office.uploadFailed', { error: error instanceof Error ? error.message : String(error) }));
+          return false;
+        }
+        if (paths.length) {
+          text = composeOutgoing(prompt, context, savedInput, paths);
+          message.text = text;
+        }
+      }
+      if (queuedSession && queuedMessageId && nextQueued(queuedRef.current, queuedSession.id) !== queuedItem) return false;
+      if (starting) {
         if (controller.signal.aborted || !runs.bind(request, target)) throw new Error('会话创建已取消');
+        if (preparedNewSession.current?.target.id === target.id) {
+          preparedNewSession.current = null;
+          storeNewAgentConfig(null);
+        }
         // Keep the optimistic title local so the backend can generate the first title.
         // The server lists newest first; mirror that optimistically instead of appending.
         if (sameServer()) {
@@ -1420,6 +1498,7 @@ export default function App({ startupPending = false, initialServer }: { startup
         if (visible()) setActiveId(target.id);
       }
       if (controller.signal.aborted || !runs.owns(request) || !sameServer()) throw new Error('会话请求已取消');
+      if (queuedSession && queuedMessageId) replaceQueue(removeQueued(queuedRef.current, queuedSession.id, queuedMessageId));
       const id = target.id;
       // A continued turn already owns its bubble: reopen it (so its timer ticks
       // again) instead of inserting a second one.
@@ -1650,13 +1729,13 @@ export default function App({ startupPending = false, initialServer }: { startup
   const asyncTools = session && (generatingId === session.id || remoteRun?.id === session.id) ? runningBackgroundTools(session.messages.at(-1)) : [];
   const composer = <BackgroundTasks key={session?.id || workspace} api={api} workspaceHash={session?.workspaceHash || workspace} sessionName={session?.name} connected={backend.status === 'connected' && backend.ready} open={terminal} onOpenChange={setTerminal} notify={notify} asyncTools={asyncTools} toolbarTarget={isHome ? homeTaskToolbar : null} actions={!chatMode && !isHome && session ? <SessionProgress api={api} session={session} revision={progressRevision} externalPlan={generatingId === session.id ? acpPlans[session.id] : undefined} streaming={!!generatingId && generatingId === session.id} /> : undefined}>{session && isSessionOccupied(session.id)
     ? <SessionOccupiedNotice busy={composerConfigBusy} forking={forkBusy === `${server}::${session.id}`} disabled={backend.status !== 'connected' || !backend.ready} onRetry={retryAgentConfig} onFork={() => void forkOccupiedSession()} />
-    : <Composer home={isHome} loading={workspaceLoading} customAgentId={agentPersonaId || undefined} draft={draft} onDraft={setDraft} inputRef={textarea}
+    : <Composer home={isHome} office={officeMode} officeConnectors={!!selectedExpert?.connectors?.length} loading={workspaceLoading} customAgentId={agentPersonaId || undefined} draft={draft} onDraft={setDraft} inputRef={textarea}
     agentConfig={{ options: composerAgentOptions, busy: composerConfigBusy, error: (!session && (agentPreferencesError || enginesError || (selectedEngineAvailable === false ? engines.find(item => item.id === agentId)?.detail || '所选 Agent 不可用，请检查安装与模型配置' : ''))) || agentConfigError, onPrepare: retryAgentConfig, onChange: changeAgentConfig }}
     agentId={agentId} agentName={agentPersonaId ? backend.agents.find(item => item.id === agentPersonaId)?.name : undefined} engines={engines} acpCommands={session ? acpCommands[session.id] : undefined}
     options={composerOptions} onOptions={saveOptions} context={composerContext} onContext={setComposerContext}
     providers={providers} api={api} workspaceHash={workspace} chatMode={chatMode} sessionName={session?.name || (externalAgent && preparedNewSession.current?.key === agentConfigKey ? preparedNewSession.current.target.name : undefined)} workspaces={projectWorkspaces} connected={backend.status === 'connected'} skillOptions={agentSettings.skills.filter(skill => skill.enabled)} systemPrompt={agentSettings.systemPrompt} petEnabled={agentSettings.petEnabled && !surfaceOpen && !changes && !searchOpen && !helpOpen && !sessionsOpen && !requirementsOpen} desktopPet={nativePet.native} pets={pets} petReply={petReply} latestPetReply={petReplyPreview(session?.messages.filter(message => message.role === 'assistant').at(-1))} onPetClose={() => { void saveAgentSettings({ ...agentSettings, petEnabled: false }); }} petActivity={petActivity(!!generatingId && generatingId === activeId, session?.messages.at(-1)?.blocks)} defaultModel={defaultModel} onDefaultModel={saveDefaultModel}
     history={composerHistory}
-    busy={!!generatingId || backend.status !== 'connected' || !backend.ready} generating={!!generatingId}
+    busy={!!generatingId || backend.status !== 'connected' || !backend.ready || (officeMode && !selectedExpert)} generating={!!generatingId}
     // Legacy `continueChat` sent the literal `/continue` command so the backend
     // resumes from the existing context (and approves pending HITL) without
     // appending a user message.
@@ -1679,7 +1758,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   const openSearch = () => { setSearchOpen(true); setMenu(null); if (narrow && !surfaceOpen) setSidebar(false); };
   const desktopShell = isDesktopWindow();
   const nativeWindowControls = desktopShell && usesNativeWindowControls(desktopPlatform());
-  return <AppMotion enabled={preferences.animations}><MediaPreviewProvider><div className={`desktop-app${desktopShell ? ' is-desktop-shell' : ''}${nativeWindowControls ? ' is-native-controls' : ''}`} data-sidebar={sidebar && !surfaceOpen ? 'open' : 'closed'} data-panel={changes ? 'open' : 'closed'}>
+  return <AppMotion enabled={preferences.animations}><MediaPreviewProvider><div className={`desktop-app${desktopShell ? ' is-desktop-shell' : ''}${nativeWindowControls ? ' is-native-controls' : ''}${officeMode ? ' office-workbench' : ''}`} data-sidebar={sidebar && !surfaceOpen ? 'open' : 'closed'} data-panel={changes ? 'open' : 'closed'}>
     {desktopShell && <DesktopTitleBar />}
     <div className="workbench-shell">
     <ActivityRail home={!surfaceOpen} utilityOpen={schedulesOpen || botsOpen || !!pluginPage} skillsOpen={skillsOpen} settingsOpen={settingsOpen} profile={profile} api={api} plugins={pluginNav}
@@ -1690,16 +1769,21 @@ export default function App({ startupPending = false, initialServer }: { startup
       onPlugin={id => { closeSurface(); setPluginPage(id); }}
       onHelp={() => setHelpOpen(true)} onSettings={() => openSettings()} onProfile={() => setProfileOpen(true)} />
     <div className="app-body" data-surface={surfaceOpen ? 'utility' : undefined}>
-      {narrow && <button className="sidebar-backdrop" data-open={sidebar} aria-label="关闭侧边栏遮罩" onClick={() => setSidebar(false)} />}
-      {sidebarMounted && <Sidebar open={sidebar} workspacesLoading={workspaceLoading} sessionsLoading={startupPending || backend.sessionsLoading} workspaces={workspaces} sessions={sessions} runningIds={runningIds} unreadIds={unreadIds} activeId={surfaceOpen ? '' : activeId ?? ''} workspace={workspace} isHome={!surfaceOpen && isHome} expanded={expandedWorkspaces} onExpanded={setExpandedWorkspaces}
-        onClose={() => setSidebar(false)} onNewSession={hash => newSession(hash)}
-        onRefreshAll={() => void backend.refresh()} onRefreshProject={hash => void refreshProject(hash)} onRefreshSession={entry => void refreshSessionChat(entry)} onManageProject={setProjectDialog}
-        onManageProjects={() => { setMenu(null); setProjectsOpen(true); if (narrow) setSidebar(false); }}
-        onSelectSession={selectSession} onDeleteSession={setDeleteSession} onReorder={reorderWorkspaces} onReorderSessions={reorderSessions}
-        onNewAgent={() => setAgentEditor('new')} onEditAgent={item => { if (item.agent) setAgentEditor(item.agent); }} />}
+      {narrow && !surfaceOpen && <button className="sidebar-backdrop" data-open={sidebar} aria-label={t('nav.collapseSidebar')} onClick={() => setSidebar(false)} />}
+      {sidebarMounted && <WorkbenchSidebar open={sidebar} onClose={() => setSidebar(false)} label={officeMode ? t('office.office') : undefined}>
+        {officeMode ? <OfficeSidebar loading={startupPending || backend.sessionsLoading} activeId={activeId} experts={officeExpertsByID} sessions={officeSessions}
+          onNew={() => newSession()} onSession={id => void selectSession(id)} onManage={() => setManageExperts(true)} />
+        : <Sidebar workspacesLoading={workspaceLoading} sessionsLoading={startupPending || backend.sessionsLoading} workspaces={codingWorkspaces} sessions={visibleSessions} runningIds={runningIds} unreadIds={unreadIds} activeId={surfaceOpen ? '' : activeId ?? ''} workspace={workspace} isHome={!surfaceOpen && isHome} expanded={expandedWorkspaces} onExpanded={setExpandedWorkspaces}
+          onNewSession={hash => newSession(hash)}
+          onRefreshAll={() => void backend.refresh()} onRefreshProject={hash => void refreshProject(hash)} onRefreshSession={entry => void refreshSessionChat(entry)} onManageProject={setProjectDialog}
+          onManageProjects={() => { setMenu(null); setProjectsOpen(true); if (narrow) setSidebar(false); }}
+          onSelectSession={selectSession} onDeleteSession={setDeleteSession} onReorder={reorderWorkspaces} onReorderSessions={reorderSessions}
+          onNewAgent={() => setAgentEditor('new')} onEditAgent={item => { if (item.agent) setAgentEditor(item.agent); }} />}
+      </WorkbenchSidebar>}
       <main className={`main-area ${changes ? 'has-changes' : ''}`}>
         <Header sidebarOpen={sidebar} onOpenSidebar={() => setSidebar(true)} isHome={surfaceOpen || isHome} workspaceName={workspaceName} session={session} menu={typeof menu === 'string' ? menu : null} onToggleMenu={toggleMenu}
-          chatMode={chatMode} panelAvailable={!surfaceOpen} workspaceActions={!surfaceOpen}
+          chatMode={chatMode} officeMode={officeMode} panelAvailable={!surfaceOpen} workspaceActions={!surfaceOpen && !officeMode}
+          modeSwitch={<WorkbenchModeSwitch office={officeMode} onChange={switchWorkbenchMode} />}
           returnToChat={surfaceOpen ? { label: t('header.backToChat'), onClick: closeSurface } : undefined}
           backend={{ status: backend.status, ready: backend.ready, error: backend.error, version: backend.version }} server={server} onStatus={() => openSettings('服务器')}
           latestVersion={backend.updateCheck?.latestVersion} desktopUpdate={desktopUpdate.state}
@@ -1709,6 +1793,11 @@ export default function App({ startupPending = false, initialServer }: { startup
           applications={visibleApplications(availableApplications)} onOpenWorkspace={application => void openWorkspace(application)} onCopyPath={copyPath}
           onRename={() => { if (!session) return; setRename(session.id); setRenameValue(session.title); setMenu(null); }}
           onRecords={() => { setSessionDetailsTab('events'); setSessionDetails(true); setMenu(null); }}
+          onOfficeFolder={session?.office ? () => {
+            setMenu(null);
+            void api.request(sessionRoute(session, '/office-folder'), 'POST')
+              .catch(error => notify(error instanceof Error ? error.message : String(error)));
+          } : undefined}
           onClear={() => { setMenu(null); clearChat(); }}
           onExport={() => { if (!session) return; setMenu(null); downloadText(`chat-${new Date().toISOString().slice(0, 10)}.txt`, chatExportText(getSessionMessages(session))); notify('对话已导出'); }}
           onDelete={() => { if (!session) return; setDeleteSession(session); setMenu(null); }}
@@ -1752,14 +1841,18 @@ export default function App({ startupPending = false, initialServer }: { startup
           notify={notify}
         />}
         <div className="app-chat-workspace" hidden={surfaceOpen}>
-        <WorkspaceTabs key={editorKey} api={api} workspaceHash={workspace} state={chatMode ? emptyWorkspaceTabs : sessionTabs} onSelect={selectMainTab} onClose={closeFile} onOpen={openFile} notify={notify} onCloseSubAgent={closeSubAgent}><div className={`main-content ${isHome ? 'home-content' : ''}`}>{(!!generatingId || (!!session && remoteRun?.id === session.id)) && <div className="streaming-bar" role="status" aria-label="会话正在执行"><div className="streaming-bar-inner" /></div>}
+        <WorkspaceTabs key={editorKey} api={api} workspaceHash={workspace} officeSessionName={officeSessionName} state={chatMode && !officeSessionName ? emptyWorkspaceTabs : sessionTabs} onSelect={selectMainTab} onClose={closeFile} onOpen={openFile} notify={notify} onCloseSubAgent={closeSubAgent}><div className={`main-content ${isHome ? 'home-content' : ''}`}>{(!!generatingId || (!!session && remoteRun?.id === session.id)) && <div className="streaming-bar" role="status" aria-label="会话正在执行"><div className="streaming-bar-inner" /></div>}
           <ChatLogs logs={chatLogs.logs} onDismiss={chatLogs.dismiss} onCopy={text => { void navigator.clipboard?.writeText(text).then(() => chatLogs.push({ text: '✅ 日志已复制' })).catch(() => chatLogs.push({ level: 'ERROR', message: '复制失败，请手动选择日志' })); }} />
           {backend.status === 'error' && <div className="backend-error" role="alert"><span>{t('app.backendError', { error: backend.error })}</span><Button size="sm" variant="flat" onPress={() => void backend.refresh()}>{t('app.reconnect')}</Button></div>}
-          {tuiOn ? <AgentTui key={`${workspace}/${session.agentId}/${session.name}`} api={api} workspaceHash={session.workspaceHash || workspace} agentId={session.agentId || agentId} sessionName={session.name || ''} /> : isHome ? <HomeView workspacesLoading={workspaceLoading} enginesLoading={workspaceLoading || (enginesLoading && !engines.length)} workspaces={workspaces} workspace={workspace} workspaceName={workspaceName} chatMode={chatMode} menuOpen={menu === 'workspace'} onToggleMenu={() => toggleMenu('workspace')}
+          {tuiOn ? <AgentTui key={`${workspace}/${session.agentId}/${session.name}`} api={api} workspaceHash={session.workspaceHash || workspace} agentId={session.agentId || agentId} sessionName={session.name || ''} /> : isHome ? officeMode
+            ? <OfficeHome selected={selectedExpert} experts={officeExperts} loading={workspaceLoading || (!backend.agentsLoaded && !backend.agentsError && backend.status !== 'error')}
+              menuOpen={menu === 'office-expert'} onToggleMenu={() => toggleMenu('office-expert')}
+              onSelect={hash => { selectWorkspace(hash); requestAnimationFrame(() => textarea.current?.focus()); }}>{composer}</OfficeHome>
+            : <HomeView workspacesLoading={workspaceLoading} enginesLoading={workspaceLoading || (enginesLoading && !engines.length)} workspaces={codingWorkspaces} workspace={workspace} workspaceName={workspaceName} chatMode={chatMode} menuOpen={menu === 'workspace'} onToggleMenu={() => toggleMenu('workspace')}
             onSelect={selectWorkspace} onManage={() => { setMenu(null); setProjectsOpen(true); }}
             engines={chatMode || agentLocked ? engines.filter(engine => engine.id === 'native') : engines} agentId={agentId} agentDisabled={!!generatingId || !!remoteRun || !agentPreferencesReady || agentSelectionBusy || chatMode || agentLocked} disabledReason={agentLocked ? '自定义智能体仅支持 Loopra Native' : undefined} onAgent={switchAgent}
             agentMenuOpen={menu === 'agent'} onAgentMenuChange={changeAgentMenu}
-            agents={chatMode || agentLocked ? [] : backend.agents} customAgentId={draftAgentId} onSelectAgent={selectCustomAgent}
+            agents={chatMode || agentLocked ? [] : codingAgents} customAgentId={draftAgentId} onSelectAgent={selectCustomAgent}
             tui={tuiVisible ? { disabled: !!tuiReason, disabledReason: tuiReason, onToggle: () => void createTuiSession() } : undefined}
             onTaskToolbarMount={setHomeTaskToolbar}
             onRefreshEngines={() => setEnginesRevision(value => value + 1)}
@@ -1773,19 +1866,23 @@ export default function App({ startupPending = false, initialServer }: { startup
               : <ElicitationForm key={elicitationDraftKey} draftKey={elicitationDraftKey} drafts={elicitationDrafts.current} request={activeInput} onAnswer={(action, content) => answerElicitation(activeInput, action, content)} />)}{composer}</div>
           </>}
         </div></WorkspaceTabs>
-        <ShellDock api={api} workspaceHash={workspace} open={shellOpen && !!workspace} onClose={() => setShellOpen(false)} />
+        {!officeMode && <ShellDock api={api} workspaceHash={workspace} open={shellOpen && !!workspace} onClose={() => setShellOpen(false)} />}
         </div>
       </main>
       {changesMounted && <button className="workbench-backdrop" data-open={changes} aria-label="关闭工作区面板遮罩" onClick={() => setChanges(false)} />}
-      {changesMounted && <ChangesPanel open={changes} chatMode={chatMode} plugins={pluginPanels} context={pluginContext} api={api} workspaceHash={workspace} key={`${server}/${workspace}`} initialTab={changesTab} onTabChange={setChangesTab} onOpenFile={openFile} onPathChange={changeFilePath} activeFile={editorTabs.active} sessionName={session?.name || (isHome ? preparedNewSession.current?.target.name : undefined)} sessions={sessions} onAdd={addFileContext} onClose={() => setChanges(false)} notify={notify} />}
+      {changesMounted && <ChangesPanel open={changes} chatMode={chatMode} officeMode={officeMode} officeSessionName={officeSessionName} plugins={officeMode ? [] : pluginPanels} context={pluginContext} api={api} workspaceHash={workspace} key={`${server}/${officeMode ? 'office' : workspace}`} initialTab={changesTab} onTabChange={setChangesTab} onOpenFile={openFile} onPathChange={changeFilePath} activeFile={editorTabs.active} sessionName={session?.name || (!officeMode && isHome ? preparedNewSession.current?.target.name : undefined)} sessions={sessions} onAdd={addFileContext} onClose={() => setChanges(false)} notify={notify} />}
     </div>
     </div>
     {sessionDetails && session && <SessionDetails api={api} session={session} initialTab={sessionDetailsTab} onClose={() => setSessionDetails(false)} notify={notify} />}
     {deleteSession && <ConfirmAction title={t('app.deleteSessionTitle')} onClose={() => setDeleteSession(undefined)} action={() => removeSession(deleteSession)}><p>{t('app.deleteSessionBody', { title: deleteSession.title })}</p></ConfirmAction>}
     {projectDialog && <ProjectSessions key={`${server}/${projectDialog.hash}`} api={api} workspace={projectDialog} workspaces={projectWorkspaces} count={sessions.filter(item => item.workspaceHash === projectDialog.hash).length} sessions={sessions.filter(item => item.workspaceHash === projectDialog.hash)} onClose={() => setProjectDialog(undefined)} onRefresh={async () => { await backend.refreshWorkspaces(); }} onCompleted={(kind, sessionNames) => projectMaintained(kind, projectDialog, sessionNames)} onUpdated={(hash, links) => setProjectDialog(previous => previous?.hash === hash ? { ...previous, ...links } : previous)} onRenamed={(previous, renamed) => { setProjectDialog(renamed); setComposerContext(current => ({ ...current, projects: current.projects.map(name => name === previous.name ? renamed.name : name) })); }} notify={notify} />}
     {projectsOpen && <ProjectManager api={api} workspaces={projectWorkspaces} sessions={sessions} current={workspace} onClose={() => setProjectsOpen(false)} onRefresh={backend.refreshWorkspaces} onAdded={item => { setExpandedWorkspaces(previous => previous.includes(item.hash) ? previous : [...previous, item.hash]); newSession(item.hash); }} onDeleted={item => projectMaintained('delete', item)} notify={notify} />}
-    {agentEditor && <AgentEditor api={api} agent={agentEditor === 'new' ? undefined : agentEditor} workspaces={projectWorkspaces} sessionCount={agentEditor === 'new' ? 0 : sessions.filter(item => item.workspaceHash === agentEditor.id).length} onClose={() => setAgentEditor(undefined)} onSaved={agentSaved} onDeleted={agentDeleted} />}
-    {sessionsOpen && <SessionsManager api={api} sessions={sessions} workspaceHash={workspace} workspaceName={workspaceName} activeId={activeId} onClose={() => setSessionsOpen(false)} onOpen={id => { setSessionsOpen(false); void selectSession(id); }} onNew={() => { setSessionsOpen(false); newSession(); }} onChanged={() => backend.refresh()} notify={notify} />}
+    {manageExperts && <ManageExperts experts={officeExperts} enabled={backend.status === 'connected'} onClose={() => setManageExperts(false)}
+      onNew={() => { setManageExperts(false); setAgentEditor('new'); }}
+      onEdit={expert => { setManageExperts(false); setAgentEditor(expert); }}
+      onCopy={expert => { setManageExperts(false); setExpertCopy(expert); setAgentEditor('new'); }} />}
+    {agentEditor && <AgentEditor api={api} office={officeMode} copyOf={expertCopy} agent={agentEditor === 'new' ? undefined : agentEditor} workspaces={projectWorkspaces} sessionCount={agentEditor === 'new' ? 0 : sessions.filter(item => item.workspaceHash === agentEditor.id).length} onClose={() => { setAgentEditor(undefined); setExpertCopy(undefined); }} onSaved={agentSaved} onDeleted={agentDeleted} />}
+    {sessionsOpen && <SessionsManager api={api} sessions={visibleSessions} workspaceHash={workspace} workspaceName={workspaceName} activeId={activeId} onClose={() => setSessionsOpen(false)} onOpen={id => { setSessionsOpen(false); void selectSession(id); }} onNew={() => { setSessionsOpen(false); newSession(); }} onChanged={() => backend.refresh()} notify={notify} />}
     <Help open={helpOpen} onClose={() => setHelpOpen(false)} server={server} />
     {requirementsOpen && <RequirementBoard api={api} onClose={() => setRequirementsOpen(false)} notify={notify} />}
     {rollbackMessage && session && <RollbackMessageDialog hasSnapshot={!!rollbackMessage.snapshotId} allowRestoreCode={!chatMode} onClose={() => setRollbackMessage(undefined)} onConfirm={async rollbackCode => {
@@ -1802,7 +1899,7 @@ export default function App({ startupPending = false, initialServer }: { startup
         }
         if (!await createSessionBranch(captured.source, captured.messageCount, target)) throw new Error('创建分支失败');
       }} />}
-    <Search workspaces={workspaces} open={searchOpen} onClose={() => setSearchOpen(false)} sessions={sessions} activeId={activeId} onSession={selectSession} onWorkspace={hash => newSession(hash)} />
+    <Search workspaces={officeMode ? workspaces.filter(item => officeExpertsByID.has(item.hash)) : codingWorkspaces} open={searchOpen} onClose={() => setSearchOpen(false)} sessions={visibleSessions} activeId={activeId} onSession={selectSession} onWorkspace={hash => newSession(hash)} />
     {profileOpen && <ProfileEditor profile={profile} english={preferences.language === 'English'} onSave={saveProfile} onClose={() => setProfileOpen(false)} />}
     {!isDesktopWindow() && <CoreServiceUpdateDialog controller={coreUpdate} notify={notify} />}
     <DesktopUpdateDialog controller={desktopUpdate} />

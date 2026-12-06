@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"os"
 	"sort"
+
+	"github.com/ezdemo/looprax/adk/session/jsonl"
 )
 
 // sessionsController 基于 JSONL 存储实现会话相关接口。
@@ -136,6 +138,9 @@ func (s *Controller) sessionRow(name string, meta map[string]any, messages []map
 	}
 	if persona := strOr(meta, "customAgentId", ""); persona != "" {
 		row["customAgentId"] = persona
+	}
+	if jsonl.OfficeDir(s.home, s.agent.App(), name) != "" {
+		row["office"] = true
 	}
 	return row
 }

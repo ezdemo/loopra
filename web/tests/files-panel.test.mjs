@@ -88,11 +88,12 @@ const roots = [
 ];
 const srcChildren = [{ name: 'a.txt', path: 'src/a.txt', directory: false }];
 
-async function mount({ status = 'ok' } = {}) {
+async function mount({ status = 'ok', officeSessionName } = {}) {
   globalThis.__calls = []; globalThis.__added = []; globalThis.__opened = [];
   const api = {
     request: (path, method = 'GET') => {
       globalThis.__calls.push({ path, method });
+      if (path.includes('/office-files?')) return Promise.resolve(path.includes('path=src') ? srcChildren : roots);
       if (path.startsWith('/files/tree?')) return Promise.resolve(path.includes('path=src') ? srcChildren : roots);
       if (path.startsWith('/files/search?')) return Promise.resolve([{ name: 'index.ts', path: 'src/index.ts', directory: false }]);
       if (path.startsWith('/git/working-file-content?')) return Promise.resolve({ content: 'hello\nworld', exists: true });
@@ -104,7 +105,7 @@ async function mount({ status = 'ok' } = {}) {
   const container = document.createElement('div'); document.body.append(container);
   const root = createRoot(container);
   await act(async () => root.render(createElement(Panel, {
-    api, workspaceHash: 'hash1', revision: 0,
+    api, workspaceHash: 'hash1', revision: 0, officeSessionName,
     onAdd: (path, selection) => globalThis.__added.push({ path, selection }),
     onOpen: path => globalThis.__opened.push(path),
   })));
@@ -123,6 +124,18 @@ test('loads the directory tree on demand and opens a file in the main workspace'
     await click(buttonIn(view.container, 'a.txt'));
     assert.deepEqual(globalThis.__opened, ['src/a.txt']);
     assert.equal(view.container.querySelector('.workspace-preview'), null);
+  } finally { await view.close(); }
+});
+
+test('office files are browsed within the selected chat without making project requests', async () => {
+  const view = await mount({ officeSessionName: 'office-one' });
+  try {
+    const endpoint = '/sessions/office-one/office-files?workspaceHash=hash1';
+    assert.deepEqual(globalThis.__calls, [{ path: endpoint, method: 'GET' }]);
+    await click(buttonIn(view.container, 'src'));
+    await click(buttonIn(view.container, 'a.txt'));
+    assert.deepEqual(globalThis.__opened, ['src/a.txt']);
+    assert.deepEqual(globalThis.__calls.map(call => call.path), [endpoint, endpoint + '&path=src']);
   } finally { await view.close(); }
 });
 

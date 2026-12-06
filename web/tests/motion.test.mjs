@@ -92,7 +92,7 @@ test('a closing panel stays mounted for the length of its exit slide', () => {
   // Without this the element is gone before its transition can play.
   assert.match(app, /const sidebarMounted = usePresence\(sidebar\);/);
   assert.match(app, /const changesMounted = usePresence\(changes\);/);
-  assert.match(app, /\{sidebarMounted && <Sidebar\b[^>]*open=\{sidebar\}/);
+  assert.match(app, /\{sidebarMounted && <WorkbenchSidebar open=\{sidebar\}/);
   assert.match(app, /\{changesMounted && <ChangesPanel open=\{changes\} chatMode=\{chatMode\}/);
   // `data-open` is what every CSS state above keys off.
   assert.match(motionTsx, /<aside className="sidebar" data-open=\{open\}/);

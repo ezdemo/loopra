@@ -288,7 +288,7 @@ GET `/sources`；GET `/search`（keyword* 空格 AND）；POST `/sources`（`{do
 
 | 方法与路径 | 请求 | data |
 | --- | --- | --- |
-| GET / HEAD `/api/custom-agents` | — | 智能体数组，按创建顺序 |
+| GET / HEAD `/api/custom-agents` | 可选 `officePresets=1` | 智能体数组，按创建顺序。带参数时追加办公预置专家 |
 | POST `/api/custom-agents` | `{name,instruction?,projectHash?,icon?,tools?,skills?,connectors?}` | 创建后的智能体 |
 | PUT `/api/custom-agents/{id}` | 同上（全量替换可编辑字段，保留 id/createdAt，更新 updatedAt） | 更新后的智能体；id 不存在返回失败 |
 | DELETE `/api/custom-agents/{id}` | — | 删除定义及 `~/.loopra/workspace/<id>` 全部会话；有运行中会话时拒绝且不改动 |
@@ -296,7 +296,11 @@ GET `/sources`；GET `/search`（keyword* 空格 AND）；POST `/sources`（`{do
 
 行为：
 
-- 未绑定（`projectHash=""`）：与纯聊天完全一致——聊天作用域工具、全局记忆、无文件/Git/关联项目，工作目录为 `~/.loopra/chat-workspace`。
+- 办公预置专家由程序提供，条目额外包含 `officePreset`，ID 为 `agent_office_<officePreset>`。定义不写入 `agents.json`，PUT 和 DELETE 返回 403。复制时用 POST 创建普通智能体。
+- `POST /api/agent-engines/prepare` 传 `office: true` 为未绑定项目的专家分配办公会话 ID。该请求使用原生引擎，且不传 `sessionName`。准备结果及之后的 `GET /api/sessions` 列表以 `office: true` 标记此类会话。历史、流式聊天和会话动作仍使用专家的 `workspaceHash` 与会话的 `sessionName`。
+- `POST /api/sessions/{name}/office-attachments?workspaceHash=…&name=…` 接收原始文件的二进制请求体，单次最多 30 MiB，返回该文件在会话目录中的相对 `path`。相同会话、文件名和内容的重试复用已有原件。`POST /api/sessions/{name}/office-folder?workspaceHash=…` 在运行 Loopra 的电脑上打开已创建的会话目录。
+- `GET /api/sessions/{name}/office-files?workspaceHash=…` 列出当前办公会话的文件和目录。传 `path` 可展开目录，传 `query` 按文件名和相对路径筛选。用 `GET /api/sessions/{name}/office-file?workspaceHash=…&path=…` 预览 1 MiB 内的 UTF-8 文本，或追加 `download=1` 下载原文件。下载支持浏览器使用访问密钥参数 `rk`。文件接口仅接受会话目录相对路径，内部记录和符号链接不可浏览。
+- 未绑定（`projectHash=""`）：使用聊天作用域工具和全局记忆，无文件/Git/关联项目，工作目录为 `~/.loopra/chat-workspace`。提供非空的连接器允许列表后，可按会话开关使用清单内的服务。
 - 已绑定：表现等同所绑项目——文件与命令工具、Git/隔离分支、关联项目、项目技能与项目记忆全部可用；`workspaceHash=<agent id>` 的请求按绑定项目解析。绑定项目已删除时返回错误而不是回退。
 - `instruction` 非空时在系统提示末尾附加 `以下是用户为当前智能体「<name>」设定的角色与要求，请严格遵循：\n<instruction>` 角色块。
 - `tools` 允许列表独立于全局禁用配置，在注册表重建后仍然生效；`skills` 过滤系统提示列表、`skilllist/skillsearch/skillrefresh` 与 `skillread`（scope 不在列表内即拒绝）。

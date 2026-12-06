@@ -41,13 +41,17 @@ export const FolderClosed = Icon;
 export const FolderPlus = Icon;
 export const MessageCircle = Icon;
 export const Keyboard = Icon;
+export const MessageCirclePlus = Icon;
+export const Plus = Icon;
+export const UsersRound = Icon;
 `);
 const motionStub = dataUrl(`
 const { createElement } = await import(${JSON.stringify(reactUrl)});
 export const Enter = ({ children }) => children;
 export const Popup = ({ open, children, className }) => open ? createElement('div', { className }, children) : null;
+export const SelectionIndicator = () => null;
 `);
-const uiStub = dataUrl('export const IconButton = () => null; export const LoopraMark = () => null; export const LoadingSkeleton = () => null;');
+const uiStub = dataUrl('export const IconButton = () => null; export const LoopraMark = () => null; export const LoadingSkeleton = () => null; export const Segmented = () => null;');
 const agentIconUrl = await sourceUrl('components/AgentIcon.tsx', {
   'lucide-react': iconStub,
   './plugin-icons': dataUrl('export const lucideIcons = {};'),
@@ -60,15 +64,22 @@ const switcherUrl = await sourceUrl('layout/AgentSwitcher.tsx', {
   './menu-placement': placementUrl,
 });
 
-const homeUrl = await sourceUrl('layout/HomeView.tsx', {
+const welcomeUrl = await sourceUrl('layout/WelcomeShell.tsx', { '../components/Motion': motionStub, '../components/ui': uiStub });
+const homeDependencies = {
   'lucide-react': iconStub,
   '../components/Motion': motionStub,
   '../components/ui': uiStub,
   '../components/AgentIcon': agentIconUrl,
-  './AgentSwitcher': switcherUrl,
   './menu-placement': placementUrl,
-});
+  './WelcomeShell': welcomeUrl,
+};
+const homeUrl = await sourceUrl('layout/HomeView.tsx', { ...homeDependencies, './AgentSwitcher': switcherUrl });
 const { default: HomeView } = await import(homeUrl);
+const { OfficeHome } = await import(await sourceUrl('layout/OfficeWorkbench.tsx', {
+  ...homeDependencies,
+  '@nextui-org/react': dataUrl('export const Button = null, Modal = null, ModalBody = null, ModalContent = null, ModalHeader = null;'),
+  './office-workbench.css': dataUrl(''),
+}));
 const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
 const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const appAst = ts.createSourceFile('App.tsx', appSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -127,6 +138,38 @@ async function mount(rect, viewportHeight, clip, overrides = {}) {
 }
 
 const windowBounds = height => ({ top: 0, bottom: height });
+
+test('the office composer stays visible while loading experts and switching between them', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const experts = [{ id: 'writer', name: 'Writer' }, { id: 'reviewer', name: 'Reviewer' }];
+  function OfficeDraft({ loading }) {
+    const [selected, setSelected] = useState(experts[0]);
+    const [open, setOpen] = useState(false);
+    return createElement(OfficeHome, {
+      selected: loading ? undefined : selected, experts: loading ? [] : experts, loading,
+      menuOpen: open, onToggleMenu: () => setOpen(value => !value),
+      onSelect: id => { setSelected(experts.find(expert => expert.id === id)); setOpen(false); },
+    }, createElement('textarea', { defaultValue: 'Draft' }));
+  }
+  try {
+    await act(async () => root.render(createElement(OfficeDraft, { loading: true })));
+    const input = container.querySelector('textarea');
+    assert.equal(input?.value, 'Draft');
+    assert.equal(container.querySelector('h1')?.textContent, 'Loopra');
+    await act(async () => root.render(createElement(OfficeDraft, { loading: false })));
+    const selector = container.querySelector('.welcome-switchers button');
+    assert.equal(selector?.textContent, 'Writer');
+    await act(async () => selector.click());
+    const reviewer = [...container.querySelectorAll('.workspace-menu-list button')].find(item => item.textContent === 'Reviewer');
+    await act(async () => reviewer.click());
+    assert.equal(selector.textContent, 'Reviewer');
+    assert.equal(selector.getAttribute('aria-expanded'), 'false');
+    assert.equal(container.querySelector('textarea'), input);
+    assert.equal(input.value, 'Draft');
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
 
 async function mountInteractive() {
   const container = document.createElement('div');

@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, CopyMinus, CopyPlus, FolderClosed, FolderOpen, FolderPlus, MessageCirclePlus, MessageSquare, MoreHorizontal, PanelLeft, Pencil, Plus, RefreshCw, Terminal, Trash2 } from 'lucide-react';
+import { ChevronRight, CopyMinus, CopyPlus, FolderClosed, FolderOpen, FolderPlus, MessageCirclePlus, MessageSquare, MoreHorizontal, Pencil, Plus, RefreshCw, Terminal, Trash2 } from 'lucide-react';
 import { IconButton, LoadingSkeleton } from '../components/ui';
-import { Collapse, SelectionIndicator, SidebarSurface } from '../components/Motion';
+import { Collapse, SelectionIndicator } from '../components/Motion';
 import { useLocalState, type Session } from '../lib';
 import type { Workspace } from '../backend';
 import { sessionDate } from '../session-order';
-import { DEFAULT_SIDEBAR_WIDTH, clampSidebarWidth, resizeSidebarWidth } from '../panel-resize';
 import AgentIcon, { PersonaIcon } from '../components/AgentIcon';
 
 /** Sessions a project shows before the list folds behind "展开显示". */
@@ -18,8 +17,6 @@ function SessionListSkeleton() {
 }
 
 export type SidebarProps = {
-  /** Drives the slide; the element stays mounted while it closes (see `usePresence`). */
-  open: boolean;
   workspaces: Workspace[];
   sessions: Session[];
   workspacesLoading?: boolean;
@@ -32,7 +29,6 @@ export type SidebarProps = {
   /** Workspace hashes the user has opened. Missing hashes stay folded on first entry. */
   expanded: string[];
   onExpanded: (next: string[] | ((current: string[]) => string[])) => void;
-  onClose: () => void;
   onNewSession: (workspaceHash?: string) => void;
   onRefreshAll: () => void;
   onRefreshProject: (hash: string) => void;
@@ -77,25 +73,6 @@ export default function Sidebar(props: SidebarProps) {
   const [dragOverSession, setDragOverSession] = useState('');
   const [expandedGroups, setExpandedGroups] = useLocalState<string[]>('expanded-session-groups', []);
   const [collapsedSections, setCollapsedSections] = useLocalState<string[]>('sidebar-collapsed-sections', []);
-  const [sidebarWidth, setSidebarWidth] = useLocalState<number>('sidebar-width', DEFAULT_SIDEBAR_WIDTH);
-  const [resizing, setResizing] = useState(false);
-  // A narrower window must not leave a stored wide sidebar covering the chat.
-  useEffect(() => {
-    const onResize = () => setSidebarWidth(current => clampSidebarWidth(current, window.innerWidth));
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [setSidebarWidth]);
-  function startResize(event: React.MouseEvent<HTMLDivElement>) {
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = event.currentTarget.parentElement?.getBoundingClientRect().width || sidebarWidth;
-    setResizing(true);
-    document.body.style.cursor = 'col-resize';
-    const onMove = (move: MouseEvent) => setSidebarWidth(resizeSidebarWidth(startWidth, move.clientX - startX, window.innerWidth));
-    const onUp = () => { setResizing(false); document.body.style.cursor = ''; window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  }
   const agentWorkspaces = workspaces.filter(item => item.kind === 'chat' || item.kind === 'agent');
   const projectWorkspaces = workspaces.filter(item => item.kind === 'project' || !item.kind);
   const sections = [
@@ -137,13 +114,7 @@ export default function Sidebar(props: SidebarProps) {
     };
   }
 
-  return <SidebarSurface key="sidebar" open={props.open} width={sidebarWidth}>
-    <div className={`sidebar-resize-handle${resizing ? ' resizing' : ''}`} role="separator" aria-orientation="vertical"
-      aria-label={t('nav.resizeSidebar')} title={t('nav.resizeSidebar')} onMouseDown={startResize} />
-    <div className="sidebar-brand">
-      <span>Loopra</span>
-      <IconButton label={t('nav.collapseSidebar')} onClick={props.onClose}><PanelLeft size="1rem" /></IconButton>
-    </div>
+  return <>
     <div className="sidebar-actions">
       <button onClick={() => props.onNewSession()}><MessageCirclePlus />{t('nav.newChat')}</button>
     </div>
@@ -231,5 +202,5 @@ export default function Sidebar(props: SidebarProps) {
         </Collapse>
       </section>)}
     </div>
-  </SidebarSurface>;
+  </>;
 }

@@ -31,7 +31,7 @@ export default function useLoopra(server: string, enabled = true) {
   agentsRef.current = agents;
   const loadAgents = useCallback(async (signal?: AbortSignal) => {
     try {
-      const next = await api.request<CustomAgent[]>('/custom-agents', 'GET', undefined, signal);
+      const next = await api.request<CustomAgent[]>('/custom-agents?officePresets=1', 'GET', undefined, signal);
       if (signal?.aborted) return agentsRef.current;
       setAgents(next); setAgentsError(''); setAgentsLoaded(true);
       return next;
@@ -73,7 +73,7 @@ export default function useLoopra(server: string, enabled = true) {
     const revision = ++providersRevision.current;
     setStatus('connecting'); setError(''); setAgentsLoaded(false);
     try {
-      const [health, agent, nextConfig, projects] = await Promise.all([
+      const [health, agent, nextConfig, projects, nextAgents] = await Promise.all([
         api.request<{ version: string }>('/system/health', 'GET', undefined, signal),
         api.request<{ ready: boolean }>('/agent/status', 'GET', undefined, signal),
         api.request<RemoteConfig>('/config', 'GET', undefined, signal),
@@ -81,7 +81,7 @@ export default function useLoopra(server: string, enabled = true) {
         loadAgents(signal),
       ]);
       if (signal?.aborted) return;
-      const visibleProjects = withChatWorkspace(projects, agentsRef.current);
+      const visibleProjects = withChatWorkspace(projects, nextAgents);
       setVersion(health.version); setReady(agent.ready); setConfig(nextConfig);
       if (revision === providersRevision.current) setProviders(configProviders(nextConfig));
       setWorkspaces(visibleProjects);

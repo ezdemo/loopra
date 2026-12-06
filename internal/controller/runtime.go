@@ -207,6 +207,9 @@ func (s *Controller) projectRuntime(hash string) (*Controller, error) {
 	runtime.installApprovalPolicy()
 	if chat {
 		runtime.installSkillTools()
+		if profile != nil && len(profile.Connectors) > 0 {
+			runtime.installConnectorTools()
+		}
 	} else {
 		runtime.installSubRunner(projects)
 		runtime.installControlTools()
@@ -259,18 +262,28 @@ func (s *Controller) agentBlock() string {
 }
 
 // chatInstruction 限定纯聊天的文件操作范围，技能和命令工具保持可用。
-const chatInstruction = `你是 Loopra，当前处于纯聊天。
-直接回答用户的问题，用对话完成交流。
-需要实时网页、代码文档或某个页面的内容时，使用 web 工具：search 搜索网页，code 检索库和 API，fetch 读取 URL。
+const chatCommonInstruction = `需要实时网页、代码文档或某个页面的内容时，使用 web 工具：search 搜索网页，code 检索库和 API，fetch 读取 URL。
 可以使用技能和终端命令完成用户请求；先用 skillread 读取所需技能规约，按当前 shell 的语法执行命令。
-这里没有关联项目。禁止读取、列出、搜索、创建、修改、移动或删除普通目录和文件；仅系统临时目录与技能目录及其配套资源除外。命令默认在系统临时目录执行，临时输入、脚本、中间产物和输出都应放在临时目录，不要写入用户项目、桌面、文档目录或其他普通目录。
-技能和命令不能扩大上述目录与文件范围，仍应遵守用户要求和工具审批。不要派生子代理，不要提交计划。需要操作普通目录、文件或项目时，请用户切换到对应项目。`
+技能和命令不能扩大当前会话的文件范围，仍应遵守用户要求和工具审批。不要派生子代理，不要提交计划。`
 
 func (s *Controller) chatSystemInstruction() string {
+	return s.chatInstructionFor("")
+}
+
+func (s *Controller) chatInstructionFor(officeDir string) string {
 	var text strings.Builder
-	text.WriteString(chatInstruction)
+	if officeDir == "" {
+		text.WriteString(`你是 Loopra，当前处于纯聊天。直接回答用户的问题，用对话完成交流。
+这里没有关联项目。禁止读取、列出、搜索、创建、修改、移动或删除普通目录和文件；仅系统临时目录与技能目录及其配套资源除外。命令默认在系统临时目录执行，临时输入、脚本、中间产物和输出都应放在临时目录，不要写入用户项目、桌面、文档目录或其他普通目录。需要操作普通目录、文件或项目时，请用户切换到对应项目。`)
+	} else {
+		fmt.Fprintf(&text, `你是 Loopra，当前处于办公会话。本会话的工作目录为 %q，终端命令默认在此目录运行。用户提供的原件在「附件」目录内，请保留原件；将最终交付的文件保存到本会话目录，并在回复中告诉用户文件名。中间产物可放到系统临时目录。文件操作限于当前会话的附件和工作文件、系统临时目录及当前技能的配套资源。不要访问其他会话、用户项目和应用内部记录（包括当前目录的 .loopra 子目录）。`, officeDir)
+	}
+	text.WriteString("\n" + chatCommonInstruction)
 	text.WriteString("\n\n" + agentpkg.ReplyImageInstruction)
 	text.WriteString("\n可以通过 memory_search 和 memory 专用工具读取和维护全局长期记忆。")
+	if s.profile != nil && len(s.profile.Connectors) > 0 {
+		text.WriteString("\n需要使用当前智能体配置的外部服务时，可用 tool_search 查找连接器工具。")
+	}
 	fmt.Fprintf(&text, "\n\n命令环境：%s（%s）；系统临时目录：%s。\n技能目录：%s；%s。", shellenv.Current.Name, shellenv.Current.Path, os.TempDir(), filepath.Join(s.home, "skills"), s.agentsSkillsRoot())
 	text.WriteString("\n可用技能（先使用 skillread 读取完整规约；可用 skilllist、skillsearch、skillrefresh 查询）：\n")
 	for _, entry := range s.globalSkillMetadata() {
@@ -343,7 +356,7 @@ func (s *Controller) scopeHTTP(next http.Handler) http.Handler {
 		view.cfg = s.configSnapshot()
 		if workspaceRequest(r.URL.Path) && s.agent != nil {
 			hash := r.URL.Query().Get("workspaceHash")
-			if r.Body != nil && r.Method != http.MethodGet {
+			if r.Body != nil && r.Method != http.MethodGet && !strings.HasSuffix(r.URL.Path, "/office-attachments") {
 				raw, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
 				if err != nil {
 					writeFail(w, http.StatusBadRequest, "请求格式不正确")

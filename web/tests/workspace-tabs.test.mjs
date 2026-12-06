@@ -47,7 +47,7 @@ test('absolute workspace links select the same file tab as the file tree', () =>
   assert.equal(outside.active, 'C:/repo-other/src/app.ts');
 });
 
-async function mount({ failRead = false, gitRead, fileRead } = {}) {
+async function mount({ failRead = false, gitRead, fileRead, officeSessionName } = {}) {
   const calls = [];
   let update;
   const api = { async request(path) {
@@ -56,10 +56,10 @@ async function mount({ failRead = false, gitRead, fileRead } = {}) {
     if (path.includes('/diff-content')) return gitRead ? gitRead(path) : { diff: '@@ -1 +1 @@\n-old live\n+new live' };
     if (fileRead) return fileRead(path);
     return { exists: true, content: `content ${new URLSearchParams(path.split('?')[1]).get('path')}\nsecond line` };
-  } };
+  }, assetUrl: path => `/api${path}` };
   function Wrapper() {
     const [state, setState] = useState(emptyWorkspaceTabs); update = setState;
-    return createElement(WorkspaceTabs, { api, workspaceHash: 'project', state, notify: () => {},
+    return createElement(WorkspaceTabs, { api, workspaceHash: 'project', officeSessionName, state, notify: () => {},
       onSelect: active => setState(current => ({ ...current, active })),
       onClose: path => setState(current => closeWorkspaceFile(current, path)),
       onCloseSubAgent: id => setState(current => closeSubAgentTab(current, id)),
@@ -88,6 +88,17 @@ test('only the conversation has no tab bar; opening and closing the last file re
     assert.equal(document.querySelector('.workspace-chat-view').hidden, false);
     assert.equal(document.querySelector('textarea'), draft);
     assert.equal(draft.value, 'unsent draft');
+  } finally { await view.close(); }
+});
+
+test('an office file opens a session-scoped preview and downloads the original', async () => {
+  const view = await mount({ officeSessionName: 'office-one' });
+  try {
+    await view.open({ path: 'report.txt', mode: 'content' });
+    const endpoint = '/sessions/office-one/office-file?workspaceHash=project&path=report.txt';
+    assert.deepEqual(view.calls, [endpoint]);
+    assert.match(document.querySelector('.workspace-code-editor').textContent, /content report.txt/);
+    assert.equal(document.querySelector('a[download]').getAttribute('href'), '/api' + endpoint + '&download=1');
   } finally { await view.close(); }
 });
 

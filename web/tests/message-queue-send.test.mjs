@@ -51,7 +51,7 @@ function harness() {
   const state = { inputs: {}, configs: {}, editors: {}, logs: [], selections: [] };
   let abortGate;
   const shared = {
-    server: 'http://localhost:4567', occupiedSessionsRef: { current: new Set() },
+    server: 'http://localhost:4567', officeMode: false, occupiedSessionsRef: { current: new Set() },
     setOccupiedSessions: () => {}, isSessionOccupiedError: () => false,
     ...queue, runs: new SessionRuns(), sessionRunKey, draftRunKey, isRunView, sendingQueued: { current: new Set() },
     composerViewRef: { current: { server: 'http://localhost:4567', activeId: null, draft: 'unrelated draft', draftKey: '' } },
@@ -65,7 +65,8 @@ function harness() {
     LARGE_PASTE_THRESHOLD_CHARS: 10000, preparedNewSession: { current: null },
     seededConfigAt: { current: {} }, setAgentConfigs: update => { state.configs = update(state.configs); },
     userScrolledAway: { current: false }, scrollArea: { current: null }, agentConfigKey: 'a::external',
-    notify: text => notices.push(text), composeOutgoing: text => text, largeInputReference, withoutWorkspaceContext,
+    notify: text => notices.push(text), t: (key, options) => `${key} ${options?.error || ''}`,
+    composeOutgoing: (text, _context, _saved, paths) => paths ? [text, ...paths].join('\n') : text, largeInputReference, withoutWorkspaceContext,
     sessionQuery: target => `workspaceHash=${target.workspaceHash}&sessionName=${target.name}`,
     sessionRoute: (target, suffix = '') => `/sessions/${target.name}${suffix}`, remoteSession: () => ({ ...original, messages: [] }),
     setSessions: update => { shared.sessionsRef.current = update(shared.sessionsRef.current); },
@@ -153,6 +154,37 @@ test('two sessions stream concurrently and background events stay with their own
   assert.ok(h.shared.runs.unreadIds(h.shared.server, h.shared.sessionsRef.current).has(original.id));
   h.streams[1].finish(); await b;
   assert.equal(h.shared.runs.hasActive(h.shared.server), false);
+});
+
+test('an office send keeps the draft until its original attachment is saved', async () => {
+  const h = harness();
+  h.shared.officeMode = true;
+  const attachment = new File(['unmodified bytes'], 'source.txt');
+  h.shared.composerContext = { ...context, files: [attachment.name], attachments: [{ name: attachment.name, original: attachment }] };
+  const prepared = { ...original, office: true, agentId: 'native' };
+  h.shared.preparedNewSession.current = { key: h.shared.agentConfigKey, target: prepared };
+  const request = h.shared.api.request;
+  let allow = false;
+  h.shared.api.request = async (path, method, body) => {
+    if (!path.includes('/office-attachments')) return request(path, method, body);
+    assert.equal(body, attachment);
+    assert.equal(method, 'POST');
+    assert.match(path, /\/sessions\/first\/office-attachments.*name=source.txt/);
+    if (!allow) throw new Error('disk full');
+    return { path: '附件/hash/source.txt' };
+  };
+  const renderer = h.render(undefined, 'Office draft');
+  assert.equal(await renderer.sendMessage(), false);
+  assert.equal(h.streams.length, 0);
+  assert.deepEqual(h.drafts, []);
+  assert.equal(h.shared.preparedNewSession.current.target, prepared);
+  assert.match(h.notices.at(-1), /disk full/);
+  allow = true;
+  const sent = renderer.sendMessage();
+  await until(() => h.streams.length === 1);
+  assert.equal(h.streams[0].body.message, 'Office draft\n附件/hash/source.txt');
+  h.streams[0].finish();
+  await sent;
 });
 
 test('four sessions in one workspace run concurrently and the fifth retains its draft until a slot opens', async () => {

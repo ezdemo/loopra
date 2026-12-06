@@ -7,6 +7,7 @@ import ts from 'typescript';
 // The right dock retains the legacy resize behaviour.
 const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const sidebar = await readFile(new URL('../src/layout/Sidebar.tsx', import.meta.url), 'utf8');
+const workbenchSidebar = await readFile(new URL('../src/layout/WorkbenchSidebar.tsx', import.meta.url), 'utf8');
 const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
 const panels = await readFile(new URL('../src/components/Panels.tsx', import.meta.url), 'utf8');
 const workbenchCss = await readFile(new URL('../src/workbench.css', import.meta.url), 'utf8');
@@ -92,11 +93,13 @@ test('the left sidebar drags wider between 180px and 480px', () => {
   assert.equal(clampSidebarWidth(900, 800), 360);
 });
 
-test('the sidebar resize handle persists its width', () => {
-  assert.match(sidebar, /useLocalState<number>\('sidebar-width', DEFAULT_SIDEBAR_WIDTH\)/);
-  assert.match(sidebar, /resizeSidebarWidth\(startWidth, move\.clientX - startX, window\.innerWidth\)/);
-  assert.match(sidebar, /className=\{`sidebar-resize-handle/);
-  assert.match(sidebar, /role="separator" aria-orientation="vertical"/);
+test('the sidebar resize handle persists the same width in both workbench modes', () => {
+  assert.match(app, /<div className="workbench-shell">\s*<ActivityRail\b/);
+  assert.match(app, /<WorkbenchSidebar[^\n]*\n\s*\{officeMode \? <OfficeSidebar[\s\S]*?: <Sidebar[\s\S]*?<\/WorkbenchSidebar>/);
+  assert.match(workbenchSidebar, /useLocalState<number>\('sidebar-width', DEFAULT_SIDEBAR_WIDTH\)/);
+  assert.match(workbenchSidebar, /resizeSidebarWidth\(startWidth, move\.clientX - startX, window\.innerWidth\)/);
+  assert.match(workbenchSidebar, /className=\{`sidebar-resize-handle/);
+  assert.match(workbenchSidebar, /role="separator" aria-orientation="vertical"/);
   assert.match(styles, /\.sidebar-resize-handle \{/);
   assert.match(styles, /cursor: col-resize;/);
   assert.match(styles, /margin-left: calc\(-1 \* var\(--sidebar-width, 15rem\)\)/);

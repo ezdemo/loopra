@@ -175,13 +175,15 @@ test('drafts use backend preferences without replaying origin-scoped local defau
 });
 
 test('the agent switcher sits beside the project switcher and locks while running', async () => {
-  const [home, switcher, app, composer] = await Promise.all([
+  const [home, welcome, switcher, app, composer] = await Promise.all([
     readFile(new URL('../src/layout/HomeView.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/layout/WelcomeShell.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/layout/AgentSwitcher.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/App.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/Composer.tsx', import.meta.url), 'utf8'),
   ]);
-  assert.match(home, /className="welcome-switchers"/);
+  assert.match(welcome, /className="welcome-switchers"/);
+  assert.match(home, /<WelcomeShell switchers=/);
   assert.match(home, /<AgentSwitcher engines=\{engines\}/);
   assert.match(switcher, /disabled=\{disabled\}/);
   assert.match(switcher, /nav\.agentBusy/);
@@ -229,7 +231,7 @@ test('a draft session can manage its isolation environment before the first mess
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
   // The prepared draft is a real backend session, so the Git tab can toggle its
   // worktree mode even though no message has been sent yet.
-  assert.match(app, /sessionName=\{session\?\.name \|\| \(isHome \? preparedNewSession\.current\?\.target\.name : undefined\)\}/);
+  assert.match(app, /sessionName=\{session\?\.name \|\| \(!officeMode && isHome \? preparedNewSession\.current\?\.target\.name : undefined\)\}/);
   // Switching isolation discards the draft's process, so selection must not race the
   // first prompt with a redundant configuration read that would report "正在运行".
   assert.match(app, /seededConfigAt\.current\[target!\.id\] = Date\.now\(\)/);

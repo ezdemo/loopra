@@ -652,6 +652,41 @@ func TestCustomSessionOverrideAffectsTurnMcpSets(t *testing.T) {
 	}
 }
 
+func TestUnboundAgentTurnUsesAllowedConnectors(t *testing.T) {
+	upstream := newTokenMcpServer(t, "")
+	ts, key, s, _ := parityServer(t, "")
+	for _, name := range []string{"office-docs", "coding-docs"} {
+		addCustomServer(t, s, `{"name":"`+name+`","type":"streamable","url":"`+upstream.URL+`/mcp","enabled":true}`)
+	}
+	code, response := postAgent(t, ts, key, map[string]any{
+		"name": "文档专家", "connectors": []string{"office-docs"}, "skills": []string{},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("create = %d %v", code, response)
+	}
+	id := response["data"].(map[string]any)["id"].(string)
+	code, response = call(t, ts, http.MethodGet, "/api/agent/skills?workspaceHash="+id, key, nil)
+	if code != http.StatusOK || len(response["data"].([]any)) != 0 {
+		t.Fatalf("scoped skills = %d %v", code, response)
+	}
+	view, err := s.projectRuntime(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn, err := view.prepareTurn(&chatRequest{SessionName: "office", Connectors: map[string]bool{"coding-docs": true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer turn.closeTurnTools()
+	if !turn.registry.ChatScope() || turn.turnSet == nil {
+		t.Fatal("expected a chat-scoped registry and connector tools")
+	}
+	result, err := turn.turnSet.Search(newConnectorToolCtx("office"), toolsearch.SearchInput{Query: "ping"})
+	if err != nil || len(result.Tools) != 1 || result.Tools[0].Server != "office-docs" {
+		t.Fatalf("office connector search = %+v, %v", result, err)
+	}
+}
+
 func TestMergeRequestConnectorsAcceptsCustomNames(t *testing.T) {
 	ts := newTokenMcpServer(t, "")
 	s, _ := newConnectorTestController(t, ts.URL+"/mcp")

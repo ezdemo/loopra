@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import type { ReactNode } from 'react';
 import { ArrowLeft, Check, ChevronDown, Copy, Download, FileCode2, FolderClosed, GitBranch, MessageCirclePlus, MoreHorizontal, PanelLeft, PanelRight, ScrollText, SquareTerminal, Trash2 } from 'lucide-react';
 import { IconButton, LoadingSkeleton } from '../components/ui';
 import { Popup } from '../components/Motion';
@@ -12,8 +13,10 @@ export type HeaderProps = {
   onOpenSidebar: () => void;
   isHome: boolean;
   chatMode?: boolean;
+  officeMode?: boolean;
   panelAvailable?: boolean;
   workspaceActions?: boolean;
+  modeSwitch: ReactNode;
   returnToChat?: { label: string; onClick: () => void };
   workspaceName: string;
   session?: Session;
@@ -32,6 +35,7 @@ export type HeaderProps = {
   onCopyPath: () => void;
   onRename: () => void;
   onRecords: () => void;
+  onOfficeFolder?: () => void;
   onClear: () => void;
   onExport: () => void;
   onDelete: () => void;
@@ -79,12 +83,13 @@ export default function Header(p: HeaderProps) {
       <span className="surface-header-brand">Loopra</span>
     </> : !p.sidebarOpen && <IconButton label={t('nav.expandSidebar')} className="sidebar-reopen" onClick={p.onOpenSidebar}><PanelLeft size="1.0625rem" /></IconButton>}
     {!p.isHome && session && <div className="breadcrumb">
-      <span>{p.workspaceName}</span><span className="breadcrumb-divider">/</span><strong title={session.title}>{session.title}</strong>
+      <span title={p.workspaceName}>{p.workspaceName}</span><span className="breadcrumb-divider">/</span><strong title={session.title}>{session.title}</strong>
       <div data-popover="session" className="menu-anchor">
         <IconButton label={t('header.sessionOptions')} onClick={() => p.onToggleMenu('session')}><MoreHorizontal size="1rem" /></IconButton>
         <Popup open={menu === 'session'} className="popup session-menu" role="menu">
           <button role="menuitem" onClick={p.onRename}><FileCode2 size="1rem" />{t('header.renameSession')}</button>
           <button role="menuitem" onClick={p.onRecords}><ScrollText size="1rem" />{t('header.sessionRecords')}</button>
+          {p.onOfficeFolder && <button role="menuitem" onClick={p.onOfficeFolder}><FolderClosed size="1rem" />{t('office.openFolder')}</button>}
           <button role="menuitem" onClick={p.onClear}><MessageCirclePlus size="1rem" />{t('header.clearConversation')}</button>
           <button role="menuitem" onClick={p.onExport}><Download size="1rem" />{t('header.exportConversation')}</button>
           <button role="menuitem" onClick={p.onDelete}><Trash2 size="1rem" />{t('header.deleteConversation')}</button>
@@ -96,6 +101,7 @@ export default function Header(p: HeaderProps) {
     <div className="header-drag" aria-hidden="true" />
     </div>
     <DesktopHeaderActions>
+      {p.modeSwitch}
       {!version && !desktop?.currentVersion && backend.status === 'connecting' ? <div className="header-version-loading" role="status" aria-label={t('header.loadingVersion')}><LoadingSkeleton className="skeleton-version" /></div> : <button type="button" className={`app-version${updateText ? ' has-update' : ''}`}
         title={updateTitle}
         aria-label={updateTitle}
@@ -122,8 +128,8 @@ export default function Header(p: HeaderProps) {
           <Popup open={menu === 'branch'} className="popup branch-menu"><h3>{t('header.currentBranch')}</h3><button onClick={p.onShowChanges}><GitBranch size="0.9375rem" />{gitBranchLabel}<Check size="1rem" /></button></Popup>
         </div>
       </>}
-      {p.panelAvailable !== false && <IconButton label={p.shellOpen ? t('header.hideTerminal') : t('header.openTerminal')} active={p.shellOpen} onClick={p.onToggleShell}><SquareTerminal size="1.0625rem" /></IconButton>}
-      {p.panelAvailable !== false && <IconButton label={p.chatMode ? p.changesOpen ? t('header.closeCapabilityPanel') : t('header.openCapabilityPanel') : p.changesOpen ? t('header.closeChangesPanel') : t('header.openChangesPanel')} active={p.changesOpen} onClick={p.onToggleChanges}><PanelRight size="1.0625rem" /></IconButton>}
+      {p.panelAvailable !== false && !p.officeMode && <IconButton label={p.shellOpen ? t('header.hideTerminal') : t('header.openTerminal')} active={p.shellOpen} onClick={p.onToggleShell}><SquareTerminal size="1.0625rem" /></IconButton>}
+      {p.panelAvailable !== false && <IconButton label={p.officeMode ? t(p.changesOpen ? 'office.closeFiles' : 'office.openFiles') : p.chatMode ? p.changesOpen ? t('header.closeCapabilityPanel') : t('header.openCapabilityPanel') : p.changesOpen ? t('header.closeChangesPanel') : t('header.openChangesPanel')} active={p.changesOpen} onClick={p.onToggleChanges}><PanelRight size="1.0625rem" /></IconButton>}
     </DesktopHeaderActions>
   </header>;
 }

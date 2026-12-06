@@ -14,6 +14,7 @@ import (
 	"google.golang.org/adk/v2/tool/toolconfirmation"
 	"google.golang.org/genai"
 
+	"github.com/ezdemo/looprax/adk/session/jsonl"
 	"github.com/ezdemo/looprax/internal/infrastructure/filediff"
 	"github.com/ezdemo/looprax/internal/infrastructure/gitops"
 	"github.com/ezdemo/looprax/internal/infrastructure/logging"
@@ -142,12 +143,23 @@ func (s *Controller) chatStreamHandler(w http.ResponseWriter, r *http.Request) {
 		startSSE(w).sendError(err.Error())
 		return
 	}
+	defer s.releaseChat(job)
+	if jsonl.OfficeDir(s.home, s.agent.App(), req.SessionName) != "" {
+		if !s.officeExpert() || req.AgentID != "native" {
+			writeFail(w, http.StatusBadRequest, "无效的办公会话")
+			return
+		}
+		if _, err := s.materializeOffice(req.SessionName); err != nil {
+			logging.Errorf("chat", "prepare office session: %v", err)
+			writeFail(w, http.StatusInternalServerError, "无法创建办公会话文件夹")
+			return
+		}
+	}
 	// 绑定只在任务获准进入队列后落盘，被拒/占用的请求不改写 .meta；
 	// prepareTurn 仍在本轮读取到该值。
 	if req.CustomAgentID != "" && req.CustomAgentID != strOr(meta, "customAgentId", "") {
 		s.sessionMetaSet(req.SessionName, map[string]any{"customAgentId": req.CustomAgentID})
 	}
-	defer s.releaseChat(job)
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
 	defer cancel()
 	job.setCancel(cancel)
@@ -197,7 +209,7 @@ func (s *Controller) chatStreamHandler(w http.ResponseWriter, r *http.Request) {
 	// 每条用户消息开始时都会创建对应的回滚快照点。
 	msgID := newMsgID()
 	hasSnapshot := false
-	if gitops.IsRepo(s.workspaceRoot()) {
+	if !s.chatScoped() && gitops.IsRepo(s.workspaceRoot()) {
 		if snap, err := gitops.Checkpoint(s.workspaceRoot(), msgID); err == nil {
 			hasSnapshot = s.recordSnapshot(req.SessionName, s.workspaceRoot(), snap) == nil
 		}

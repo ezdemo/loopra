@@ -13,15 +13,17 @@ const backendUrl = dataUrl(`
       requests.push(path);
       const ready = {
         '/system/health': { version: 'test' }, '/agent/status': { ready: true },
-        '/config': { modelChannels: [] }, '/workspaces': [{ hash: 'project', name: 'Project', path: '/project' }], '/custom-agents': [],
-        '/sessions?workspaceHash=project': [{ name: 'saved' }], '/version/check': {},
+        '/config': { modelChannels: [] }, '/workspaces': [{ hash: 'project', name: 'Project', path: '/project' }],
+        '/custom-agents?officePresets=1': [{ id: 'agent_office_writer', name: 'Writer', officePreset: 'writer' }],
+        '/sessions?workspaceHash=project': [{ name: 'saved' }],
+        '/sessions?workspaceHash=agent_office_writer': [{ name: 'article' }], '/version/check': {},
       };
       if (path in ready) return ready[path];
       return new Promise(resolve => pending.set(path, resolve));
     }
   }
   export const configProviders = () => [];
-  export const withChatWorkspace = projects => projects;
+  export const withChatWorkspace = (projects, agents) => [...projects, ...agents.map(agent => ({ hash: agent.id }))];
   export const remoteSession = (item, project) => ({ id: project.hash + '/' + item.name, messages: [] });
 `);
 const source = await readFile(new URL('../src/useLoopra.ts', import.meta.url), 'utf8');
@@ -44,7 +46,7 @@ test('slow tool and skill discovery cannot keep a healthy session backend in con
     await act(async () => { root.render(createElement(Harness)); await new Promise(resolve => setImmediate(resolve)); });
     assert.equal(backend.status, 'connected');
     assert.equal(backend.ready, true);
-    assert.equal(backend.sessions.length, 1);
+    assert.deepEqual(backend.sessions.map(session => session.id), ['project/saved', 'agent_office_writer/article']);
     assert.equal(backend.sessionsLoading, false);
     assert.ok(pending.has('/tools'));
     assert.ok(pending.has('/agent/skills'));
@@ -103,7 +105,7 @@ test('the home shell can mount without requesting an unready desktop service', a
     });
     assert.equal(backend.status, 'connected');
     assert.equal(backend.sessionsLoading, false);
-    assert.equal(backend.sessions.length, 1);
+    assert.equal(backend.sessions.length, 2);
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

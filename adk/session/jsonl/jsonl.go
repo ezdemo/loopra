@@ -72,23 +72,23 @@ func SanitizeName(name string) string {
 }
 
 func (s *Service) sessionDir(app string) string {
-	return filepath.Join(s.root, "workspace", SanitizeName(app), "sessions")
+	return RecordsDir(s.root, app)
 }
 
 func (s *Service) jsonlPath(app, id string) string {
-	return filepath.Join(s.sessionDir(app), SanitizeName(id)+".jsonl")
+	return RecordPath(s.root, app, id, ".jsonl")
 }
 
 func (s *Service) eventsPath(app, id string) string {
-	return filepath.Join(s.sessionDir(app), SanitizeName(id)+".events")
+	return RecordPath(s.root, app, id, ".events")
 }
 
 func (s *Service) usagePath(app, id string) string {
-	return filepath.Join(s.sessionDir(app), SanitizeName(id)+".usage")
+	return RecordPath(s.root, app, id, ".usage")
 }
 
 func (s *Service) modelUsagePath(app, id string) string {
-	return filepath.Join(s.sessionDir(app), SanitizeName(id)+".model_usage")
+	return RecordPath(s.root, app, id, ".model_usage")
 }
 
 func fileKey(app, id string) string { return app + "/" + id }
@@ -197,17 +197,23 @@ func (s *Service) List(ctx context.Context, req *session.ListRequest) (*session.
 		mtime time.Time
 	}
 	var items []item
-	s.mu.Lock()
+	officePaths, err := OfficeRecordPaths(s.root, req.AppName, ".jsonl")
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
 	for _, e := range entries {
-		name := e.Name()
-		if !strings.HasSuffix(name, ".jsonl") {
-			continue
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".jsonl") {
+			paths = append(paths, filepath.Join(dir, e.Name()))
 		}
-		info, err := e.Info()
+	}
+	s.mu.Lock()
+	for _, path := range append(paths, officePaths...) {
+		info, err := os.Stat(path)
 		if err != nil {
 			continue
 		}
-		id := strings.TrimSuffix(name, ".jsonl")
+		id := strings.TrimSuffix(info.Name(), ".jsonl")
 		fk := fileKey(req.AppName, id)
 		if owner, ok := s.owners[fk]; ok && req.UserID != "" && owner != req.UserID {
 			continue

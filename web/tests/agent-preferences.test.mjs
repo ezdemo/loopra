@@ -212,15 +212,53 @@ test('new conversation discards an earlier prepared draft after session settings
   env.preparedNewSession.current = { key: 'old', target: {} };
   env.newAgentConfigRef.current = { key: 'old', options };
   Object.assign(env, {
-    workspace: 'project', workspaces: [], narrow: false, historyRequest: { current: null }, providers: [],
+    officeMode: false, workspace: 'project', codingWorkspaces: [], narrow: false, historyRequest: { current: null }, providers: [],
     getModelCatalog: () => [], defaultModel: '', emptyContext: {}, userScrolledAway: { current: true },
     lastScrollTop: { current: 10 }, setTimeout: () => {}, setAgentDraftRevision: () => {},
   });
-  for (const name of ['selectMainTab', 'setActiveId', 'setWorkspace', 'setChanges', 'setDraft',
+  for (const name of ['selectMainTab', 'setActiveId', 'setWorkspace', 'setChanges', 'setDraft', 'setHistoryState',
     'setComposerContext', 'setLiveSpeed', 'setMenu', 'setShowScrollBtn', 'setSkillsOpen', 'setSchedulesOpen', 'setBotsOpen', 'setPluginPage']) env[name] = () => {};
-  callback('newSession', env)();
+  Object.assign(env, { narrow: true, sidebarOpen: true, setSidebar: open => { env.sidebarOpen = open; } });
+  const startConversation = callback('newSession', env);
+  startConversation('project', false, { preserveSidebar: true });
   assert.equal(env.preparedNewSession.current, null);
   assert.equal(env.newAgentConfigRef.current, null);
+  assert.equal(env.sidebarOpen, true);
+  startConversation();
+  assert.equal(env.sidebarOpen, false);
+  const selected = [];
+  Object.assign(env, {
+    officeMode: true, workspace: 'agent_office_writer', defaultOfficeWorkspace: 'agent_office_general',
+    setWorkspace: (hash, office) => selected.push([hash, office]),
+  });
+  startConversation();
+  assert.deepEqual(selected, [['agent_office_general', true]]);
+});
+
+test('switching workbench modes restores the earlier session and draft', () => {
+  const context = { skills: ['drafting'] };
+  const coding = { id: 'code-chat' };
+  const actions = [];
+  const env = {
+    server: 'http://loopra.test', officeMode: false,
+    workspace: 'project', codingWorkspace: 'project', officeWorkspace: 'agent_office_writer',
+    activeId: coding.id, draft: 'coding draft', composerContext: context,
+    sessions: [coding], modeViews: { current: {} },
+    setOfficeMode: next => { env.officeMode = next; },
+    setDraft: next => { env.draft = next; },
+    setComposerContext: next => { env.composerContext = next; },
+    setShellOpen() {}, setTerminal() {},
+    selectSession: (id, _session, office, { preserveSidebar }) => actions.push([id, office, preserveSidebar]),
+    newSession: (hash, office, { preserveSidebar }) => actions.push([hash, office, preserveSidebar]),
+  };
+  const switchMode = callback('switchWorkbenchMode', env);
+  switchMode(true);
+  assert.deepEqual(actions, [['agent_office_writer', true, true]]);
+  Object.assign(env, { workspace: 'agent_office_writer', activeId: null, draft: 'office draft', composerContext: {} });
+  switchMode(false);
+  assert.deepEqual(actions.at(-1), ['code-chat', false, true]);
+  assert.equal(env.draft, 'coding draft');
+  assert.equal(env.composerContext, context);
 });
 
 test('an old preparation cannot replace the Agent selected by a newer request', async () => {

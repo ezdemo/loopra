@@ -1,11 +1,12 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, FolderClosed, FolderPlus, MessageCircle, Keyboard } from 'lucide-react';
-import { Enter, Popup } from '../components/Motion';
-import { LoadingSkeleton, LoopraMark } from '../components/ui';
+import { Popup } from '../components/Motion';
+import { LoadingSkeleton } from '../components/ui';
 import type { AgentEngine, CustomAgent, Workspace } from '../backend';
 import { PersonaIcon } from '../components/AgentIcon';
 import AgentSwitcher from './AgentSwitcher';
+import WelcomeShell from './WelcomeShell';
 import { useMenuPlacement } from './menu-placement';
 
 type HomeViewProps = {
@@ -49,9 +50,7 @@ export default function HomeView({ workspaces, workspacesLoading, enginesLoading
   const anchorRef = useRef<HTMLDivElement>(null);
   const placement = useMenuPlacement(menuOpen, anchorRef);
   const placementStyle = (placement.maxHeight ? { '--menu-max-height': `${placement.maxHeight}px` } : undefined) as CSSProperties | undefined;
-  return <section className="welcome-shell">
-    <Enter as="div" className="welcome-intro"><h1 className="welcome-logo" aria-label="Loopra"><LoopraMark /><span className="welcome-wordmark">Loopra</span></h1></Enter>
-    <div className="welcome-switchers">
+  return <WelcomeShell switchers={<>
       {workspacesLoading ? <div className="welcome-selector-loading" role="status" aria-label={t('nav.loadingWorkspaces')}><LoadingSkeleton className="skeleton-selector-icon" /><LoadingSkeleton className="skeleton-selector-text" /></div> : <div ref={anchorRef} className="workspace-selector menu-anchor" data-popover="workspace" data-placement={placement.side} style={placementStyle}>
         <button type="button" aria-label={t('nav.selectWorkspace')} aria-expanded={menuOpen} onClick={onToggleMenu}>{(() => { const current = workspaces.find(item => item.hash === workspace); return current?.kind === 'chat' ? <MessageCircle size="1rem" /> : current?.kind === 'agent' ? <PersonaIcon icon={current.agent?.icon} /> : <FolderClosed size="1rem" />; })()}{workspaceName}<ChevronDown size="0.875rem" /></button>
         <Popup open={menuOpen} className="popup workspace-menu">
@@ -67,7 +66,5 @@ export default function HomeView({ workspaces, workspacesLoading, enginesLoading
       <div className="welcome-task-toolbar" ref={onTaskToolbarMount} />
       {tui && <button type="button" className="isolation-switch welcome-tui" disabled={tui.disabled} title={tui.disabledReason || t('nav.tuiNewSession')} onClick={tui.onToggle}><Keyboard size="0.875rem" /><span className="isolation-text">{t('nav.tuiMode')}</span></button>}
       {workspacesLoading ? <div className="welcome-selector-loading welcome-isolation-loading" role="status" aria-label={t('nav.loadingBranches')}><LoadingSkeleton className="skeleton-isolation" /></div> : isolation}
-    </div>
-    {children}
-  </section>;
+  </>}>{children}</WelcomeShell>;
 }

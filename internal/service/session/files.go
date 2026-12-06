@@ -16,25 +16,34 @@ import (
 
 // Store 指向 <home>/workspace/<app>/sessions。
 type Store struct {
-	dir string
+	home, app string
 }
 
 func Open(home, app string) *Store {
-	return &Store{dir: filepath.Join(home, "workspace", app, "sessions")}
+	return &Store{home: home, app: app}
 }
 
-func (s *Store) Dir() string { return s.dir }
+func (s *Store) Dir() string { return jsonl.RecordsDir(s.home, s.app) }
 
 func (s *Store) LogPath(name string) string {
-	return filepath.Join(s.dir, jsonl.SanitizeName(name)+".jsonl")
+	return jsonl.RecordPath(s.home, s.app, name, ".jsonl")
 }
 
 func (s *Store) EventsPath(name string) string {
-	return filepath.Join(s.dir, jsonl.SanitizeName(name)+".events")
+	return jsonl.RecordPath(s.home, s.app, name, ".events")
 }
 
 func (s *Store) MetaPath(name string) string {
-	return filepath.Join(s.dir, jsonl.SanitizeName(name)+".meta")
+	if dir := jsonl.OfficeDir(s.home, s.app, name); dir != "" {
+		if info, err := os.Lstat(filepath.Join(dir, jsonl.OfficeStateDir)); err == nil && info.IsDir() {
+			return jsonl.RecordPath(s.home, s.app, name, ".meta")
+		}
+	}
+	return s.draftMetaPath(name)
+}
+
+func (s *Store) draftMetaPath(name string) string {
+	return filepath.Join(s.Dir(), jsonl.SanitizeName(name)+".meta")
 }
 
 // Persisted 判断会话是否已经真正落盘。可见日志有内容，或审计镜像有内容
@@ -67,7 +76,7 @@ func (s *Store) HasHistory(name string) (bool, error) {
 // MetaNames 返回存在 .meta 边车的会话名（文件名即会话名）。
 // TUI 会话没有消息日志，只有 .meta，列表靠这个方法补出。
 func (s *Store) MetaNames() []string {
-	entries, err := os.ReadDir(s.dir)
+	entries, err := os.ReadDir(s.Dir())
 	if err != nil {
 		return nil
 	}

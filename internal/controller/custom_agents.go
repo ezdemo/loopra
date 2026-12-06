@@ -44,6 +44,9 @@ func (s *Controller) customAgentsController(w http.ResponseWriter, r *http.Reque
 			s.customAgentFail(w, err)
 			return
 		}
+		if r.URL.Query().Get("officePresets") == "1" {
+			agents = append(agents, customagent.OfficePresets()...)
+		}
 		if agents == nil {
 			agents = []*customagent.Agent{}
 		}
@@ -73,6 +76,10 @@ func (s *Controller) customAgentController(w http.ResponseWriter, r *http.Reques
 	id := r.PathValue("id")
 	if !customagent.IsID(id) {
 		writeFail(w, http.StatusNotFound, "智能体不存在")
+		return
+	}
+	if customagent.IsOfficePreset(id) && (r.Method == http.MethodPut || r.Method == http.MethodDelete) {
+		writeFail(w, http.StatusForbidden, "内置专家可复制为自定义专家")
 		return
 	}
 	switch r.Method {
@@ -110,7 +117,7 @@ func (s *Controller) customAgentController(w http.ResponseWriter, r *http.Reques
 		delete(st.schedules, id)
 		st.mu.Unlock()
 		st.files.Lock()
-		err := os.RemoveAll(filepath.Join(s.home, "workspace", id))
+		err := errors.Join(os.RemoveAll(filepath.Join(s.home, "workspace", id)), s.clearOfficeRecordsLocked(id))
 		st.files.Unlock()
 		if err != nil {
 			writeFail(w, http.StatusInternalServerError, "智能体已删除，但会话目录清理失败: "+err.Error())

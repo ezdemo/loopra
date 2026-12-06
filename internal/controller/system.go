@@ -85,18 +85,7 @@ func (s *Controller) systemAction(w http.ResponseWriter, r *http.Request) {
 			writeFail(w, http.StatusBadRequest, "项目文件夹不存在或无法访问")
 			return
 		}
-		cmd, err := desktopCommand(path, body.Application)
-		if err != nil {
-			writeFail(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		cmd.Dir = path
-		if err := cmd.Start(); err != nil {
-			writeFail(w, http.StatusBadRequest, "无法打开所选应用: "+err.Error())
-			return
-		}
-		go cmd.Wait()
-		writeOK(w, http.StatusOK, path)
+		openDesktopPath(w, path, body.Application)
 	case "pick-directory":
 		var body struct {
 			Path string `json:"path"`
@@ -128,6 +117,21 @@ func (s *Controller) systemAction(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeFail(w, http.StatusNotFound, "未找到路径")
 	}
+}
+
+func openDesktopPath(w http.ResponseWriter, path, application string) {
+	cmd, err := desktopCommand(path, application)
+	if err != nil {
+		writeFail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	cmd.Dir = path
+	if err := cmd.Start(); err != nil {
+		writeFail(w, http.StatusBadRequest, "无法打开所选应用: "+err.Error())
+		return
+	}
+	go cmd.Wait()
+	writeOK(w, http.StatusOK, path)
 }
 
 func desktopCommand(path, application string) (*exec.Cmd, error) {

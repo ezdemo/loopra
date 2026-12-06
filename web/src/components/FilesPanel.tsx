@@ -10,7 +10,10 @@ type Entry = { name: string; path: string; directory: boolean };
 
 // 目录树与递归搜索负责导航，文件内容统一在主页面标签中打开。
 // 重命名 / 在文件管理器中显示沿用旧 FileExplorer.vue 的 Electron IPC，按能力探测显示。
-export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen, activePath, onPathChange }: { api: LoopraClient; workspaceHash: string; revision: number; onAdd: (path: string, selection?: string) => void; onOpen: (path: string) => void; activePath?: string | null; onPathChange?: (from: string, to?: string) => void }) {
+export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen, activePath, onPathChange, officeSessionName }: { api: LoopraClient; workspaceHash: string; revision: number; onAdd: (path: string, selection?: string) => void; onOpen: (path: string) => void; activePath?: string | null; onPathChange?: (from: string, to?: string) => void; officeSessionName?: string }) {
+  const officeFiles = officeSessionName ? `/sessions/${encodeURIComponent(officeSessionName)}/office-files` : undefined;
+  const treeEndpoint = officeFiles || '/files/tree';
+  const searchEndpoint = officeFiles || '/files/search';
   const bridge = desktopFileBridge();
   const renameEnabled = canRenameFiles(bridge);
   const revealEnabled = canRevealFiles(bridge);
@@ -32,12 +35,12 @@ export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen
   useEffect(() => {
     const controller = new AbortController();
     setRootsLoading(true); setRoots([]); setChildren({}); setExpanded(new Set()); setError('');
-    void api.request<Entry[]>(`/files/tree?${query({ workspaceHash })}`, 'GET', undefined, controller.signal)
+    void api.request<Entry[]>(`${treeEndpoint}?${query({ workspaceHash })}`, 'GET', undefined, controller.signal)
       .then(list => { if (!controller.signal.aborted) setRoots(list); })
       .catch(cause => { if (!controller.signal.aborted) setError(errorText(cause)); })
       .finally(() => { if (!controller.signal.aborted) setRootsLoading(false); });
     return () => controller.abort();
-  }, [api, workspaceHash, revision]);
+  }, [api, workspaceHash, treeEndpoint, revision]);
 
   useEffect(() => {
     const text = keyword.trim();
@@ -45,13 +48,13 @@ export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen
     setSearching(true);
     const seq = ++searchSeq.current;
     const timer = setTimeout(() => {
-      void api.request<Entry[]>(`/files/search?${query({ workspaceHash, query: text })}`)
+      void api.request<Entry[]>(`${searchEndpoint}?${query({ workspaceHash, query: text })}`)
         .then(list => { if (seq === searchSeq.current) setResults(list); })
         .catch(() => { if (seq === searchSeq.current) setResults([]); })
         .finally(() => { if (seq === searchSeq.current) setSearching(false); });
     }, 200);
     return () => clearTimeout(timer);
-  }, [api, workspaceHash, keyword]);
+  }, [api, workspaceHash, searchEndpoint, keyword, revision]);
 
   useEffect(() => {
     if (!notice) return;
@@ -69,7 +72,7 @@ export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen
   }, [menu]);
 
   async function loadDir(path: string) {
-    const list = await api.request<Entry[]>(`/files/tree?${query({ workspaceHash, path })}`);
+    const list = await api.request<Entry[]>(`${treeEndpoint}?${query({ workspaceHash, path })}`);
     setChildren(current => ({ ...current, [path]: list }));
     return list;
   }
@@ -166,7 +169,7 @@ export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen
   }
 
   // Legacy FileExplorer decorated the tree with git status; reuse the Git tab's endpoint.
-  const status = useRemote<GitStatus>(api, `/git/status?${query({ workspaceHash })}`, revision);
+  const status = useRemote<GitStatus>(api, officeFiles ? null : `/git/status?${query({ workspaceHash })}`, revision);
   const decorations = buildDecorations(status.data);
 
   function renderEntries(entries: Entry[]): ReactNode {
@@ -187,7 +190,7 @@ export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen
     ) : (
       <li key={entry.path} className="workspace-tree-node">
         {renaming?.path === entry.path ? <div className="workspace-tree-entry editing">{renameInput(entry)}</div>
-          : <button type="button" className={`workspace-tree-entry ${activePath === entry.path ? 'active' : ''}${decorations[entry.path] ? ` decorated is-${decorations[entry.path].kind}` : ''}`} onClick={() => onOpen(entry.path)} onContextMenu={event => openMenu(event, entry)} title={entry.path}>
+          : <button type="button" className={`workspace-tree-entry ${activePath === entry.path ? 'active' : ''}${decorations[entry.path] ? ` decorated is-${decorations[entry.path].kind}` : ''}`} onClick={() => onOpen(entry.path)} onContextMenu={officeFiles ? undefined : event => openMenu(event, entry)} title={entry.path}>
             <span className="tree-chevron-space" aria-hidden="true" />
             <FileGlyph name={entry.name} />
             <span className="tree-entry-name">{entry.name}</span>
@@ -208,13 +211,13 @@ export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen
     {error && <p className="settings-error" role="alert">{error}</p>}
     {results !== null ? <div className="workspace-file-list" role="listbox" aria-label="文件搜索结果">
       {searching ? <div className="remote-loading">正在搜索…</div> : results.length === 0 ? <p className="panel-empty">未找到匹配的文件</p> : results.map(result => (
-        <button key={result.path} type="button" role="option" className="file-search-result" title={result.path} onClick={() => onOpen(result.path)} onContextMenu={event => openMenu(event, result)}>
+        <button key={result.path} type="button" role="option" className="file-search-result" title={result.path} onClick={() => onOpen(result.path)} onContextMenu={officeFiles ? undefined : event => openMenu(event, result)}>
           <FileGlyph name={result.name} />
           <span className="file-search-result-name">{result.name}</span>
           <span className="file-search-result-path">{result.path}</span>
         </button>
       ))}
-    </div> : roots.length === 0 && !error ? <p className="panel-empty" role="status">{rootsLoading ? '正在读取项目文件…' : '项目文件夹为空'}</p> : <ul className="workspace-tree workspace-file-list" role="tree" aria-label="项目文件">{renderEntries(roots)}</ul>}
+    </div> : roots.length === 0 && !error ? <p className="panel-empty" role="status">{officeFiles ? rootsLoading ? '正在读取会话文件…' : '此会话暂无文件' : rootsLoading ? '正在读取项目文件…' : '项目文件夹为空'}</p> : <ul className="workspace-tree workspace-file-list" role="tree" aria-label={officeFiles ? '会话文件' : '项目文件'}>{renderEntries(roots)}</ul>}
 
     {menu && <div className="file-context-menu" role="menu" aria-label="文件操作菜单" style={{ left: menu.x, top: menu.y }} onContextMenu={event => event.preventDefault()}>
       {menu.entry.directory ? <button type="button" role="menuitem" onClick={() => { refreshDir(menu.entry.path); setMenu(null); }}><RefreshCw size={14} />刷新</button>
@@ -222,9 +225,9 @@ export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen
           <button type="button" role="menuitem" onClick={() => { onOpen(menu.entry.path); setMenu(null); }}><FileText size={14} />打开文件</button>
           <button type="button" role="menuitem" onClick={() => { onAdd(menu.entry.path); setMenu(null); }}><FileText size={14} />添加到上下文</button>
         </>}
-      {renameEnabled && <button type="button" role="menuitem" onClick={() => { setRenaming({ path: menu.entry.path, value: baseName(menu.entry.path) }); setMenu(null); }}><Pencil size={14} />重命名</button>}
-      {revealEnabled && <button type="button" role="menuitem" onClick={() => { void reveal(menu.entry); setMenu(null); }}><ExternalLink size={14} />在文件管理器中显示</button>}
-      <button type="button" role="menuitem" className="danger" onClick={() => { setPending(menu.entry); setMenu(null); }}><Trash2 size={14} />删除</button>
+      {!officeFiles && renameEnabled && <button type="button" role="menuitem" onClick={() => { setRenaming({ path: menu.entry.path, value: baseName(menu.entry.path) }); setMenu(null); }}><Pencil size={14} />重命名</button>}
+      {!officeFiles && revealEnabled && <button type="button" role="menuitem" onClick={() => { void reveal(menu.entry); setMenu(null); }}><ExternalLink size={14} />在文件管理器中显示</button>}
+      {!officeFiles && <button type="button" role="menuitem" className="danger" onClick={() => { setPending(menu.entry); setMenu(null); }}><Trash2 size={14} />删除</button>}
     </div>}
 
     {pending && <ConfirmAction title={pending.directory ? '删除目录？' : '删除文件？'} onClose={() => setPending(null)} action={() => remove(pending)}><p>“{pending.name}”将被永久删除，无法恢复。</p></ConfirmAction>}
@@ -234,4 +237,3 @@ export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen
 function removeFromTree(entries: Entry[], path: string): Entry[] {
   return entries.filter(entry => entry.path !== path);
 }
-

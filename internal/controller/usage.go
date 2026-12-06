@@ -156,12 +156,18 @@ func (s *Controller) usageController(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	dir := filepath.Join(s.home, "workspace", view.agent.App(), "sessions")
-	pattern := filepath.Join(dir, "*.usage")
-	if name := r.URL.Query().Get("sessionName"); name != "" {
-		pattern = filepath.Join(dir, jsonl.SanitizeName(name)+".usage")
+	var paths []string
+	if name != "" {
+		paths = []string{jsonl.RecordPath(s.home, view.agent.App(), name, ".usage")}
+	} else {
+		paths, _ = filepath.Glob(filepath.Join(view.sessionDir(), "*.usage"))
+		officePaths, err := jsonl.OfficeRecordPaths(s.home, view.agent.App(), ".usage")
+		if err != nil {
+			writeFail(w, http.StatusInternalServerError, "读取办公会话用量失败")
+			return
+		}
+		paths = append(paths, officePaths...)
 	}
-	paths, _ := filepath.Glob(pattern)
 	total := usageRecord{}
 	for _, path := range paths {
 		raw, err := os.ReadFile(path)

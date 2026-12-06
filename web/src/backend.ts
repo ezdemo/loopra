@@ -11,7 +11,7 @@ export function acpStopMessage(reason?: string) {
 }
 export type ProjectLinks = { linkedProjectHashes: string[]; linkedProjectPaths: string[] };
 /** 自定义智能体定义，与 /api/custom-agents 的 JSON 一致。tools/skills/connectors 为 null 表示不限制；icon 为空使用默认图标，否则是 Emoji/内置图标名或 data:image/ URL。 */
-export type CustomAgent = { id: string; name: string; instruction: string; projectHash: string; icon?: string; tools: string[] | null; skills: string[] | null; connectors: string[] | null; createdAt: number; updatedAt: number };
+export type CustomAgent = { id: string; name: string; instruction: string; projectHash: string; icon?: string; tools: string[] | null; skills: string[] | null; connectors: string[] | null; officePreset?: string; createdAt: number; updatedAt: number };
 export type CustomAgentCatalogTool = { name: string; description: string; readOnly: boolean };
 export type CustomAgentCatalogSkill = { name: string; description: string; scope: string };
 export type CustomAgentCatalogConnector = { id: string; name: string; description?: string; status?: string; custom?: boolean };
@@ -29,7 +29,7 @@ export type AgentEngine = { id: string; name: string; available: boolean; detail
 export type AcpPlanEntry = { content: string; status: 'pending' | 'in_progress' | 'completed'; priority?: string };
 export type AcpCommand = { name: string; description?: string; inputHint?: string };
 export type AcpSessionState = { plan: AcpPlanEntry[]; commands: AcpCommand[] };
-export type RemoteSession = { name: string; title?: string; mtime: number; messageCount: number; current?: boolean; worktreeMode?: boolean; agentId?: string; customAgentId?: string; mode?: string };
+export type RemoteSession = { name: string; title?: string; mtime: number; messageCount: number; current?: boolean; worktreeMode?: boolean; agentId?: string; customAgentId?: string; mode?: string; office?: boolean };
 export type Channel = { id: string; name: string; baseUrl: string; apiKey: string; apiProtocol: string; specialCompatibility: string; models: { name: string; displayName?: string; contextTokens: number; maxTokens: number; imageInput: boolean; reasoningEfforts?: string[]; price?: Record<string, number> }[] };
 export type RemoteConfig = { model: string; modelChannelId: string; modelChannels: Channel[]; reasoningEffort: string; hitl: string; fastMode: boolean; workspace: string; disabledTools: string[]; toolsRestrictWorkspace: boolean; imageUnderstandingModel: string; imageUnderstandingModelChannelId: string; toolModel: string; toolModelChannelId: string };
 export type StreamEvent = { type: string; configOptions?: AgentConfigOption[]; toolCallId?: string; status?: string; async?: boolean; permissionRequestId?: string; optionId?: string; content?: string; token?: string; error?: string; reason?: string; name?: string; args?: unknown; arguments?: unknown; result?: unknown; resultDelta?: string; title?: string; question?: string; description?: string; options?: { title: string; value?: string; summary?: string }[]; changes?: { path: string; additions: number; deletions: number; created?: boolean; diff?: string }[]; subId?: string; subSessionId?: string; segmentId?: string; task?: string; duration?: number; msgId?: string; hasCodeSnapshot?: boolean; mode?: string; tokensPerSecond?: number; avgTokensPerSecond?: number; done?: boolean; completionTokens?: number; lastPromptTokens?: number; level?: string; message?: string; entries?: AcpPlanEntry[]; commands?: AcpCommand[]; stopReason?: string; elicitationRequestId?: string; schema?: ElicitationRequest['schema']; meta?: ElicitationRequest['meta'] };
@@ -122,9 +122,10 @@ export class LoopraClient {
     const agentSetup = path.startsWith('/agent-engines/') || /^\/sessions\/[^/?]+\/(?:fork|branch)(?:\?|$)/.test(path);
     const timeout = AbortSignal.timeout(agentSetup ? 65000 : 30000);
     const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const binary = body instanceof Blob;
     let response: Response;
     try {
-      response = await fetch(`${this.apiBase}${path}`, { method, signal: requestSignal, headers: body === undefined ? {} : { 'Content-Type': typeof body === 'string' ? 'text/plain' : 'application/json' }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
+      response = await fetch(`${this.apiBase}${path}`, { method, signal: requestSignal, headers: body === undefined ? {} : { 'Content-Type': binary ? 'application/octet-stream' : typeof body === 'string' ? 'text/plain' : 'application/json' }, body: body === undefined ? undefined : binary || typeof body === 'string' ? body : JSON.stringify(body) });
     } catch (error) {
       if (timeout.aborted && !signal?.aborted) throw new LoopraApiError(path.startsWith('/agent-engines/') ? 'Agent 配置加载超时，请重试' : '请求超时，请重试', undefined, 'request_timeout');
       throw error;
@@ -457,7 +458,7 @@ export function historyMessages(raw: HistoryMessage[]): Message[] {
   return messages;
 }
 export function remoteSession(item: RemoteSession, workspace: Workspace): Session {
-  return { id: `${workspace.hash}/${item.name}`, name: item.name, workspaceHash: workspace.hash, title: item.title || item.name, workspace: workspace.name, kind: 'remote', messages: [], mtime: item.mtime, messageCount: item.messageCount || 0, worktreeMode: !!item.worktreeMode, ...(item.agentId ? { agentId: item.agentId } : {}), ...(item.customAgentId ? { customAgentId: item.customAgentId } : {}), ...(item.mode ? { mode: item.mode } : {}) };
+  return { id: `${workspace.hash}/${item.name}`, name: item.name, workspaceHash: workspace.hash, title: item.title || item.name, workspace: workspace.name, kind: 'remote', messages: [], mtime: item.mtime, messageCount: item.messageCount || 0, worktreeMode: !!item.worktreeMode, ...(item.agentId ? { agentId: item.agentId } : {}), ...(item.customAgentId ? { customAgentId: item.customAgentId } : {}), ...(item.mode ? { mode: item.mode } : {}), ...(item.office ? { office: true } : {}) };
 }
 export function configProviders(config: RemoteConfig): Provider[] {
   return (config.modelChannels || []).map(channel => ({ id: channel.id, name: channel.name, type: channel.apiProtocol, baseUrl: channel.baseUrl, apiKey: channel.apiKey, compatibility: channel.specialCompatibility, count: channel.models.length, enabled: true, models: channel.models.map(model => ({ ...model, priceEnabled: !!model.price, inputPrice: model.price?.input || 0, cachePrice: model.price?.cache || 0, outputPrice: model.price?.output || 0 })) }));
@@ -469,4 +470,3 @@ export function sessionQuery(session: Session) { return `workspaceHash=${encodeU
 export function sessionRoute(session: Session, suffix = '') { return `/sessions/${encodeURIComponent(session.name || '')}${suffix}?workspaceHash=${encodeURIComponent(session.workspaceHash || '')}`; }
 export const permissionLabel = (hitl: string) => hitl === 'approval' ? '按需审批' : hitl === 'auto' ? '自动审批' : '完全自动';
 export const permissionValue = (label: string) => label === '按需审批' ? 'approval' : label === '自动审批' ? 'auto' : 'free';
-

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Checkbox, CheckboxGroup, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Popover, PopoverContent, PopoverTrigger } from '@nextui-org/react';
+import { useTranslation } from 'react-i18next';
 import type { CustomAgent, CustomAgentCatalog, CustomAgentCatalogTool, LoopraClient, Workspace } from '../backend';
 import { AGENT_INSTRUCTION_MAX_RUNES, AGENT_NAME_MAX_RUNES, agentNameError, agentPayload, catalogToolsFor, draftFromAgent, emojiIconValue, emptyAgentDraft, groupCatalogTools, isAgentIconImage, pruneSkills, pruneTools, readAgentIcon, type AgentDraft } from '../custom-agents';
 import { Field, SelectField, SettingSegments, TextField } from './SettingControls';
@@ -19,18 +20,23 @@ function newAgentDraft(): AgentDraft {
 type CatalogState = { loading: boolean; error: string; data?: CustomAgentCatalog };
 
 /** 能力分组的标题行：能力名 + 生效摘要（默认=全部可用，自定义=已选数）+ 模式切换。 */
-function CapabilityHeader({ title, mode, count, onMode }: { title: string; mode: 'default' | 'custom'; count: number; onMode: (mode: 'default' | 'custom') => void }) {
+function CapabilityHeader({ title, mode, count, onMode }: { title: string; mode: 'default' | 'custom'; count: number; onMode?: (mode: 'default' | 'custom') => void }) {
+  const { t } = useTranslation();
+  const defaults = t('agentEditor.default');
+  const custom = t('agentEditor.custom');
   return <div className="agent-editor-capability">
     <strong className="agent-editor-capability-name">{title}</strong>
-    <span className="agent-editor-capability-summary">{mode === 'custom' ? `已选 ${count} 项` : '全部可用'}</span>
-    <SettingSegments label={title} options={['默认', '自定义']} value={mode === 'custom' ? '自定义' : '默认'} onChange={value => onMode(value === '自定义' ? 'custom' : 'default')} />
+    <span className="agent-editor-capability-summary">{mode === 'custom' ? t('agentEditor.selected', { count }) : t('agentEditor.allAvailable')}</span>
+    {onMode && <SettingSegments label={title} options={[defaults, custom]} value={mode === 'custom' ? custom : defaults} onChange={value => onMode(value === custom ? 'custom' : 'default')} />}
   </div>;
 }
 
 /** 新建/编辑自定义智能体。工具与技能都沿用「默认 = null，自定义 = 显式列表」语义。 */
-export default function AgentEditor({ api, agent, workspaces, sessionCount = 0, onClose, onSaved, onDeleted }: {
+export default function AgentEditor({ api, agent, office, copyOf, workspaces, sessionCount = 0, onClose, onSaved, onDeleted }: {
   api: LoopraClient;
   agent?: CustomAgent;
+  office?: boolean;
+  copyOf?: CustomAgent;
   /** 可绑定的项目（只含项目，不含纯聊天与智能体）。 */
   workspaces: Workspace[];
   sessionCount?: number;
@@ -38,7 +44,16 @@ export default function AgentEditor({ api, agent, workspaces, sessionCount = 0, 
   onSaved: (saved: CustomAgent) => void | Promise<void>;
   onDeleted?: (agent: CustomAgent) => void | Promise<void>;
 }) {
-  const [draft, setDraft] = useState<AgentDraft>(() => agent ? draftFromAgent(agent) : newAgentDraft());
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState<AgentDraft>(() => {
+    const source = agent || copyOf;
+    const initial = source ? draftFromAgent(source) : newAgentDraft();
+    if (copyOf) {
+      const name = copyOf.officePreset ? t(`office.expert.${copyOf.officePreset}.name`, { defaultValue: copyOf.name }) : copyOf.name;
+      initial.name = t('office.copyName', { name });
+    }
+    return office ? { ...initial, projectHash: '', connectorsMode: 'custom' } : initial;
+  });
   const [catalog, setCatalog] = useState<CatalogState>({ loading: true, error: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -46,7 +61,7 @@ export default function AgentEditor({ api, agent, workspaces, sessionCount = 0, 
   const [pickerOpen, setPickerOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const request = useRef(0);
-  const title = agent ? '编辑智能体' : '新建智能体';
+  const title = office ? t(copyOf ? 'office.copyExpert' : agent ? 'office.editExpert' : 'office.newExpert') : agent ? '编辑智能体' : '新建智能体';
 
   function loadCatalog() {
     const current = ++request.current;
@@ -117,15 +132,15 @@ export default function AgentEditor({ api, agent, workspaces, sessionCount = 0, 
         <form className="app-dialog-form" onSubmit={event => { event.preventDefault(); void save(); }}>
           <ModalHeader className="app-dialog-header"><h2>{title}</h2></ModalHeader>
           <ModalBody className="app-dialog-body">
-            <Field label="名称" required maxLength={AGENT_NAME_MAX_RUNES} value={draft.name} disabled={busy} onChange={value => setDraft(current => ({ ...current, name: value }))} />
-            <div className="agent-icon-editor" role="group" aria-label="图标">
-              <span className="agent-icon-label">图标</span>
+            <Field label={t('agentEditor.name')} required maxLength={AGENT_NAME_MAX_RUNES} value={draft.name} disabled={busy} onChange={value => setDraft(current => ({ ...current, name: value }))} />
+            <div className="agent-icon-editor" role="group" aria-label={t('agentEditor.icon')}>
+              <span className="agent-icon-label">{t('agentEditor.icon')}</span>
               <div className="agent-icon-row">
                 <span className="agent-icon-preview" aria-hidden="true"><PersonaIcon icon={draft.icon} size="1.25rem" /></span>
                 <Popover isOpen={pickerOpen} onOpenChange={setPickerOpen} placement="bottom-start">
-                  <PopoverTrigger><Button size="sm" variant="flat" isDisabled={busy}>选择图标</Button></PopoverTrigger>
+                  <PopoverTrigger><Button size="sm" variant="flat" isDisabled={busy}>{t('agentEditor.chooseIcon')}</Button></PopoverTrigger>
                   <PopoverContent className="agent-icon-picker">
-                    <Input size="sm" variant="bordered" aria-label="Emoji 图标" placeholder="输入 Emoji，如 🤖" isDisabled={busy}
+                    <Input size="sm" variant="bordered" aria-label={t('agentEditor.emoji')} placeholder={t('agentEditor.emoji')} isDisabled={busy}
                       value={draft.icon && !isAgentIconImage(draft.icon) && !lucideIcons[draft.icon] ? draft.icon : ''}
                       onValueChange={value => setDraft(current => ({ ...current, icon: emojiIconValue(value) }))} />
                     <div className="agent-icon-grid">{builtinAgentIcons.map(item => (
@@ -142,14 +157,14 @@ export default function AgentEditor({ api, agent, workspaces, sessionCount = 0, 
                     </div>
                   </PopoverContent>
                 </Popover>
-                <Button size="sm" variant="flat" isDisabled={busy} onPress={() => fileInput.current?.click()}>上传图片</Button>
-                {draft.icon && <Button size="sm" variant="light" isDisabled={busy} onPress={() => setDraft(current => ({ ...current, icon: '' }))}>默认</Button>}
+                <Button size="sm" variant="flat" isDisabled={busy} onPress={() => fileInput.current?.click()}>{t('agentEditor.uploadIcon')}</Button>
+                {draft.icon && <Button size="sm" variant="light" isDisabled={busy} onPress={() => setDraft(current => ({ ...current, icon: '' }))}>{t('agentEditor.default')}</Button>}
               </div>
-              <input ref={fileInput} type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/apng,image/bmp,image/x-icon,image/vnd.microsoft.icon,image/svg+xml" aria-label="图标图片"
+              <input ref={fileInput} type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/apng,image/bmp,image/x-icon,image/vnd.microsoft.icon,image/svg+xml" aria-label={t('agentEditor.icon')}
                 onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; void uploadIcon(file); }} />
             </div>
-            <TextField label="角色设定" rows={4} maxLength={AGENT_INSTRUCTION_MAX_RUNES} value={draft.instruction} disabled={busy} onChange={value => setDraft(current => ({ ...current, instruction: value }))} />
-            <SelectField label="项目" value={draft.projectHash} disabled={busy}
+            <TextField label={t('agentEditor.instruction')} rows={4} maxLength={AGENT_INSTRUCTION_MAX_RUNES} value={draft.instruction} disabled={busy} onChange={value => setDraft(current => ({ ...current, instruction: value }))} />
+            {!office && <><SelectField label="项目" value={draft.projectHash} disabled={busy}
               options={[{ value: '', label: '不绑定项目' }, ...workspaces.map(item => ({ value: item.hash, label: item.displayName || item.name }))]}
               onChange={changeProject} />
             <div className="agent-editor-section">
@@ -166,40 +181,40 @@ export default function AgentEditor({ api, agent, workspaces, sessionCount = 0, 
                     ))}
                     {!tools.length && <p className="composer-empty">暂无可用工具</p>}
                   </div>)}
-            </div>
+            </div></>}
             <div className="agent-editor-section">
-              <CapabilityHeader title="技能" mode={draft.skillsMode} count={draft.skills.length} onMode={mode => setDraft(current => ({ ...current, skillsMode: mode }))} />
+              <CapabilityHeader title={t('agentEditor.skills')} mode={draft.skillsMode} count={draft.skills.length} onMode={mode => setDraft(current => ({ ...current, skillsMode: mode }))} />
               {draft.skillsMode === 'custom' && (catalog.loading
                 ? <div className="agent-editor-loading" role="status" aria-label="正在加载技能目录"><LoadingSkeleton className="skeleton-agent-option" /><LoadingSkeleton className="skeleton-agent-option" /></div>
                 : catalog.error
                   ? <div className="agent-editor-error"><p role="alert" className="settings-error">{catalog.error}</p><Button size="sm" variant="flat" onPress={loadCatalog}>重试</Button></div>
-                  : skills.length ? <CheckboxGroup label="可用技能" className="agent-editor-group" size="sm" value={draft.skills.filter(scope => skills.some(skill => skill.scope === scope))} onValueChange={selected => setDraft(current => ({ ...current, skills: selected }))}>
+                  : skills.length ? <CheckboxGroup label={t('agentEditor.skills')} className="agent-editor-group" size="sm" value={draft.skills.filter(scope => skills.some(skill => skill.scope === scope))} onValueChange={selected => setDraft(current => ({ ...current, skills: selected }))}>
                     {skills.map(skill => <Checkbox key={skill.scope} value={skill.scope} classNames={{ label: 'agent-editor-option-label' }} isDisabled={busy}><strong>{skill.name}</strong>{skill.description && <small>{skill.description}</small>}</Checkbox>)}
-                  </CheckboxGroup> : <p className="composer-empty">暂无可用技能</p>)}
+                  </CheckboxGroup> : <p className="composer-empty">{t('agentEditor.noSkills')}</p>)}
             </div>
             <div className="agent-editor-section">
-              <CapabilityHeader title="连接器" mode={draft.connectorsMode} count={draft.connectors.length} onMode={mode => setDraft(current => ({ ...current, connectorsMode: mode }))} />
+              <CapabilityHeader title={t('agentEditor.connectors')} mode={draft.connectorsMode} count={draft.connectors.length} onMode={office ? undefined : mode => setDraft(current => ({ ...current, connectorsMode: mode }))} />
               {draft.connectorsMode === 'custom' && (catalog.loading
                 ? <div className="agent-editor-loading" role="status" aria-label="正在加载连接器目录"><LoadingSkeleton className="skeleton-agent-option" /><LoadingSkeleton className="skeleton-agent-option" /></div>
                 : catalog.error
                   ? <div className="agent-editor-error"><p role="alert" className="settings-error">{catalog.error}</p><Button size="sm" variant="flat" onPress={loadCatalog}>重试</Button></div>
-                  : connectors.length ? <CheckboxGroup label="可用连接器" className="agent-editor-group" size="sm" value={draft.connectors.filter(id => connectors.some(item => item.id === id))} onValueChange={selected => setDraft(current => ({ ...current, connectors: selected }))}>
+                  : connectors.length ? <CheckboxGroup label={t('agentEditor.connectors')} className="agent-editor-group" size="sm" value={draft.connectors.filter(id => connectors.some(item => item.id === id))} onValueChange={selected => setDraft(current => ({ ...current, connectors: selected }))}>
                     {connectors.map(item => <Checkbox key={item.id} value={item.id} classNames={{ label: 'agent-editor-option-label' }} isDisabled={busy}><strong>{item.name}</strong><small>{item.custom ? '自定义 MCP 服务' : item.status === 'needs_reauth' ? '需重新授权' : item.description}</small></Checkbox>)}
-                  </CheckboxGroup> : <p className="composer-empty">暂无已连接的连接器</p>)}
+                  </CheckboxGroup> : <p className="composer-empty">{t('agentEditor.noConnectors')}</p>)}
             </div>
             {error && <p role="alert" className="settings-error">{error}</p>}
           </ModalBody>
           <ModalFooter className="app-dialog-footer">
-            {agent && onDeleted && <Button size="sm" color="danger" variant="light" className="agent-editor-delete" isDisabled={busy} onPress={() => setConfirming(true)}>删除</Button>}
-            <Button size="sm" variant="light" isDisabled={busy} onPress={onClose}>取消</Button>
-            <Button size="sm" type="submit" color="primary" isLoading={busy} isDisabled={busy || !draft.name.trim()}>保存</Button>
+            {agent && onDeleted && <Button size="sm" color="danger" variant="light" className="agent-editor-delete" isDisabled={busy} onPress={() => setConfirming(true)}>{t('common.delete')}</Button>}
+            <Button size="sm" variant="light" isDisabled={busy} onPress={onClose}>{t('common.cancel')}</Button>
+            <Button size="sm" type="submit" color="primary" isLoading={busy} isDisabled={busy || !draft.name.trim()}>{t('common.save')}</Button>
           </ModalFooter>
         </form>
       </ModalContent>
     </Modal>
-    {confirming && agent && onDeleted && <ConfirmAction title="删除智能体" onClose={() => setConfirming(false)} onDone={onClose}
+    {confirming && agent && onDeleted && <ConfirmAction title={t(office ? 'office.deleteExpert' : 'agentEditor.deleteAgent')} onClose={() => setConfirming(false)} onDone={onClose}
       action={async () => { await api.request(`/custom-agents/${encodeURIComponent(agent.id)}`, 'DELETE'); await onDeleted(agent); }}>
-      <p>删除智能体「{agent.name}」及其 {sessionCount} 个会话？此操作不可恢复。</p>
+      <p>{t(office ? 'office.deleteExpertBody' : 'agentEditor.deleteAgentBody', { name: agent.name, count: sessionCount })}</p>
     </ConfirmAction>}
   </>;
 }

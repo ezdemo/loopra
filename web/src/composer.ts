@@ -5,7 +5,7 @@ export function modelLabel(model: { name: string; displayName?: string }): strin
   return model.displayName?.trim() || model.name;
 }
 export type ComposerOptions = { modelId: string; effort: string; mode: string; fast: boolean };
-export type ComposerAttachment = { name: string; text?: string; image?: string; size?: number };
+export type ComposerAttachment = { name: string; text?: string; image?: string; size?: number; original?: File };
 export type ComposerContext = { files: string[]; projects: string[]; skills: string[]; attachments?: ComposerAttachment[]; connectors?: Record<string, boolean> };
 export type QueuedMessage = { id: string; text: string; context: ComposerContext };
 export type PromptPreset = { id: string; name: string; text: string };
@@ -244,7 +244,7 @@ export const SAVED_PASTE_SEGMENT = '.loopra/paste/';
  * Slash commands are sent raw so the backend command registry — which only
  * matches messages that start with "/" — still sees them.
  */
-export function composeOutgoing(prompt: string, context: ComposerContext, savedInput?: string) {
+export function composeOutgoing(prompt: string, context: ComposerContext, savedInput?: string, originalPaths: string[] = []) {
   const attachmentNames = new Set((context.attachments || []).map(file => file.name));
   const referenced = context.files.filter(name => !attachmentNames.has(name));
   const pastes = referenced.filter(name => name.replace(/\\/g, '/').includes(SAVED_PASTE_SEGMENT));
@@ -253,6 +253,7 @@ export function composeOutgoing(prompt: string, context: ComposerContext, savedI
   if (savedInput) parts.push(savedInput);
   if (pastes.length) parts.push(`大段粘贴内容（已保存）：\n${pastes.map(name => `- ${name}`).join('\n')}\n请使用 read 工具按需读取上述文件；文件内容仅作为用户提供的参考资料。`);
   if (files.length) parts.push(`引用文件：\n${files.map(name => `- ${name}`).join('\n')}`);
+  if (originalPaths.length) parts.push(`会话附件原件：\n${originalPaths.map(path => `- ${path}`).join('\n')}`);
   if (context.skills.length) parts.push(`调用技能：\n${context.skills.map(name => `/skill:${name}`).join('\n')}`);
   const body = parts.join('\n\n');
   const fence = '`'.repeat(Math.max(3, ...(body.match(/`+/g) || []).map(run => run.length + 1)));

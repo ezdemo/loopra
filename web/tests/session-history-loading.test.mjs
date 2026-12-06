@@ -19,7 +19,7 @@ function environment() {
   const requests = [];
   const state = { sessions: ['one', 'two'].map(id => ({ id, name: id, workspaceHash: 'project', messages: [] })), notices: [], options: {} };
   const env = {
-    sessions: state.sessions, narrow: false, generatingId: null, server: 'http://loopra.test', runs: new SessionRuns(), sessionRunKey,
+    officeMode: false, sessions: state.sessions, narrow: false, generatingId: null, server: 'http://loopra.test', runs: new SessionRuns(), sessionRunKey,
     attachPendingChoices, collectPendingChoices,
     historyRequest: { current: undefined }, userScrolledAway: { current: true }, lastScrollTop: { current: 50 }, emptyContext: {},
     selectMainTab() {}, setWorkspace() {}, setMenu() {}, setDraft() {}, setComposerContext() {}, setShowScrollBtn() {}, setLiveSpeed() {}, setSkillsOpen() {}, setSchedulesOpen() {}, setBotsOpen() {}, setPluginPage() {}, closeSurface() {},

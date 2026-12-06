@@ -43,16 +43,17 @@ var iconImagePattern = regexp.MustCompile(`^data:image/(?:png|jpeg|gif|webp|avif
 // Agent 是一个自定义智能体定义。Tools、Skills 与 Connectors 为 nil 表示不限制。
 // Icon 为空表示使用默认图标，否则是 Emoji/内置图标名或 data URL 图片。
 type Agent struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Instruction string   `json:"instruction"`
-	ProjectHash string   `json:"projectHash"`
-	Icon        string   `json:"icon"`
-	Tools       []string `json:"tools"`
-	Skills      []string `json:"skills"`
-	Connectors  []string `json:"connectors"`
-	CreatedAt   int64    `json:"createdAt"`
-	UpdatedAt   int64    `json:"updatedAt"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Instruction  string   `json:"instruction"`
+	ProjectHash  string   `json:"projectHash"`
+	Icon         string   `json:"icon"`
+	Tools        []string `json:"tools"`
+	Skills       []string `json:"skills"`
+	Connectors   []string `json:"connectors"`
+	OfficePreset string   `json:"officePreset,omitempty"`
+	CreatedAt    int64    `json:"createdAt"`
+	UpdatedAt    int64    `json:"updatedAt"`
 }
 
 // Input 是创建与全量替换共用的可编辑字段。
@@ -68,7 +69,7 @@ type Input struct {
 
 // IsID 报告字符串是否是自定义智能体 id（同时作为工作区 hash 使用）。
 func IsID(id string) bool {
-	return idPattern.MatchString(id)
+	return idPattern.MatchString(id) || IsOfficePreset(id)
 }
 
 // CheckProject 校验绑定的项目 hash 是否能解析到已注册项目。
@@ -108,6 +109,9 @@ func (s *Store) List() ([]*Agent, error) {
 
 // Get 返回指定智能体；不存在返回 nil 且无错误。
 func (s *Store) Get(id string) (*Agent, error) {
+	if preset := officePreset(id); preset != nil {
+		return preset, nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	agents, err := s.load()

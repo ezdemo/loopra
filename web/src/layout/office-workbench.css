@@ -1,0 +1,57 @@
+.workbench-mode-switch .segmented > button {
+  height: 1.5rem;
+  min-height: 1.5rem;
+  min-width: 0;
+  padding: 0 .5rem;
+  font-size: .75rem;
+}
+.workbench-mode-switch .segmented > button:hover { color: var(--text); }
+
+.office-history :is(.session-item, .no-conversation) { padding-left: .5rem; }
+.office-history .session-item small {
+  flex: 0 1 auto;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: .6875rem;
+  font-weight: 400;
+}
+.office-history-loading { height: 1rem; width: 60%; margin: .4375rem .5rem; }
+
+.office-workbench .breadcrumb > span:first-child,
+.office-workbench .breadcrumb-divider { display: inline; }
+.office-workbench .breadcrumb > span:first-child { max-width: 45%; }
+.office-workbench .backend-error { z-index: 2; }
+.office-workbench .home-content { overflow-y: auto; }
+
+.office-expert-selector { min-width: 0; }
+.office-expert-selector > button { max-width: 100%; }
+.office-expert-selector .workspace-menu { min-width: 0; max-width: calc(100cqw - 2.5rem); }
+.office-expert-selector button > :is(.persona-icon, svg) { flex: none; }
+.office-expert-selector button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.office-manage-body { padding-bottom: 1.25rem; }
+.office-manage-body > button { align-self: flex-start; }
+.office-manage-row {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  padding-top: .625rem;
+  border-top: 1px solid var(--line);
+}
+.office-manage-row strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.office-manage-row > .persona-icon { flex: none; color: var(--secondary); }
+.office-manage-row small { color: var(--muted); }

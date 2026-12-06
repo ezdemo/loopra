@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ezdemo/looprax/adk/session/jsonl"
 	"github.com/ezdemo/looprax/internal/infrastructure/logging"
 	"github.com/ezdemo/looprax/internal/model/config"
 	"github.com/ezdemo/looprax/internal/repository"
@@ -304,6 +305,7 @@ func (s *Controller) enginePrepare(w http.ResponseWriter, r *http.Request) {
 		SessionName   string `json:"sessionName"`
 		AgentID       string `json:"agentId"`
 		CustomAgentID string `json:"customAgentId"`
+		Office        bool   `json:"office"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	if body.AgentID == "looprax" {
@@ -324,6 +326,10 @@ func (s *Controller) enginePrepare(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	name := strings.TrimSpace(body.SessionName)
+	if body.Office && (s.profile == nil || !s.chatScoped() || (body.AgentID != "" && body.AgentID != "native") || name != "") {
+		writeFail(w, http.StatusBadRequest, "请选择办公专家来新建会话")
+		return
+	}
 	if name != "" && s.sessionIsTUI(name) {
 		writeFail(w, http.StatusBadRequest, "TUI 会话不能进入对话流程")
 		return
@@ -338,7 +344,16 @@ func (s *Controller) enginePrepare(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if name == "" {
-		name = "loopra-" + newUUIDv4()
+		if body.Office {
+			var err error
+			name, err = jsonl.NewOfficeID(s.agent.App())
+			if err != nil {
+				writeFail(w, http.StatusInternalServerError, "无法分配办公会话 ID")
+				return
+			}
+		} else {
+			name = "loopra-" + newUUIDv4()
+		}
 	}
 	if body.AgentID != "" && body.AgentID != "native" {
 		s.prepareExternalEngine(w, r, name, body.AgentID)
@@ -378,6 +393,9 @@ func (s *Controller) enginePrepare(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{
 		"sessionName": name, "agentId": "native",
 		"configOptions": s.nativeConfigOptions(name),
+	}
+	if jsonl.OfficeDir(s.home, s.agent.App(), name) != "" {
+		out["office"] = true
 	}
 	if persona := strOr(s.sessionMetaRead(name), "customAgentId", ""); persona != "" {
 		out["customAgentId"] = persona

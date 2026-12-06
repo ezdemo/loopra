@@ -64,6 +64,11 @@ func (s *Controller) sessionsClearController(w http.ResponseWriter, r *http.Requ
 	// 运行被中断后可能残留孤立的元数据/子会话目录。
 	directory := filepath.Join(s.home, "workspace", jsonl.SanitizeName(s.agent.App()), "sessions")
 	s.state.files.Lock()
+	if err := s.clearOfficeRecordsLocked(s.agent.App()); err != nil {
+		s.state.files.Unlock()
+		writeFail(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	entries, _ := os.ReadDir(directory)
 	for _, entry := range entries {
 		target, err := fsutil.SafeJoin(directory, entry.Name())
@@ -117,8 +122,7 @@ func (s *Controller) sessionTaskState(w http.ResponseWriter, r *http.Request, na
 }
 
 func (s *Controller) sessionEvents(name string) []map[string]any {
-	path := filepath.Join(s.home, "workspace", s.agent.App(), "sessions", jsonl.SanitizeName(name)+".events")
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(s.sessionEventsPath(name))
 	if err != nil {
 		return []map[string]any{}
 	}

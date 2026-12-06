@@ -38,6 +38,8 @@ type Props = {
   workspaces: Workspace[]; connected: boolean;
   api: LoopraClient; workspaceHash: string;
   chatMode?: boolean;
+  office?: boolean;
+  officeConnectors?: boolean;
   sessionName?: string;
   defaultModel: string; onDefaultModel: (id: string) => void; history: string[];
   busy: boolean; generating: boolean; onSend: () => void; onStop: () => void; onContinue: () => void;
@@ -328,12 +330,13 @@ export default function Composer(props: Props) {
       const limit = kind === 'text' ? MAX_TEXT_FILE_SIZE : kind === 'image' ? 5 * 1024 * 1024 : MAX_DOC_FILE_SIZE;
       if (file.size > limit) { notify(`${file.name} 超过大小限制（${kind === 'text' ? '512KB' : kind === 'image' ? '5MB' : '30MB'}）`); continue; }
       try {
+        const original = props.office ? { original: file } : {};
         if (kind === 'image') {
           const image = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); });
-          added.push({ name: file.name, image, size: file.size });
+          added.push({ name: file.name, image, size: file.size, ...original });
           imageCount += 1;
         } else {
-          const attachment = { name: file.name, text: await extractDocumentText(file), size: file.size };
+          const attachment = { name: file.name, text: await extractDocumentText(file), size: file.size, ...original };
           added.push(attachment);
           docCount += 1;
         }
@@ -410,10 +413,11 @@ export default function Composer(props: Props) {
     if (external || !props.connected) return () => controller.abort();
     void props.api.request<ServerCommand[]>('/agent/commands', 'GET', undefined, controller.signal)
       .then(list => { if (!controller.signal.aborted && Array.isArray(list)) setRemoteCommands(list); }).catch(() => {});
-    void props.api.request<ServerSkill[]>('/agent/skills', 'GET', undefined, controller.signal)
+    const skillsPath = props.office ? `/agent/skills?workspaceHash=${encodeURIComponent(props.workspaceHash)}` : '/agent/skills';
+    void props.api.request<ServerSkill[]>(skillsPath, 'GET', undefined, controller.signal)
       .then(list => { if (!controller.signal.aborted && Array.isArray(list)) setRemoteSkills(list); }).catch(() => {});
     return () => controller.abort();
-  }, [props.api, external, chatMode, props.connected]);
+  }, [props.api, external, chatMode, props.connected, props.office, props.workspaceHash]);
   useEffect(() => { close(); setFileSuggestions([]); }, [props.workspaceHash, props.agentId, chatMode]);
   useEffect(() => { if (menu === 'more') close(); }, [commandScope, hasMoreAgentOptions]);
   const commandMenuOpen = slash && !menuOpen && dismissedDraft !== draft;
@@ -508,7 +512,7 @@ export default function Composer(props: Props) {
     onTerminal: props.onTerminal,
     onClear: props.onClear,
     hasHistory: !!props.history.length, busy: props.busy, notify: message => notify(message === '请先开始会话' ? t('composer.command.continue.requiresSession') : message),
-  }).filter(command => !external || command.id !== '/skills')
+  }).filter(command => (!external || command.id !== '/skills') && (!props.office || command.id !== '/terminal'))
     .map(command => ({ ...localizedSlashCommand(command),
       ...(chatMode && command.id === '/help' ? { description: t('composer.helpChatShort') } : {}),
       action: () => { onDraft(''); command.action?.(); } }));
@@ -527,6 +531,9 @@ export default function Composer(props: Props) {
   ] : [];
   const commands = mergeSlashCommands(external ? solonCodeCommands : localCommands, remoteSlash);
   const mention = chatMode ? null : draft.match(/(?:^|\s)@([^\s]*)$/);
+  const availableSkills = props.office ? remoteSkills.map(skill => ({ name: skill.name, description: skill.description || '' })) : props.skillOptions;
+  const pickerItems = menu === 'projects' ? workspaces.map(item => ({ name: item.name, description: item.path })) : availableSkills;
+  const matchingPickerItems = pickerItems.filter(item => `${item.name} ${item.description}`.toLowerCase().includes(query.trim().toLowerCase()));
   const mentionQuery = mention?.[1];
   useEffect(() => {
     if (chatMode || mentionQuery === undefined || !props.workspaceHash) { setFileSuggestions([]); return; }
@@ -603,7 +610,7 @@ export default function Composer(props: Props) {
       {planActive && agentPlan && <Chip size="sm" variant="flat" color="primary" startContent={<ListChecks size="0.8125rem" />} endContent={<button className="context-chip-remove" aria-label={t('composer.exitPlanMode')} disabled={agentBusy} onClick={() => changeAgent(agentPlan.id, planOff)}><X size="0.75rem" /></button>}>{t('composer.planMode')}</Chip>}
       {hasContext && <button type="button" className="context-clear-all" onClick={() => onContext({ ...context, projects: [], skills: [], files: [], attachments: [] })}>{t('composer.clearAll')}</button>}
     </div>
-    <textarea ref={inputRef} aria-label={t('composer.inputMessage')} placeholder={chatMode ? t('composer.placeholderChat') : t('composer.placeholderWorkspace')} value={draft}
+    <textarea ref={inputRef} aria-label={t('composer.inputMessage')} placeholder={props.office || chatMode ? t('composer.placeholderChat') : t('composer.placeholderWorkspace')} value={draft}
       onChange={event => { onDraft(event.target.value); setSuggestionIndex(0); setDismissedDraft(null); }}
       onPaste={event => { void handlePaste(event); }}
       onKeyDown={event => {
@@ -627,10 +634,8 @@ export default function Composer(props: Props) {
         </Button>}
         <Tooltip content={t('composer.presets')} delay={600}><Button isIconOnly variant="light" className={`composer-icon ${menu === 'presets' ? 'is-active' : ''}`} aria-label={t('composer.presets')} aria-expanded={menu === 'presets'} onPress={() => open('presets')}><BookOpen size="1rem" /></Button></Tooltip>
         {props.history.length > 0 && <Tooltip content={draft.trim() ? t('composer.clearDraftFirst') : t('composer.continueGeneration')} delay={600}><Button isIconOnly variant="light" className="composer-icon continue-button" aria-label={t('composer.continueGeneration')} isDisabled={agentBusy || props.busy || !!draft.trim()} onPress={props.onContinue}><Play size="1rem" /></Button></Tooltip>}
-        {!chatMode && <>
-          <Tooltip content={menuTitles.projects} delay={600}><Button isIconOnly variant="light" className={`composer-icon ${menu === 'projects' ? 'is-active' : ''}`} aria-label={menuTitles.projects} aria-haspopup="dialog" aria-expanded={menu === 'projects'} onPress={() => open('projects')}><FolderClosed size="1rem" /></Button></Tooltip>
-          <Tooltip content={mcpButtonLabel} delay={600}><Button isIconOnly variant="light" className={`composer-icon ${menu === 'mcp' ? 'is-active' : ''}`} aria-label={mcpButtonLabel} aria-haspopup="dialog" aria-expanded={menu === 'mcp'} onPress={() => open('mcp')}><Plug size="1rem" /></Button></Tooltip>
-        </>}
+        {!chatMode && <Tooltip content={menuTitles.projects} delay={600}><Button isIconOnly variant="light" className={`composer-icon ${menu === 'projects' ? 'is-active' : ''}`} aria-label={menuTitles.projects} aria-haspopup="dialog" aria-expanded={menu === 'projects'} onPress={() => open('projects')}><FolderClosed size="1rem" /></Button></Tooltip>}
+        {(!chatMode || props.officeConnectors) && <Tooltip content={mcpButtonLabel} delay={600}><Button isIconOnly variant="light" className={`composer-icon ${menu === 'mcp' ? 'is-active' : ''}`} aria-label={mcpButtonLabel} aria-haspopup="dialog" aria-expanded={menu === 'mcp'} onPress={() => open('mcp')}><Plug size="1rem" /></Button></Tooltip>}
       </div>
       <div className={`composer-right ${agentOptions ? 'has-agent-config' : ''}`}>
         <Tooltip content={t('composer.contextUsage', { percent: usagePercent })} delay={600}><Button isIconOnly variant="light" aria-label={t('composer.viewContextUsage')} aria-expanded={menu === 'context'} className="composer-icon usage-button" onPress={() => open('context')}><span className="usage-ring" style={{ '--usage': `${usage.windowKnown === false ? 0 : Math.max(usage.percent, 4)}%` } as CSSProperties} /></Button></Tooltip>
@@ -667,10 +672,10 @@ export default function Composer(props: Props) {
         {(menu === 'projects' || menu === 'skills') && <>
           <div className="popover-search"><Input autoFocus size="sm" variant="bordered" aria-label={menu === 'projects' ? t('composer.searchProjects') : t('composer.searchSkills')} placeholder={menu === 'projects' ? t('composer.searchProjectsPlaceholder') : t('composer.searchSkillsPlaceholder')} value={query} onValueChange={setQuery} startContent={<Search size="0.9375rem" />} /></div>
           <div className="composer-selection-list">
-            {(menu === 'projects' ? workspaces.map(item => ({ name: item.name, description: item.path })) : props.skillOptions).filter(item => `${item.name} ${item.description}`.toLowerCase().includes(query.trim().toLowerCase())).map(item => <button key={item.name} role="checkbox" aria-checked={context[menu].includes(item.name)} onClick={() => toggleContext(menu, item.name)}>
+            {matchingPickerItems.map(item => <button key={item.name} role="checkbox" aria-checked={context[menu].includes(item.name)} onClick={() => toggleContext(menu, item.name)}>
               {menu === 'projects' ? <FolderClosed size="1.125rem" /> : <Sparkles size="1.125rem" />}<span><strong>{item.name}</strong><small>{item.description}</small></span><span className={`composer-checkbox ${context[menu].includes(item.name) ? 'checked' : ''}`}>{context[menu].includes(item.name) && <Check size="0.75rem" />}</span>
             </button>)}
-            {!(menu === 'projects' ? workspaces.map(item => ({ name: item.name, description: item.path })) : props.skillOptions).some(item => `${item.name} ${item.description}`.toLowerCase().includes(query.trim().toLowerCase())) && <p className="composer-empty">{t('composer.noMatches')}</p>}
+            {!matchingPickerItems.length && <p className="composer-empty">{t('composer.noMatches')}</p>}
           </div><div className="popover-footer"><span>{t('composer.selectedCount', { count: context[menu].length })}</span><Button size="sm" variant="light" onPress={() => onContext({ ...context, [menu]: [] })}>{t('common.clear')}</Button><Button size="sm" color="primary" variant="flat" onPress={() => { close(); focusInput(); }}>{t('common.done')}</Button></div>
         </>}
 

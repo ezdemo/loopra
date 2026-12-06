@@ -23,15 +23,15 @@ type TabDef = [id: string, label: string, icon: LucideIcon];
 const PRIMARY_TABS: TabDef[] = [['files', '文件', FolderTree], ['git', 'Git', GitBranch], ['capabilities', '能力', Puzzle]];
 
 type PanelProps = { api: LoopraClient; workspaceHash: string; onClose: () => void };
-type WorkbenchProps = PanelProps & { open: boolean; chatMode?: boolean; notify: (message: string) => void; onOpenFile: (file: WorkspaceFile) => void; activeFile?: string | null; onPathChange?: (from: string, to?: string) => void; initialTab?: string; onTabChange?: (tab: string) => void; sessionName?: string; sessions: Session[]; onAdd: (path: string, selection?: string) => void; plugins?: { id: string; title: string; icon?: PluginIconRef }[]; context?: PluginContext };
-export default function ChangesPanel({ open, chatMode = false, api, workspaceHash, onClose, notify, onOpenFile, activeFile, onPathChange, initialTab = 'files', onTabChange, sessionName, sessions, onAdd, plugins = [], context }: WorkbenchProps) {
-  const primaryTabs = chatMode ? PRIMARY_TABS.filter(([id]) => id === 'capabilities') : PRIMARY_TABS;
+type WorkbenchProps = PanelProps & { open: boolean; chatMode?: boolean; officeMode?: boolean; officeSessionName?: string; notify: (message: string) => void; onOpenFile: (file: WorkspaceFile) => void; activeFile?: string | null; onPathChange?: (from: string, to?: string) => void; initialTab?: string; onTabChange?: (tab: string) => void; sessionName?: string; sessions: Session[]; onAdd: (path: string, selection?: string) => void; plugins?: { id: string; title: string; icon?: PluginIconRef }[]; context?: PluginContext };
+export default function ChangesPanel({ open, chatMode = false, officeMode = false, officeSessionName, api, workspaceHash, onClose, notify, onOpenFile, activeFile, onPathChange, initialTab = 'files', onTabChange, sessionName, sessions, onAdd, plugins = [], context }: WorkbenchProps) {
+  const primaryTabs = officeMode ? PRIMARY_TABS.filter(([id]) => id === 'files') : chatMode ? PRIMARY_TABS.filter(([id]) => id === 'capabilities') : PRIMARY_TABS;
   const validTab = (value: string) => primaryTabs.some(([id]) => id === value) || plugins.some(item => `plugin:${item.id}` === value);
-  const requestedTab = validTab(initialTab) ? initialTab : chatMode ? 'capabilities' : 'files';
+  const requestedTab = validTab(initialTab) ? initialTab : chatMode && !officeMode ? 'capabilities' : 'files';
   const [selectedTab, setTab] = useState(requestedTab); const [revision, setRevision] = useState(0);
   const tab = validTab(selectedTab) ? selectedTab : requestedTab;
   const selectedPlugin = plugins.find(item => `plugin:${item.id}` === tab);
-  useEffect(() => chatMode ? undefined : watchWorkspaceChanges(workspaceHash, () => setRevision(value => value + 1)), [workspaceHash, chatMode]);
+  useEffect(() => chatMode && !officeSessionName ? undefined : watchWorkspaceChanges(workspaceHash, () => setRevision(value => value + 1)), [workspaceHash, chatMode, officeSessionName]);
   const [panelWidth, setPanelWidth] = useLocalState<number>('right-panel-width', DEFAULT_PANEL_WIDTH);
   const tabsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -94,7 +94,14 @@ export default function ChangesPanel({ open, chatMode = false, api, workspaceHas
       </div>
       <div className="panel-actions"><IconButton label="刷新工作区面板" onClick={refresh}><RefreshCw size={15} /></IconButton><IconButton label="展开工作区面板" onClick={() => setPanelWidth(wide ? DEFAULT_PANEL_WIDTH : WIDE_PANEL_WIDTH)}><Maximize size={15} /></IconButton><IconButton label="收起工作区面板" onClick={onClose}><X size={16} /></IconButton></div>
     </header>
-    <div className={`workbench-body${selectedPlugin ? ' workbench-plugin' : ''}`} data-tab={tab}>{!workspaceHash ? <p className="panel-empty">请先选择工作区</p> : selectedPlugin ? <PluginFrame key={`${selectedPlugin.id}/${revision}`} api={api} id={selectedPlugin.id} name={selectedPlugin.title} slot="panel" className="plugin-panel-frame" context={context} /> : tab === 'files' ? <FilesPanel key={workspaceHash} {...{ api, workspaceHash, revision, onAdd }} activePath={activeFile} onPathChange={onPathChange} onOpen={path => onOpenFile({ path, mode: 'content' })} /> : tab === 'git' ? <GitWorkspace key={`${workspaceHash}/${sessionName}`} {...{ api, workspaceHash, sessionName, revision, notify }} onRefresh={refresh} onOpenFile={onOpenFile} /> : tab === 'capabilities' ? <ProjectCapabilities key={workspaceHash} {...{ api, workspaceHash, revision, notify }} workspaceName={sessions.find(item => item.workspaceHash === workspaceHash)?.workspace} /> : <p className="panel-empty">未知的工作区工具。</p>}</div></aside>
+    <div className={`workbench-body${selectedPlugin ? ' workbench-plugin' : ''}`} data-tab={tab}>{officeMode && !officeSessionName
+      ? <p className="panel-empty">{sessionName ? '此会话没有单独的文件夹' : '发送消息后，这里会显示会话文件'}</p>
+      : !workspaceHash ? <p className="panel-empty">请先选择工作区</p>
+      : selectedPlugin ? <PluginFrame key={`${selectedPlugin.id}/${revision}`} api={api} id={selectedPlugin.id} name={selectedPlugin.title} slot="panel" className="plugin-panel-frame" context={context} />
+      : tab === 'files' ? <FilesPanel key={`${workspaceHash}/${officeSessionName || ''}`} {...{ api, workspaceHash, revision, onAdd, officeSessionName }} activePath={activeFile} onPathChange={onPathChange} onOpen={path => onOpenFile({ path, mode: 'content' })} />
+      : tab === 'git' ? <GitWorkspace key={`${workspaceHash}/${sessionName}`} {...{ api, workspaceHash, sessionName, revision, notify }} onRefresh={refresh} onOpenFile={onOpenFile} />
+      : tab === 'capabilities' ? <ProjectCapabilities key={workspaceHash} {...{ api, workspaceHash, revision, notify }} workspaceName={sessions.find(item => item.workspaceHash === workspaceHash)?.workspace} />
+      : <p className="panel-empty">未知的工作区工具。</p>}</div></aside>
     {dragging && createPortal(<div className="panel-resize-shield" aria-hidden="true" />, document.body)}</>;
 }
 // Git and the session environment share one tab: the environment strip states
@@ -148,4 +155,3 @@ export function TerminalPanel({ api, workspaceHash, sessionName, onClose, state,
     {sessions.length > 0 && !onInspect && <div className="terminal-output"><pre>{output ?? (loading ? '正在读取输出…' : '暂时没有输出。')}</pre></div>}
   </section>;
 }
-

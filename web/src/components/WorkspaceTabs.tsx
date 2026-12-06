@@ -10,13 +10,13 @@ import SubAgentView from './SubAgentView';
 import XgMediaPlayer, { downloadMedia } from './XgMediaPlayer';
 
 type Props = {
-  api: LoopraClient; workspaceHash: string; state: TabsState; children: ReactNode;
+  api: LoopraClient; workspaceHash: string; officeSessionName?: string; state: TabsState; children: ReactNode;
   onSelect: (path: string | null) => void; onClose: (path: string) => void;
   onOpen: (file: WorkspaceFile) => void;
   notify: (message: string) => void; onCloseSubAgent: (subSessionId: string) => void;
 };
 
-export default function WorkspaceTabs({ api, workspaceHash, state, children, onSelect, onClose, onOpen, notify, onCloseSubAgent }: Props) {
+export default function WorkspaceTabs({ api, workspaceHash, officeSessionName, state, children, onSelect, onClose, onOpen, notify, onCloseSubAgent }: Props) {
   const bar = useRef<HTMLElement>(null);
   const [revision, setRevision] = useState(0);
   const [fileRevisions, setFileRevisions] = useState(new Map<string, number>());
@@ -56,7 +56,7 @@ export default function WorkspaceTabs({ api, workspaceHash, state, children, onS
     </nav>}
     <div className="workspace-chat-view" id="workspace-chat-view" role={hasTabs ? 'tabpanel' : undefined} aria-labelledby={hasTabs ? 'workspace-chat-tab' : undefined} hidden={state.active !== null}>{children}</div>
     {state.files.map((file, index) => <div className="workspace-file-view" id={`workspace-file-view-${index}`} role="tabpanel" aria-labelledby={`workspace-file-tab-${index}`} hidden={state.active !== file.path} key={file.path}>
-      <WorkspaceFileView api={api} workspaceHash={workspaceHash} file={file} revision={revision + (fileRevisions.get(file.path) || 0)} active={state.active === file.path} />
+      <WorkspaceFileView api={api} workspaceHash={workspaceHash} officeSessionName={officeSessionName} file={file} revision={revision + (fileRevisions.get(file.path) || 0)} active={state.active === file.path} />
     </div>)}
     {state.agents.map((agent, index) => {
       const key = subAgentTabKey(agent.subSessionId);
@@ -68,8 +68,9 @@ export default function WorkspaceTabs({ api, workspaceHash, state, children, onS
 }
 
 type FileData = { content?: string | null; exists?: boolean; message?: string; diff?: string };
-function WorkspaceFileView({ api, workspaceHash, file, revision, active }: { api: LoopraClient; workspaceHash: string; file: WorkspaceFile; revision: number; active: boolean }) {
-  const mediaKind = mediaKindFromSource(file.path);
+function WorkspaceFileView({ api, workspaceHash, officeSessionName, file, revision, active }: { api: LoopraClient; workspaceHash: string; officeSessionName?: string; file: WorkspaceFile; revision: number; active: boolean }) {
+  const officeFile = officeSessionName ? `/sessions/${encodeURIComponent(officeSessionName)}/office-file?${query({ workspaceHash, path: file.path })}` : undefined;
+  const mediaKind = officeFile ? undefined : mediaKindFromSource(file.path);
   const [state, setState] = useState<{ data?: FileData; loading: boolean; error: string }>({ loading: true, error: '' });
   const [reload, setReload] = useState(0);
   const [gitDiff, setGitDiff] = useState<string>();
@@ -77,7 +78,7 @@ function WorkspaceFileView({ api, workspaceHash, file, revision, active }: { api
   useEffect(() => {
     if (mediaKind) return;
     setGitDiff(undefined);
-    const key = `${workspaceHash}/${file.environment || ''}/${file.path}`;
+    const key = officeFile || `${workspaceHash}/${file.environment || ''}/${file.path}`;
     const sameFile = loadedKey.current === key; loadedKey.current = key;
     const controller = new AbortController();
     setState(current => ({ data: sameFile ? current.data : undefined, loading: true, error: '' }));
@@ -85,16 +86,18 @@ function WorkspaceFileView({ api, workspaceHash, file, revision, active }: { api
     // resolved by the backend from the session, never sent as arbitrary dirs.
     const endpoint = file.environment ? '/git/environment/working-file-content' : '/git/working-file-content';
     const params = file.environment ? { workspaceHash, sessionName: file.environment, path: file.path } : { workspaceHash, path: file.path };
-    void api.request<FileData>(`${endpoint}?${query(params)}`, 'GET', undefined, controller.signal)
+    void api.request<FileData>(officeFile || `${endpoint}?${query(params)}`, 'GET', undefined, controller.signal)
       .then(data => { if (!controller.signal.aborted) setState({ data, loading: false, error: '' }); })
       .catch(cause => { if (!controller.signal.aborted) setState(current => ({ ...current, loading: false, error: errorText(cause) })); });
     // Git can be unavailable or slow; the file preview loads independently.
     const diffEndpoint = file.environment ? '/git/environment/diff-content' : '/git/diff-content';
-    void api.request<FileData>(`${diffEndpoint}?${query(params)}`, 'GET', undefined, controller.signal)
-      .then(data => { if (!controller.signal.aborted) setGitDiff(data.diff); })
-      .catch(() => {});
+    if (!officeFile) {
+      void api.request<FileData>(`${diffEndpoint}?${query(params)}`, 'GET', undefined, controller.signal)
+        .then(data => { if (!controller.signal.aborted) setGitDiff(data.diff); })
+        .catch(() => {});
+    }
     return () => controller.abort();
-  }, [api, workspaceHash, file.environment, file.path, revision, reload, mediaKind]);
+  }, [api, workspaceHash, file.environment, file.path, revision, reload, mediaKind, officeFile]);
 
   if (mediaKind) {
     const mediaParams = file.environment
@@ -121,9 +124,11 @@ function WorkspaceFileView({ api, workspaceHash, file, revision, active }: { api
   const deletedFile = !data?.exists && /^@@ -\d+(?:,\d+)? \+0,0 @@/m.test(gitDiff || '');
   const content = data?.exists && typeof data.content === 'string' ? data.content : deletedFile ? '' : null;
   return <>
-    <header className="workspace-file-toolbar"><span className="workspace-file-path" title={file.path}>{file.path}</span></header>
+    <header className="workspace-file-toolbar"><span className="workspace-file-path" title={file.path}>{file.path}</span>
+      {officeFile && data?.exists && <div className="workspace-file-actions"><a href={api.assetUrl(`${officeFile}&download=1`)} download referrerPolicy="no-referrer"><Download size={13} aria-hidden="true" />下载</a></div>}
+    </header>
     <div className="workspace-file-body is-code">
-      {state.error ? <p className="settings-error" role="alert">{state.error}<button type="button" onClick={() => setReload(value => value + 1)}>重试</button></p> : state.loading && !data ? <p className="panel-empty" role="status">正在读取文件…</p> : content !== null ? <CodeViewer path={file.path} content={content} gitDiff={gitDiff} active={active} /> : <p className="panel-empty">{data?.message || '当前项目中未找到此文件，可能已移动或删除。'}</p>}
+      {state.error ? <p className="settings-error" role="alert">{state.error}<button type="button" onClick={() => setReload(value => value + 1)}>重试</button></p> : state.loading && !data ? <p className="panel-empty" role="status">正在读取文件…</p> : content !== null ? <CodeViewer path={file.path} content={content} gitDiff={gitDiff} active={active} /> : <p className="panel-empty">{officeFile ? '下载文件后查看' : data?.message || '当前项目中未找到此文件，可能已移动或删除。'}</p>}
     </div>
   </>;
 }

@@ -112,7 +112,7 @@ func (k AccessKey) Match(presented string) bool {
 }
 
 // auth 用 Loopra 访问规则包装处理器：所有请求都校验
-// X-Loopra-Key 头，但 pets spritesheet 路径可用 ?rk=。
+// X-Loopra-Key 头，浏览器资源和办公文件下载可用 ?rk=。
 // 插件设置页的 iframe 不能带这个头，只接受它自己的 HttpOnly cookie，或路径里的页面票据。
 func (k AccessKey) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -123,6 +123,7 @@ func (k AccessKey) auth(next http.Handler) http.Handler {
 			presented := r.Header.Get("X-Loopra-Key")
 			if presented == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
 				(path == "/api/files/media" || path == "/api/files/image" ||
+					strings.HasPrefix(path, "/api/sessions/") && strings.HasSuffix(path, "/office-file") && r.URL.Query().Get("download") == "1" ||
 					r.Method == http.MethodGet && (strings.HasPrefix(path, "/api/pets/") && strings.HasSuffix(path, "/spritesheet") ||
 						strings.HasSuffix(path, "/stream") && strings.Contains(path, "/shell-terminal/"))) {
 				presented = r.URL.Query().Get("rk")
