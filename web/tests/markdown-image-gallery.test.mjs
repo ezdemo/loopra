@@ -178,12 +178,15 @@ test('large image bursts cap inline tiles at 6 with +N badge, lazy-load hidden t
       'navigating to hidden image should load its full-resolution source on demand',
     );
 
-    // Click download -> triggers native download with ?download=1 and no w=.
+    // Click download -> fetches ?download=1 (no w=) with the access-key fetch and saves the blob,
+    // since a plain link to /api/files/image carries no X-Loopra-Key and gets 401.
     const downloadBtn = document.querySelector('.image-preview-actions button[aria-label="下载原图"]');
     assert.ok(downloadBtn, 'download button should be rendered in lightbox');
     await act(async () => downloadBtn.click());
     assert.equal(downloads.length, 1);
-    const dlUrl = new URL(downloads[0].href, 'http://test.invalid');
+    assert.match(downloads[0].href, /^blob:gallery-/);
+    assert.equal(downloads[0].download, 'p7.png');
+    const dlUrl = requests.at(-1);
     assert.equal(dlUrl.pathname, '/api/files/image');
     assert.equal(dlUrl.searchParams.get('path'), 'photos/p7.png');
     assert.equal(dlUrl.searchParams.get('download'), '1');
