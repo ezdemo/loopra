@@ -26,25 +26,42 @@ var uiPreferencesMu sync.Mutex
 // 「还没保存过」和「保存成空」。lastWorkspace 存上次打开的项目 hash，
 // 换浏览器或换设备后仍能回到同一个项目；persisted 只出现在响应里，表示文件是否已经写过。
 type uiPreferences struct {
-	Theme         string     `json:"theme"`
-	AccentColor   string     `json:"accentColor"`
-	Language      string     `json:"language"`
-	FontScale     int        `json:"fontScale"`
-	Notifications bool       `json:"notifications"`
-	Sound         bool       `json:"sound"`
-	OpenWith      string     `json:"openWith"`
-	AutoContext   bool       `json:"autoContext"`
-	Animations    bool       `json:"animations"`
-	PetEnabled    *bool      `json:"petEnabled,omitempty"`
-	LastWorkspace string     `json:"lastWorkspace,omitempty"`
-	Profile       *uiProfile `json:"profile,omitempty"`
-	Persisted     bool       `json:"persisted"`
+	Theme                 string                `json:"theme"`
+	AccentColor           string                `json:"accentColor"`
+	Language              string                `json:"language"`
+	FontScale             int                   `json:"fontScale"`
+	Notifications         bool                  `json:"notifications"`
+	Sound                 bool                  `json:"sound"`
+	OpenWith              string                `json:"openWith"`
+	AutoContext           bool                  `json:"autoContext"`
+	Animations            bool                  `json:"animations"`
+	PetEnabled            *bool                 `json:"petEnabled,omitempty"`
+	LastWorkspace         string                `json:"lastWorkspace,omitempty"`
+	Profile               *uiProfile            `json:"profile,omitempty"`
+	OfficeSessionProjects officeSessionProjects `json:"officeSessionProjects,omitzero"`
+	Persisted             bool                  `json:"persisted"`
 }
 
 type uiProfile struct {
 	Nickname string `json:"nickname"`
 	Avatar   string `json:"avatar"`
 	Color    string `json:"color"`
+}
+
+// officeSessionProjects 是办公模式侧栏的纯展示分组。项目不绑定目录，
+// assignments 以「工作区 hash/会话名」的展示 id 指向项目 id。
+type officeSessionProjects struct {
+	Projects    []officeSessionProject `json:"projects,omitempty"`
+	Assignments map[string]string      `json:"assignments,omitempty"`
+}
+
+func (value officeSessionProjects) IsZero() bool {
+	return len(value.Projects) == 0 && len(value.Assignments) == 0
+}
+
+type officeSessionProject struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 func defaultUIPreferences() uiPreferences {
@@ -112,6 +129,7 @@ func loadUIPreferences(path string) (uiPreferences, bool) {
 		prefs.LastWorkspace = ""
 	}
 	prefs.LastWorkspace = strings.TrimSpace(prefs.LastWorkspace)
+	prefs.OfficeSessionProjects = normalizeOfficeSessionProjects(prefs.OfficeSessionProjects)
 	prefs.Persisted = false
 	return prefs, true
 }
@@ -244,6 +262,13 @@ func (p *uiPreferences) apply(patch map[string]json.RawMessage) error {
 		}
 		p.Profile = &profile
 	}
+	if raw, ok := patch["officeSessionProjects"]; ok {
+		var value *officeSessionProjects
+		if json.Unmarshal(raw, &value) != nil || value == nil || validateOfficeSessionProjects(*value) != nil {
+			return errors.New("无效的办公会话项目")
+		}
+		p.OfficeSessionProjects = normalizeOfficeSessionProjects(*value)
+	}
 	return nil
 }
 
@@ -258,6 +283,75 @@ var workspaceRef = regexp.MustCompile(`^([0-9a-f]{12}|default|__loopra_chat__|ag
 func validWorkspaceRef(value string) bool {
 	value = strings.TrimSpace(value)
 	return value == "" || workspaceRef.MatchString(value)
+}
+
+const (
+	maxOfficeSessionProjects    = 50
+	maxOfficeSessionAssignments = 2000
+)
+
+var officeSessionProjectID = regexp.MustCompile(`^osp_[0-9a-z]{8,32}$`)
+
+func validOfficeSessionProjectName(value string) bool {
+	value = strings.TrimSpace(value)
+	return value != "" && utf8.RuneCountInString(value) <= 80 && !strings.ContainsAny(value, "\r\n\x00")
+}
+
+func validOfficeSessionRef(value string) bool {
+	if value == "" || len(value) > 512 {
+		return false
+	}
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+func validateOfficeSessionProjects(value officeSessionProjects) error {
+	if len(value.Projects) > maxOfficeSessionProjects || len(value.Assignments) > maxOfficeSessionAssignments {
+		return errors.New("办公会话项目过多")
+	}
+	ids := map[string]bool{}
+	for _, project := range value.Projects {
+		if !officeSessionProjectID.MatchString(project.ID) || !validOfficeSessionProjectName(project.Name) || ids[project.ID] {
+			return errors.New("无效的办公会话项目")
+		}
+		ids[project.ID] = true
+	}
+	for sessionID, projectID := range value.Assignments {
+		if !validOfficeSessionRef(sessionID) || !ids[projectID] {
+			return errors.New("无效的办公会话项目")
+		}
+	}
+	return nil
+}
+
+func normalizeOfficeSessionProjects(value officeSessionProjects) officeSessionProjects {
+	projects := make([]officeSessionProject, 0, min(len(value.Projects), maxOfficeSessionProjects))
+	ids := map[string]bool{}
+	for _, project := range value.Projects {
+		project.Name = strings.TrimSpace(project.Name)
+		if len(projects) >= maxOfficeSessionProjects || !officeSessionProjectID.MatchString(project.ID) || !validOfficeSessionProjectName(project.Name) || ids[project.ID] {
+			continue
+		}
+		ids[project.ID] = true
+		projects = append(projects, project)
+	}
+	var assignments map[string]string
+	count := 0
+	for sessionID, projectID := range value.Assignments {
+		if count >= maxOfficeSessionAssignments || !validOfficeSessionRef(sessionID) || !ids[projectID] {
+			continue
+		}
+		if assignments == nil {
+			assignments = map[string]string{}
+		}
+		assignments[sessionID] = projectID
+		count++
+	}
+	return officeSessionProjects{Projects: projects, Assignments: assignments}
 }
 
 func validProfile(profile *uiProfile) bool {

@@ -2,6 +2,7 @@ import type { Preferences } from './components/Settings';
 import type { LocalProfile } from './local-profile';
 import { normalizeUiScale } from './lib';
 import { normalizeAccentColor } from './accent-color';
+import type { OfficeSessionProjects } from './office-session-projects';
 
 const profileColors = ['blue', 'violet', 'rose', 'amber', 'green', 'slate'] as const;
 
@@ -20,6 +21,7 @@ export type StoredUIPreferences = {
   profile?: { nickname: string; avatar: string; color: string };
   /** The project last opened on the service, so another browser resumes the same one. */
   lastWorkspace?: string;
+  officeSessionProjects?: OfficeSessionProjects;
   persisted?: boolean;
 };
 
