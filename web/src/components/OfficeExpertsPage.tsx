@@ -3,7 +3,7 @@ import { Button, Input, Spinner } from '@nextui-org/react';
 import { LayoutGrid, List, Plus, RefreshCw, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CustomAgent, LoopraClient } from '../backend';
-import { officeExpertName } from '../layout/OfficeWorkbench';
+import { officeExpertName } from '../custom-agents';
 import { PersonaIcon } from './AgentIcon';
 import AgentEditor from './AgentEditor';
 import { errorText } from './RemoteControls';

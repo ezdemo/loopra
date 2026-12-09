@@ -1,52 +1,14 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, CornerDownLeft, FileText, MessageCirclePlus, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CornerDownLeft, FileText, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PersonaIcon } from '../components/AgentIcon';
 import { LoadingSkeleton } from '../components/ui';
-import { SelectionIndicator } from '../components/Motion';
+import { officeExpertName } from '../custom-agents';
 import { useRemote } from '../components/RemoteControls';
 import type { CustomAgent, LoopraClient, OfficePrompt } from '../backend';
-import type { Session } from '../lib';
 import WelcomeShell from './WelcomeShell';
 import './office-workbench.css';
 
-export function officeExpertName(agent: CustomAgent, t: (key: string, options: { defaultValue: string }) => string) {
-  return agent.officePreset ? t(`office.expert.${agent.officePreset}.name`, { defaultValue: agent.name }) : agent.name;
-}
-
-export function OfficeSidebar({ loading, activeId, experts, sessions, onNew, onSession }: {
-  loading: boolean;
-  activeId?: string | null;
-  experts: Map<string, CustomAgent>;
-  sessions: Session[];
-  onNew: () => void;
-  onSession: (id: string) => void;
-}) {
-  const { t } = useTranslation();
-  return <>
-    <div className="sidebar-actions">
-      <button type="button" onClick={onNew}><MessageCirclePlus aria-hidden="true" />{t('office.newChat')}</button>
-    </div>
-    <nav className="session-section office-history" aria-label={t('office.recentChats')}>
-      <h2 className="section-label">{t('office.recentChats')}</h2>
-      {loading && !sessions.length && <div role="status" aria-label={t('nav.loadingSessions')}><LoadingSkeleton className="office-history-loading" /></div>}
-      {!loading && !sessions.length && <p className="no-conversation">{t('office.emptyHistory')}</p>}
-      {sessions.map(session => {
-        const expert = experts.get(session.workspaceHash || '');
-        if (!expert) return null;
-        const active = activeId === session.id;
-        const expertName = officeExpertName(expert, t);
-        return <button key={session.id} type="button" className={`session-item${active ? ' selected' : ''}`} aria-current={active ? 'page' : undefined}
-          title={`${session.title} · ${expertName}`} onClick={() => onSession(session.id)}>
-          {active && <SelectionIndicator />}
-          <PersonaIcon icon={expert.icon} size="0.875rem" />
-          <span>{session.title}</span>
-          <small>{expertName}</small>
-        </button>;
-      })}
-    </nav>
-  </>;
-}
 
 function OfficeExpertPicker({ selectedId, experts, onSelect }: {
   selectedId?: string;

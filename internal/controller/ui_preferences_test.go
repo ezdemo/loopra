@@ -39,6 +39,10 @@ func TestUIPreferencesRoundTrip(t *testing.T) {
 	if json.Unmarshal(disk, &desktop) != nil || desktop["theme"] != "dark" || desktop["windowWidth"] != 1280.0 {
 		t.Fatalf("desktop.json = %s", disk)
 	}
+	stored, err := os.ReadFile(filepath.Join(home, uiPreferencesFile))
+	if err != nil || strings.Contains(string(stored), "officeSessionProjects") {
+		t.Fatalf("empty office projects were stored: %s", stored)
+	}
 
 	again := callUIPreferences(t, s, http.MethodGet, nil)
 	if !again.prefs.Persisted || again.prefs.Theme != "dark" || again.prefs.Sound != true {
@@ -110,6 +114,37 @@ func TestUIPreferencesKeepsProfileAndPet(t *testing.T) {
 	rejected := callUIPreferences(t, s, http.MethodPut, []byte(`{"profile":{"nickname":"a","avatar":"javascript:alert(1)","color":"blue"}}`))
 	if rejected.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid avatar status = %d", rejected.StatusCode)
+	}
+}
+
+func TestUIPreferencesOfficeSessionProjects(t *testing.T) {
+	home := t.TempDir()
+	s := &Controller{home: home}
+	body := `{"officeSessionProjects":{"projects":[{"id":"osp_1234abcd","name":" 周报材料 "}],"assignments":{"agent_0123456789ab/loopra-1":"osp_1234abcd"},"sessionOrder":["agent_0123456789ab/loopra-1","agent_0123456789ab/loopra-2"]}}`
+	saved := callUIPreferences(t, s, http.MethodPut, []byte(body))
+	if saved.StatusCode != http.StatusOK || len(saved.prefs.OfficeSessionProjects.Projects) != 1 || saved.prefs.OfficeSessionProjects.Projects[0].Name != "周报材料" || saved.prefs.OfficeSessionProjects.Assignments["agent_0123456789ab/loopra-1"] != "osp_1234abcd" || len(saved.prefs.OfficeSessionProjects.SessionOrder) != 2 {
+		t.Fatalf("save office projects = %d %+v", saved.StatusCode, saved.prefs.OfficeSessionProjects)
+	}
+
+	kept := callUIPreferences(t, s, http.MethodPut, []byte(`{"theme":"dark"}`))
+	if len(kept.prefs.OfficeSessionProjects.Projects) != 1 || kept.prefs.OfficeSessionProjects.Assignments["agent_0123456789ab/loopra-1"] != "osp_1234abcd" {
+		t.Fatalf("partial update dropped office projects: %+v", kept.prefs.OfficeSessionProjects)
+	}
+
+	for _, invalid := range []string{
+		`{"officeSessionProjects":null}`,
+		`{"officeSessionProjects":{"projects":[{"id":"bad","name":"x"}]}}`,
+		`{"officeSessionProjects":{"projects":[{"id":"osp_1234abcd","name":""}]}}`,
+		`{"officeSessionProjects":{"projects":[{"id":"osp_1234abcd","name":"x"}],"assignments":{"agent_0123456789ab/loopra-1":"osp_missing"}}}`,
+		`{"officeSessionProjects":{"projects":[{"id":"osp_1234abcd","name":"x"}],"assignments":{"bad\nsession":"osp_1234abcd"}}}`,
+		`{"officeSessionProjects":{"sessionOrder":["agent_0123456789ab/loopra-1","agent_0123456789ab/loopra-1"]}}`,
+	} {
+		if rejected := callUIPreferences(t, s, http.MethodPut, []byte(invalid)); rejected.StatusCode != http.StatusBadRequest {
+			t.Fatalf("invalid body %s status = %d", invalid, rejected.StatusCode)
+		}
+	}
+	if got := callUIPreferences(t, s, http.MethodGet, nil); len(got.prefs.OfficeSessionProjects.Projects) != 1 {
+		t.Fatalf("rejected writes changed office projects: %+v", got.prefs.OfficeSessionProjects)
 	}
 }
 

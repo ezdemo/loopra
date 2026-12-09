@@ -14,7 +14,8 @@ import ProfileEditor from './components/LocalProfile';
 import { normalizeProfile, useLocalProfile } from './local-profile';
 import Header from './layout/Header';
 import HomeView from './layout/HomeView';
-import { OfficeHome, OfficeSidebar, officeExpertName } from './layout/OfficeWorkbench';
+import { OfficeHome } from './layout/OfficeWorkbench';
+import OfficeSidebar from './layout/OfficeSidebar';
 import OfficeExpertsPage from './components/OfficeExpertsPage';
 import KnowledgeBasePage from './components/KnowledgeBasePage';
 import IsolationSwitch from './layout/IsolationSwitch';
@@ -50,7 +51,7 @@ import { appendPreset, composeOutgoing, defaultOptions, emptyContext, getModelCa
 import { LARGE_PASTE_THRESHOLD_CHARS } from './documents';
 import { enqueue, moveQueued, nextQueued, promoteQueued, removeQueued, restoreQueuedDraft, type MessageQueue } from './message-queue';
 import { acpStopMessage, applyEvent, CHAT_WORKSPACE, LoopraApiError, DEFAULT_SERVER, historyMessages, isSessionOccupiedError, permissionLabel, permissionValue, providerChannels, remoteSession, serverAddress, sessionQuery, sessionRoute, type CustomAgent, type HistoryMessage, type RemoteSession, type StreamEvent, type Workspace } from './backend';
-import { isAgentWorkspace, isChatScoped, isProjectWorkspace, validDraftAgentId } from './custom-agents';
+import { isAgentWorkspace, isChatScoped, isProjectWorkspace, officeExpertName, validDraftAgentId } from './custom-agents';
 import { connectorRequestOf } from './connectors';
 import useLoopra from './useLoopra';
 import { AppMotion, Enter, Toast, usePresence } from './components/Motion';
@@ -1802,8 +1803,8 @@ export default function App({ startupPending = false, initialServer }: { startup
     <div className="app-body" data-surface={surfaceOpen ? 'utility' : undefined}>
       {narrow && !surfaceOpen && <button className="sidebar-backdrop" data-open={sidebar} aria-label={t('nav.collapseSidebar')} onClick={() => setSidebar(false)} />}
       {sidebarMounted && <WorkbenchSidebar open={sidebar} onClose={() => setSidebar(false)} label={officeMode ? t('office.office') : undefined}>
-        {officeMode ? <OfficeSidebar loading={startupPending || backend.sessionsLoading} activeId={activeId} experts={officeExpertsByID} sessions={officeSessions}
-          onNew={() => newSession()} onSession={id => void selectSession(id)} />
+        {officeMode ? <OfficeSidebar api={api} loading={startupPending || backend.sessionsLoading} activeId={activeId} experts={officeExpertsByID} sessions={officeSessions}
+          onNew={() => newSession()} onSession={id => void selectSession(id)} onRefreshSession={entry => void refreshSessionChat(entry)} onDeleteSession={setDeleteSession} />
         : <Sidebar workspacesLoading={workspaceLoading} sessionsLoading={startupPending || backend.sessionsLoading} workspaces={codingWorkspaces} sessions={visibleSessions} runningIds={runningIds} unreadIds={unreadIds} activeId={surfaceOpen ? '' : activeId ?? ''} workspace={workspace} isHome={!surfaceOpen && isHome} expanded={expandedWorkspaces} onExpanded={setExpandedWorkspaces}
           onNewSession={hash => newSession(hash)}
           onRefreshAll={() => void backend.refresh()} onRefreshProject={hash => void refreshProject(hash)} onRefreshSession={entry => void refreshSessionChat(entry)} onManageProject={setProjectDialog}

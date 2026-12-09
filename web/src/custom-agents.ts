@@ -8,6 +8,10 @@ export const isAgentWorkspace = (workspace?: Pick<Workspace, 'kind'> | null) => 
 export const isChatScoped = (workspace?: Pick<Workspace, 'kind' | 'agent' | 'hash'> | null) =>
   workspace?.hash === CHAT_WORKSPACE.hash || (isAgentWorkspace(workspace) && !workspace?.agent?.projectHash);
 
+export function officeExpertName(agent: CustomAgent, t: (key: string, options: { defaultValue: string }) => string) {
+  return agent.officePreset ? t(`office.expert.${agent.officePreset}.name`, { defaultValue: agent.name }) : agent.name;
+}
+
 export const AGENT_NAME_MAX_RUNES = 40;
 export const AGENT_INSTRUCTION_MAX_RUNES = 20000;
 export const AGENT_ICON_MAX_BYTES = 128 << 10;

@@ -86,6 +86,7 @@ const { OfficeHome } = await import(await sourceUrl('layout/OfficeWorkbench.tsx'
   '@nextui-org/react': nextUIStub,
   '../components/RemoteControls': await sourceUrl('components/RemoteControls.tsx', { '@nextui-org/react': nextUIStub }),
   './office-workbench.css': dataUrl(''),
+  '../custom-agents': dataUrl('export const officeExpertName = agent => agent.name;'),
 }));
 const { appendPreset } = await import(await sourceUrl('composer.ts'));
 const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');

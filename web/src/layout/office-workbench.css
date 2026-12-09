@@ -138,3 +138,62 @@ button.office-prompt:hover, .office-prompt-more:hover { background: var(--hover)
   .office-prompt > :nth-child(2) { grid-row: 2; }
   .office-prompt > svg { grid-column: 2; grid-row: 1 / span 2; }
 }
+
+.office-projects-label { margin-bottom: .125rem; }
+.office-project-heading > svg:not(.workspace-chevron) { width: .875rem; height: .875rem; }
+.office-project-sessions { padding-left: 1.125rem; }
+.office-session-row { cursor: grab; }
+.office-session-row.dragging { cursor: grabbing; }
+.office-session-row:hover .session-item small, .office-session-row:focus-within .session-item small { display: none; }
+@media (hover: none) { .office-session-row .session-item small { display: none; } }
+.office-project-empty {
+  height: auto;
+  min-height: 1.75rem;
+  margin: .125rem .25rem .25rem .75rem;
+  padding: 0 .5rem;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+}
+.office-project-error {
+  margin: 0 .25rem .375rem;
+  color: var(--danger);
+  font-size: .6875rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.office-project-editor {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  height: 1.875rem;
+  margin: 0 0 .125rem;
+  padding: 0 .25rem;
+}
+.office-project-editor input {
+  flex: 1;
+  min-width: 0;
+  height: 1.625rem;
+  padding: 0 .5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: .8125rem;
+  outline: none;
+}
+.office-project-editor input:focus { border-color: var(--accent); }
+.office-project-editor button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-sm);
+  color: var(--secondary);
+}
+.office-project-editor button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.office-project-editor button:disabled { opacity: .4; cursor: default; }
+.office-project-editor button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
