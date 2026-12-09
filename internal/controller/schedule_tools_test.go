@@ -12,6 +12,7 @@ import (
 	"google.golang.org/adk/v2/tool"
 
 	"github.com/ezdemo/looprax/adk/model/echo"
+	"github.com/ezdemo/looprax/adk/session/jsonl"
 	"github.com/ezdemo/looprax/internal/model/config"
 	"github.com/ezdemo/looprax/internal/repository"
 	"github.com/ezdemo/looprax/internal/service"
@@ -252,5 +253,91 @@ func TestScheduleToolsAreExposedThroughMcpExport(t *testing.T) {
 	}
 	if !exposed["schedule_list"] || !exposed["schedule"] {
 		t.Fatalf("schedule tools not exposed: %v", exposed)
+	}
+}
+
+func TestTurnRuntimeIncludesCurrentSessionIdentity(t *testing.T) {
+	s, _ := scheduleEchoController(t)
+	view, err := s.prepareTurn(&chatRequest{AgentID: "native", SessionName: "loopra-current"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	instruction := view.agent.Instruction()
+	if !strings.Contains(instruction, `sessionName 是 "loopra-current"`) || !strings.Contains(instruction, "不是智能体名称或会话标题") {
+		t.Fatalf("instruction missing session identity: %s", instruction)
+	}
+}
+
+func TestScheduleToolRejectsDisplayNameAndResolvesCurrentSession(t *testing.T) {
+	s, _ := scheduleEchoController(t)
+	const current = "loopra-current"
+	if _, err := s.agent.Session(context.Background(), current); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.WithValue(context.Background(), sessionKey{}, current)
+	result, err := s.callExportTool(ctx, "schedule", map[string]any{
+		"action": "create", "name": "热搜检查", "message": "查看热搜", "intervalSec": 180,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := decodeScheduleToolResult[scheduleToolWriteResult](t, result)
+
+	result, err = s.callExportTool(ctx, "schedule", map[string]any{
+		"action": "update", "id": created.Task.ID, "sessionMode": "existing", "sessionName": "通用专家",
+	})
+	if err != nil || !strings.Contains(jsonString(result["error"]), "目标会话不存在") {
+		t.Fatalf("display name result=%v err=%v", result, err)
+	}
+	task, err := s.tasks.Get(created.Task.ID)
+	if err != nil || task.SessionMode != "independent" || task.SessionName != "" {
+		raw, _ := json.Marshal(task)
+		t.Fatalf("invalid update changed task: %s err=%v", raw, err)
+	}
+
+	result, err = s.callExportTool(context.Background(), "schedule", map[string]any{
+		"action": "update", "id": created.Task.ID, "sessionMode": "existing", "sessionName": "current",
+	})
+	if err != nil || !strings.Contains(jsonString(result["error"]), "无法确定当前会话") {
+		t.Fatalf("current without session context result=%v err=%v", result, err)
+	}
+
+	result, err = s.callExportTool(ctx, "schedule", map[string]any{
+		"action": "update", "id": created.Task.ID, "sessionMode": "existing", "sessionName": "current",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := decodeScheduleToolResult[scheduleToolWriteResult](t, result)
+	if updated.Task.SessionMode != "existing" || updated.Task.SessionName != current {
+		raw, _ := json.Marshal(updated)
+		t.Fatalf("current update = %s", raw)
+	}
+}
+
+func TestScheduleToolResolvesOfficeCurrentSession(t *testing.T) {
+	s, _ := scheduleEchoController(t)
+	office, err := s.projectRuntime("agent_office_general")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessionName, err := jsonl.NewOfficeID(office.agent.App())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := office.agent.Session(context.Background(), sessionName); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.WithValue(context.Background(), sessionKey{}, sessionName)
+	result, err := office.callExportTool(ctx, "schedule", map[string]any{
+		"action": "create", "name": "办公检查", "message": "继续处理", "intervalSec": 180, "sessionMode": "existing",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := decodeScheduleToolResult[scheduleToolWriteResult](t, result)
+	if created.WorkspaceHash != officeWorkspace || created.Task.SessionName != sessionName {
+		raw, _ := json.Marshal(created)
+		t.Fatalf("office current create = %s", raw)
 	}
 }

@@ -132,6 +132,16 @@ func (s *Controller) sessionRunning(name string) string {
 	return ""
 }
 
+// sessionIdentityInstruction 把本轮内部会话标识显式交给模型。办公会话
+// 的展示名、专家名与 sessionName 都不同，定时任务等工具必须使用后者。
+func sessionIdentityInstruction(sessionName string) string {
+	name := strings.TrimSpace(sessionName)
+	if name == "" {
+		return ""
+	}
+	return fmt.Sprintf("\n\n当前会话的内部标识 sessionName 是 %q（引号不是值的一部分）。它不是智能体名称或会话标题；涉及“当前会话”或“这个会话”的工具配置必须原样使用这个标识。schedule 工具也接受 current 表示此会话。", name)
+}
+
 func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 	if req.AgentID != "" && req.AgentID != "native" {
 		return nil, fmt.Errorf("Agent 引擎不可用: %s", req.AgentID)
@@ -180,6 +190,7 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 		cfg.WorkspaceDir = officeDir
 		instruction = s.chatInstructionFor(officeDir)
 	}
+	instruction += sessionIdentityInstruction(req.SessionName)
 	instruction = s.withMemoryInstruction(instruction)
 	if fusion.model != "" {
 		instruction += "\n\n" + fusionLeadInstruction

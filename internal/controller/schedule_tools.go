@@ -77,6 +77,54 @@ func (s *Controller) scheduleToolRuntime(raw string) (*Controller, string, error
 	return s, app, nil
 }
 
+func scheduleCurrentSessionAlias(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "current", "current_session", "当前会话", "这个会话":
+		return true
+	default:
+		return false
+	}
+}
+
+// resolveScheduleSessionName 把工具里的 current 解析为发起本轮的 Loopra
+// 会话。MCP 导出等无会话上下文的调用不能猜测，必须显式传内部 sessionName。
+func resolveScheduleSessionName(ctx agentctx.Context, raw string, defaultCurrent bool) (string, error) {
+	name := strings.TrimSpace(raw)
+	if (name == "" && defaultCurrent) || scheduleCurrentSessionAlias(name) {
+		name = contextSessionName(ctx)
+		if name == "" {
+			return "", fmt.Errorf("无法确定当前会话，请填写目标会话的内部 sessionName")
+		}
+	}
+	return name, nil
+}
+
+// validateScheduleSession 防止把智能体名或会话标题误存成执行目标。
+func validateScheduleSession(ctx agentctx.Context, view *Controller, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil
+	}
+	if view.scheduleScope == officeWorkspace {
+		hash := view.officeSessionWorkspace(name)
+		if hash == "" {
+			return fmt.Errorf("目标会话不存在: %s", name)
+		}
+		owner, err := view.projectRuntime(hash)
+		if err != nil {
+			return err
+		}
+		if !owner.sessionExists(ctx, name) {
+			return fmt.Errorf("目标会话不存在: %s", name)
+		}
+		return nil
+	}
+	if !view.sessionExists(ctx, name) {
+		return fmt.Errorf("目标会话不存在: %s", name)
+	}
+	return nil
+}
+
 type scheduleTaskView struct {
 	ID          string `json:"id"`
 	Name        string `json:"name,omitempty"`
@@ -159,7 +207,7 @@ func (s *Controller) installScheduleTools() {
 		ID            string  `json:"id,omitempty" jsonschema:"update、delete、set_enabled、run 必填，使用 schedule_list 返回的 id"`
 		Name          *string `json:"name,omitempty" jsonschema:"create 必填；update 可选。简短任务名称"`
 		SessionMode   *string `json:"sessionMode,omitempty" jsonschema:"independent 每次新建独立会话（create 默认）或 existing 使用已有会话"`
-		SessionName   *string `json:"sessionName,omitempty" jsonschema:"当 sessionMode 为 existing 时必填，使用目标执行项目中的已有会话名"`
+		SessionName   *string `json:"sessionName,omitempty" jsonschema:"当 sessionMode 为 existing 时使用目标执行项目中的已有会话内部 sessionName；current 表示当前会话，不要填写智能体名称或会话标题。create 或切换为 existing 时省略默认 current（仅 Loopra 会话内可用）"`
 		CronExpr      *string `json:"cronExpr,omitempty" jsonschema:"6 字段 cron（秒 分 时 日 月 周），例如每天 9 点为 0 0 9 * * ?；与 intervalSec 至少一项"`
 		IntervalSec   *int64  `json:"intervalSec,omitempty" jsonschema:"固定间隔秒数，必须大于 0；与 cronExpr 至少一项"`
 		Message       *string `json:"message,omitempty" jsonschema:"create 必填。每次执行时发送给 Agent 的完整任务内容"`
@@ -169,7 +217,7 @@ func (s *Controller) installScheduleTools() {
 		Name: "schedule",
 		Description: "创建、更新、删除、启停或立即运行定时任务。用户要求每天、每周、固定间隔或按计划自动执行工作时使用；" +
 			"先用 schedule_list 检查是否已有同类任务，优先更新而不是重复创建。会话方式默认 independent，只有用户明确要沿用某个已有会话时才使用 existing。",
-	}, func(_ agentctx.Context, in writeInput) (map[string]any, error) {
+	}, func(ctx agentctx.Context, in writeInput) (map[string]any, error) {
 		view, hash, err := s.scheduleToolRuntime(in.WorkspaceHash)
 		if err != nil {
 			return nil, err
@@ -198,6 +246,16 @@ func (s *Controller) installScheduleTools() {
 			if in.SessionName != nil {
 				body["sessionName"] = strings.TrimSpace(*in.SessionName)
 			}
+			if mode == "existing" {
+				sessionName, err := resolveScheduleSessionName(ctx, strOr(body, "sessionName", ""), true)
+				if err != nil {
+					return nil, err
+				}
+				body["sessionName"] = sessionName
+				if err := validateScheduleSession(ctx, view, sessionName); err != nil {
+					return nil, err
+				}
+			}
 			if in.CronExpr != nil {
 				body["cronExpr"] = strings.TrimSpace(*in.CronExpr)
 			}
@@ -225,7 +283,11 @@ func (s *Controller) installScheduleTools() {
 				patch["sessionMode"] = strings.TrimSpace(*in.SessionMode)
 			}
 			if in.SessionName != nil {
-				patch["sessionName"] = strings.TrimSpace(*in.SessionName)
+				sessionName, err := resolveScheduleSessionName(ctx, *in.SessionName, false)
+				if err != nil {
+					return nil, err
+				}
+				patch["sessionName"] = sessionName
 			}
 			if in.CronExpr != nil {
 				patch["cronExpr"] = strings.TrimSpace(*in.CronExpr)
@@ -242,7 +304,35 @@ func (s *Controller) installScheduleTools() {
 			if len(patch) == 0 {
 				return nil, fmt.Errorf("update 至少需要一个配置字段")
 			}
-			task, err := updateScheduleTask(service, strings.TrimSpace(in.ID), patch)
+			id := strings.TrimSpace(in.ID)
+			if in.SessionMode != nil || in.SessionName != nil {
+				existing, err := service.Get(id)
+				if err != nil {
+					return nil, err
+				}
+				mode := existing.SessionMode
+				if value, ok := patch["sessionMode"].(string); ok {
+					mode = value
+				}
+				sessionName := existing.SessionName
+				if value, ok := patch["sessionName"].(string); ok {
+					sessionName = value
+				}
+				if mode == "existing" && in.SessionName == nil && strings.TrimSpace(sessionName) == "" {
+					resolved, err := resolveScheduleSessionName(ctx, "", true)
+					if err != nil {
+						return nil, err
+					}
+					patch["sessionName"] = resolved
+					sessionName = resolved
+				}
+				if mode == "existing" {
+					if err := validateScheduleSession(ctx, view, sessionName); err != nil {
+						return nil, err
+					}
+				}
+			}
+			task, err := updateScheduleTask(service, id, patch)
 			if err != nil {
 				return nil, err
 			}

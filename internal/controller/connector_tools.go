@@ -16,7 +16,7 @@ import (
 
 // connectorSessionName 取工具调用所属的会话名（与 sub_agent 同一机制）。
 func connectorSessionName(ctx agentctx.Context) string {
-	if v, ok := ctx.Value(sessionKey{}).(string); ok && v != "" {
+	if v := contextSessionName(ctx); v != "" {
 		return v
 	}
 	return "default"
