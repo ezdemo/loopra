@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronRight, FolderClosed, FolderOpen, FolderPlus, Inbox, MessageCirclePlus, Pencil, Trash2, X } from 'lucide-react';
+import { Check, ChevronRight, FolderClosed, FolderOpen, FolderPlus, Inbox, MessageCirclePlus, Pencil, RefreshCw, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PersonaIcon } from '../components/AgentIcon';
 import { IconButton, LoadingSkeleton } from '../components/ui';
@@ -76,7 +76,7 @@ function OfficeProjectEditor({ initial, label, onSubmit, onCancel }: {
   </form>;
 }
 
-export default function OfficeSidebar({ api, loading, activeId, experts, sessions, onNew, onSession }: {
+export default function OfficeSidebar({ api, loading, activeId, experts, sessions, onNew, onSession, onRefreshSession, onDeleteSession }: {
   api: LoopraClient;
   loading: boolean;
   activeId?: string | null;
@@ -84,6 +84,8 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
   sessions: Session[];
   onNew: () => void;
   onSession: (id: string) => void;
+  onRefreshSession: (session: Session) => void;
+  onDeleteSession: (session: Session) => void;
 }) {
   const { t } = useTranslation();
   const projects = useOfficeSessionProjects(api);
@@ -101,8 +103,6 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
     if (group) group.push(session);
     else ungrouped.push(session);
   }
-  const grouped = projects.state.projects.length > 0;
-  const visibleUngrouped = grouped ? ungrouped : sessions;
 
   function toggleProject(key: string) {
     setCollapsedProjects(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key]);
@@ -160,6 +160,10 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
         <span>{session.title}</span>
         <small>{expertName}</small>
       </button>
+      <span className="session-row-tools">
+        <IconButton label={t('nav.refreshSession', { title: session.title })} onClick={() => onRefreshSession(session)}><RefreshCw size="0.75rem" /></IconButton>
+        <IconButton label={t('nav.deleteSession', { title: session.title })} onClick={() => onDeleteSession(session)}><Trash2 size="0.75rem" /></IconButton>
+      </span>
     </div>;
   }
 
@@ -202,20 +206,20 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
       </div>
       {projects.error && <p className="office-project-error" role="alert">{t('office.projectSyncFailed', { error: projects.error })}</p>}
       {editor && !editor.id && projectEditor('', '')}
-      {loading && !sessions.length && <div role="status" aria-label={t('nav.loadingSessions')}><LoadingSkeleton className="office-history-loading" /></div>}
-      {!loading && !sessions.length && !grouped && <p className="no-conversation">{t('office.emptyHistory')}</p>}
-      {grouped && <div className={`workspace-group office-project-group office-ungrouped${dropTarget === ungroupedKey ? ' drag-over' : ''}`} {...dropProps(ungroupedKey)}>
+      <div className={`workspace-group office-project-group office-ungrouped${dropTarget === ungroupedKey ? ' drag-over' : ''}`} {...dropProps(ungroupedKey)}>
         <div className="workspace-heading-row">
           <button type="button" className="workspace-heading office-project-heading" aria-expanded={ungroupedOpen} aria-label={`${ungroupedOpen ? t('nav.collapse') : t('nav.expand')} ${t('office.ungrouped')}`} onClick={() => toggleProject(ungroupedKey)}>
             <ChevronRight className="workspace-chevron" aria-hidden="true" /><Inbox aria-hidden="true" /><span>{t('office.ungrouped')}</span>
           </button>
         </div>
         <Collapse open={ungroupedOpen} className="workspace-sessions office-project-sessions">
-          {!visibleUngrouped.length && draggingSession && <p className="no-conversation office-project-empty">{t('office.dropSessionsHere')}</p>}
-          {visibleUngrouped.map(renderSession)}
+          {loading && !sessions.length && <div role="status" aria-label={t('nav.loadingSessions')}><LoadingSkeleton className="office-history-loading" /></div>}
+          {!loading && !sessions.length && <p className="no-conversation">{t('office.emptyHistory')}</p>}
+          {!ungrouped.length && !!sessions.length && draggingSession && <p className="no-conversation office-project-empty">{t('office.dropSessionsHere')}</p>}
+          {ungrouped.map(renderSession)}
         </Collapse>
-      </div>}
-      {grouped ? projects.state.projects.map(renderProject) : visibleUngrouped.map(renderSession)}
+      </div>
+      {projects.state.projects.map(renderProject)}
     </nav>
   </>;
 }

@@ -63,5 +63,9 @@ test('office sidebar wires project creation and drag assignment to ui preference
   assert.match(sidebar, /assignOfficeSession\(current, sessionId, target === ungroupedKey \? undefined : target\)/);
   assert.match(sidebar, /draggable=\{!projects\.loading\}/);
   assert.match(sidebar, /setData\('text\/plain', session\.id\)/);
+  assert.match(sidebar, /className="session-row-tools"/);
+  assert.match(sidebar, /nav\.refreshSession/);
+  assert.match(sidebar, /nav\.deleteSession/);
   assert.match(app, /<OfficeSidebar api=\{api\}/);
+  assert.match(app, /onRefreshSession=\{entry => void refreshSessionChat\(entry\)\} onDeleteSession=\{setDeleteSession\}/);
 });
