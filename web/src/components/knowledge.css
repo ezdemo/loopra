@@ -438,30 +438,18 @@
   margin-bottom: .75rem;
 }
 
-/* Settings drawer */
-.app-dialog-wrapper.knowledge-drawer-wrapper {
-  justify-content: flex-end;
-  align-items: stretch;
-  padding: 0 !important;
+/* Settings dialog */
+.app-dialog.knowledge-settings-dialog {
+  width: min(36rem, calc(100vw - 2rem)) !important;
+  max-width: 36rem !important;
 }
 
-.app-dialog.knowledge-drawer {
-  width: min(100%, 34rem) !important;
-  height: 100%;
-  max-width: none !important;
-  max-height: 100% !important;
-  border-radius: 0 !important;
-  border-top: 0;
-  border-right: 0;
-  border-bottom: 0;
-}
-
-.knowledge-drawer .app-dialog-header {
-  padding: 1.25rem 3.25rem 1.125rem 1.5rem;
+.knowledge-settings-dialog .app-dialog-header {
+  padding: 1.25rem 3.25rem 1rem 1.5rem;
   border-bottom: 1px solid var(--line);
 }
 
-.knowledge-drawer .app-dialog-footer {
+.knowledge-settings-dialog .app-dialog-footer {
   padding: .875rem 1.5rem;
   background: var(--sidebar);
 }

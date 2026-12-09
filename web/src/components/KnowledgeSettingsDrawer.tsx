@@ -99,7 +99,7 @@ export default function KnowledgeSettingsDrawer({ api, settings, providers, hasD
   }
 
   return <Modal isOpen onClose={() => { if (!busy) onClose(); }} isDismissable={!busy} isKeyboardDismissDisabled={!!busy}
-    scrollBehavior="inside" classNames={{ base: 'app-dialog knowledge-drawer', wrapper: 'app-dialog-wrapper knowledge-drawer-wrapper', backdrop: 'modal-backdrop', closeButton: 'app-dialog-close' }}
+    placement="center" scrollBehavior="inside" classNames={{ base: 'app-dialog knowledge-settings-dialog', wrapper: 'app-dialog-wrapper', backdrop: 'modal-backdrop', closeButton: 'app-dialog-close' }}
     aria-label={t('knowledge.settings')}>
     <ModalContent>
       <ModalHeader className="app-dialog-header"><h2>{t('knowledge.settings')}</h2></ModalHeader>
