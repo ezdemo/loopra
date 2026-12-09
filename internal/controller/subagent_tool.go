@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"strings"
 
 	agentctx "google.golang.org/adk/v2/agent"
 	"google.golang.org/adk/v2/tool"
@@ -50,9 +51,17 @@ type fusionDelegateArgs struct {
 // 父会话名通过请求上下文（sessionKey）传入。
 type sessionKey struct{}
 
+// contextSessionName 从请求上下文取 Loopra 会话名；没有会话上下文时为空。
+func contextSessionName(ctx context.Context) string {
+	if v, ok := ctx.Value(sessionKey{}).(string); ok {
+		return strings.TrimSpace(v)
+	}
+	return ""
+}
+
 // subAgentParent 从请求上下文取父会话名（静默调用退化为 default）。
 func subAgentParent(ctx context.Context) string {
-	if v, ok := ctx.Value(sessionKey{}).(string); ok && v != "" {
+	if v := contextSessionName(ctx); v != "" {
 		return v
 	}
 	return "default"
