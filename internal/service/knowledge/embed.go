@@ -74,7 +74,7 @@ var embeddingHTTP = &http.Client{
 }
 
 func (e embeddingModel) embed(ctx context.Context, inputs []string) ([][]float32, error) {
-	return e.embedInputs(ctx, inputs, "search_document: ")
+	return e.embedInputs(ctx, inputs, "passage: ")
 }
 
 func (e embeddingModel) embedQuery(ctx context.Context, query string) ([][]float32, error) {
@@ -82,7 +82,7 @@ func (e embeddingModel) embedQuery(ctx context.Context, query string) ([][]float
 	if e.runtime != nil && len(query) > e.local.InputBytes() {
 		inputs = chunkText(query, len(query), 0, e.local.InputBytes())
 	}
-	vectors, err := e.embedInputs(ctx, inputs, "search_query: ")
+	vectors, err := e.embedInputs(ctx, inputs, "query: ")
 	if err != nil || len(vectors) <= 1 {
 		return vectors, err
 	}
@@ -103,7 +103,7 @@ func (e embeddingModel) embedInputs(ctx context.Context, inputs []string, prefix
 	if e.runtime == nil {
 		return e.request(ctx, inputs)
 	}
-	if e.model == "nomic-embed-text-v1.5" {
+	if e.model == "intfloat/multilingual-e5-large" {
 		prefixed := make([]string, len(inputs))
 		for i, input := range inputs {
 			prefixed[i] = prefix + input

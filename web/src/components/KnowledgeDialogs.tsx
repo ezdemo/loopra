@@ -84,7 +84,7 @@ export function KnowledgePreview({ api, base, doc, onClose }: {
     isLoading={downloading} onPress={() => void download()}>{t('knowledge.download')}</Button>}>
     <RemoteState loading={preview.loading} error={preview.error || downloadError} />
     {preview.error && <Button size="sm" variant="light" onPress={() => setRevision(value => value + 1)}>{t('common.retry')}</Button>}
-    {preview.data !== undefined && <pre className="knowledge-excerpt">{preview.data}</pre>}
+    {preview.data !== undefined && <pre className="knowledge-preview-box">{preview.data}</pre>}
   </KnowledgeDialog>;
 }
 

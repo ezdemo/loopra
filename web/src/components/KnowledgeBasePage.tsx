@@ -36,49 +36,65 @@ export default function KnowledgeBasePage({ api, providers, connected }: { api: 
           </Button>}
           <h1 id="knowledge-heading">{active?.name ?? t('knowledge.title')}</h1>
         </div>
-        {data?.settings.enabled && <Button variant="bordered" size="sm" startContent={<Settings2 size="1rem" aria-hidden />} onPress={() => setSettings(true)}>
-          {t('knowledge.settings')}
-        </Button>}
+        {data?.settings.enabled && <div className="knowledge-header-actions">
+          <Button variant="bordered" size="sm" startContent={<Settings2 size=".9375rem" aria-hidden />} onPress={() => setSettings(true)}>
+            {t('knowledge.settings')}
+          </Button>
+          {!active && <Button size="sm" className="knowledge-primary" startContent={<Plus size=".9375rem" aria-hidden />} onPress={() => setEditor({})}>
+            {t('knowledge.create')}
+          </Button>}
+        </div>}
       </header>
 
       <RemoteState loading={!data && overview.loading} error={overview.error} />
       {overview.error && <Button variant="light" size="sm" onPress={refresh}>{t('common.retry')}</Button>}
-      {!connected && <p role="status">{t('knowledge.offline')}</p>}
+      {!connected && <p role="status" className="knowledge-notice">{t('knowledge.offline')}</p>}
 
       {data && !data.settings.enabled && <div className="knowledge-empty">
-        <BookOpen size="2rem" aria-hidden />
+        <span className="knowledge-empty-icon" aria-hidden="true"><BookOpen size="1.25rem" strokeWidth={1.7} /></span>
         <h2>{t('knowledge.disabled')}</h2>
         <p>{t('knowledge.disabledHelp')}</p>
         <Button size="sm" className="knowledge-primary" onPress={() => setSettings(true)}>{t('knowledge.settings')}</Button>
       </div>}
 
       {data?.settings.enabled && (active ? <KnowledgeDocuments key={active.id} api={api} base={active} usable={data.usable} onChanged={refresh} /> : <>
-        {!data.usable && <p role="status" className="knowledge-hint">{t('knowledge.unconfigured')}</p>}
+        {!data.usable && <p role="status" className="knowledge-notice">{t('knowledge.unconfigured')}</p>}
         <div className="knowledge-toolbar">
-          <Input size="sm" variant="bordered" className="knowledge-filter" value={query} onValueChange={setQuery}
-            aria-label={t('knowledge.filter')} placeholder={t('knowledge.filter')} startContent={<Search size="1rem" aria-hidden />} />
-          <Button size="sm" className="knowledge-primary" startContent={<Plus size="1rem" aria-hidden />} onPress={() => setEditor({})}>{t('knowledge.create')}</Button>
+          <Input size="sm" variant="bordered" radius="md" className="knowledge-filter"
+            classNames={{ inputWrapper: 'knowledge-filter-wrapper', input: 'knowledge-filter-input' }}
+            value={query} onValueChange={setQuery}
+            aria-label={t('knowledge.filter')} placeholder={t('knowledge.filter')}
+            startContent={<Search size=".9375rem" aria-hidden />} />
+          {data.bases.length > 0 && <span className="knowledge-toolbar-meta">{bases.length} / {data.bases.length}</span>}
         </div>
         {!bases.length && <div className="knowledge-empty">
-          <BookOpen size="2rem" aria-hidden />
+          <span className="knowledge-empty-icon" aria-hidden="true"><BookOpen size="1.25rem" strokeWidth={1.7} /></span>
           <p>{t(filter ? 'knowledge.noMatches' : 'knowledge.noBases')}</p>
+          {!filter && <Button size="sm" className="knowledge-primary" startContent={<Plus size=".9375rem" aria-hidden />} onPress={() => setEditor({})}>
+            {t('knowledge.create')}
+          </Button>}
         </div>}
-        <ul className="knowledge-grid">
+        {bases.length > 0 && <ul className="knowledge-grid">
           {bases.map(base => <li key={base.id} className="knowledge-card">
-            <button className="knowledge-card-link" type="button" onClick={() => setOpenedBase(base.id)}>
-              <BookOpen size="1.125rem" aria-hidden />
-              <strong>{base.name}</strong>
+            <button className="knowledge-card-main" type="button" onClick={() => setOpenedBase(base.id)}>
+              <div className="knowledge-card-header">
+                <span className="knowledge-card-icon" aria-hidden="true"><BookOpen size="1.125rem" strokeWidth={1.7} /></span>
+                <div className="knowledge-card-title">
+                  <strong title={base.name}>{base.name}</strong>
+                  {base.defaultOpen && <span className="knowledge-card-badge">{t('knowledge.defaultOpen')}</span>}
+                </div>
+              </div>
+              {base.description && <p className="knowledge-card-desc">{base.description}</p>}
             </button>
-            {base.description && <p>{base.description}</p>}
             <footer>
-              <span>{t('knowledge.documentCount', { count: base.documents })}{base.defaultOpen ? ` · ${t('knowledge.defaultOpen')}` : ''}</span>
+              <span>{t('knowledge.documentCount', { count: base.documents })}</span>
               <div className="knowledge-actions">
                 <Button variant="light" size="sm" aria-label={`${t('common.edit')} ${base.name}`} onPress={() => setEditor({ base })}>{t('common.edit')}</Button>
-                <Button variant="light" size="sm" aria-label={`${t('common.delete')} ${base.name}`} onPress={() => setDeleting(base)}>{t('common.delete')}</Button>
+                <Button variant="light" size="sm" className="knowledge-danger" aria-label={`${t('common.delete')} ${base.name}`} onPress={() => setDeleting(base)}>{t('common.delete')}</Button>
               </div>
             </footer>
           </li>)}
-        </ul>
+        </ul>}
       </>)}
 
       {data && settings && <KnowledgeSettingsDrawer api={api} settings={data.settings} providers={providers}

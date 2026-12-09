@@ -15,6 +15,14 @@ const limits = {
   contextBudget: [256, 24000],
 } as const;
 
+const DEFAULT_LOCAL_MODEL = 'BAAI/bge-small-zh-v1.5';
+
+function formatModelSize(bytes: number) {
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+  return `${Math.round(mb)} MB`;
+}
+
 export default function KnowledgeSettingsDrawer({ api, settings, providers, hasDocuments, onClose, onSaved }: {
   api: LoopraClient;
   settings: KnowledgeSettings;
@@ -28,6 +36,7 @@ export default function KnowledgeSettingsDrawer({ api, settings, providers, hasD
   const [numbers, setNumbers] = useState({ chunkSize: String(settings.chunkSize), chunkOverlap: String(settings.chunkOverlap),
     topK: String(settings.topK), contextBudget: String(settings.contextBudget) });
   const [busy, setBusy] = useState<'save' | 'test' | 'pull'>();
+  const [pullingModel, setPullingModel] = useState('');
   const [error, setError] = useState('');
   const [dimension, setDimension] = useState<number>();
   const [percent, setPercent] = useState(-1);
@@ -82,7 +91,9 @@ export default function KnowledgeSettingsDrawer({ api, settings, providers, hasD
     if (pull.current) return;
     const controller = new AbortController();
     pull.current = controller;
+    update({ model });
     setBusy('pull');
+    setPullingModel(model);
     setError('');
     setPercent(-1);
     try {
@@ -93,35 +104,61 @@ export default function KnowledgeSettingsDrawer({ api, settings, providers, hasD
       if (pull.current === controller) {
         pull.current = undefined;
         setBusy(undefined);
+        setPullingModel('');
         setModelRevision(revision => revision + 1);
       }
     }
   }
 
   return <Modal isOpen onClose={() => { if (!busy) onClose(); }} isDismissable={!busy} isKeyboardDismissDisabled={!!busy}
-    scrollBehavior="inside" classNames={{ base: 'app-dialog knowledge-drawer', wrapper: 'app-dialog-wrapper knowledge-drawer-wrapper', backdrop: 'modal-backdrop', closeButton: 'app-dialog-close' }}
+    placement="center" scrollBehavior="inside" classNames={{ base: 'app-dialog knowledge-settings-dialog', wrapper: 'app-dialog-wrapper', backdrop: 'modal-backdrop', closeButton: 'app-dialog-close' }}
     aria-label={t('knowledge.settings')}>
     <ModalContent>
       <ModalHeader className="app-dialog-header"><h2>{t('knowledge.settings')}</h2></ModalHeader>
       <ModalBody className="app-dialog-body knowledge-settings-body">
         <Tabs aria-label={t('knowledge.settings')} variant="underlined" disabledKeys={busy === 'pull' ? ['retrieval'] : []} classNames={{ tabList: 'knowledge-settings-tabs' }}>
           <Tab key="general" title={t('knowledge.general')}>
-            <SettingRow title={t('knowledge.enable')} description={t('knowledge.enableHelp')}>
-              <SettingSwitch label={t('knowledge.enable')} value={draft.enabled} disabled={!!busy} onChange={enabled => update({ enabled })} />
-            </SettingRow>
+            <div className="knowledge-settings-card">
+              <SettingRow title={t('knowledge.enable')} description={t('knowledge.enableHelp')}>
+                <SettingSwitch label={t('knowledge.enable')} value={draft.enabled} disabled={!!busy} onChange={enabled => update({ enabled })} />
+              </SettingRow>
+            </div>
             {draft.enabled && <div className="knowledge-fields">
               <SelectField label={t('knowledge.embeddingBackend')} value={backend} disabled={!!busy} onChange={value => update({
-                backend: value === 'remote' ? 'remote' : 'local', model: value === 'remote' ? '' : 'bge-m3', channelId: '',
+                backend: value === 'remote' ? 'remote' : 'local',
+                model: value === 'remote' ? '' : (local.data?.models[0]?.id ?? DEFAULT_LOCAL_MODEL),
+                channelId: '',
               })} options={[{ value: 'local', label: t('knowledge.localBackend') }, { value: 'remote', label: t('knowledge.remoteModel') }]} />
               {backend === 'remote' && <SelectField label={t('knowledge.channel')} value={draft.channelId} disabled={!!busy} onChange={channelId => update({ channelId })}
                 options={channels.map(channel => ({ value: channel.id, label: channel.name }))} />}
-              {backend === 'local' && <SelectField label={t('knowledge.localModel')} value={draft.model}
-                disabled={!!busy || local.loading || !local.data?.supported} onChange={model => update({ model })}
-                options={(local.data?.models ?? []).map(model => ({
-                  value: model.id,
-                  label: model.installed ? t('knowledge.modelInstalled', { model: model.id })
-                    : t('knowledge.modelMissing', { model: model.id, mb: Math.round(model.bytes / (1024 * 1024)) }),
-                }))} />}
+              {backend === 'local' && <div className="knowledge-model-field">
+                <span className="knowledge-model-label">{t('knowledge.localModel')}</span>
+                <div className="knowledge-model-list" role="radiogroup" aria-label={t('knowledge.localModel')}>
+                  {(local.data?.models ?? []).map(model => {
+                    const selected = draft.model === model.id;
+                    const downloadingThis = busy === 'pull' && pullingModel === model.id;
+                    const size = formatModelSize(model.bytes);
+                    return <div key={model.id} className="knowledge-model-card" data-selected={selected ? 'true' : undefined}>
+                      <button type="button" role="radio" aria-checked={selected} className="knowledge-model-select"
+                        disabled={!!busy || !local.data?.supported} onClick={() => update({ model: model.id })}>
+                        <strong className="knowledge-model-name">{model.id}</strong>
+                        <span className="knowledge-model-meta">
+                          {model.installed
+                            ? t('knowledge.modelMetaInstalled', { size })
+                            : t('knowledge.modelMetaMissing', { size })}
+                        </span>
+                      </button>
+                      {!model.installed && <Button size="sm" variant="bordered" className="knowledge-model-dl"
+                        isLoading={downloadingThis}
+                        isDisabled={!!busy || local.loading || !local.data?.supported}
+                        startContent={!downloadingThis ? <Download size=".875rem" aria-hidden /> : undefined}
+                        onPress={() => void downloadModel(model.id)}>
+                        {t('knowledge.pullModelShort')}
+                      </Button>}
+                    </div>;
+                  })}
+                </div>
+              </div>}
               {backend === 'remote' && <>
                 <Field label={t('knowledge.embeddingModel')} value={draft.model} onChange={model => update({ model })}
                   disabled={!!busy} placeholder="text-embedding-3-small" required />
@@ -133,18 +170,15 @@ export default function KnowledgeSettingsDrawer({ api, settings, providers, hasD
                 <Button size="sm" variant="light" isLoading={local.loading} isDisabled={!!busy}
                   onPress={() => setModelRevision(revision => revision + 1)}>{t('common.retry')}</Button>
               </div>}
-              {busy === 'pull' ? <div className="knowledge-actions">
+              {busy === 'pull' && <div className="knowledge-actions">
                 <Progress size="sm" color="default" className="knowledge-model-progress" label={t(percent < 0 ? 'knowledge.preparingRuntime' : 'knowledge.pullingModel')}
                   value={Math.max(0, percent)} isIndeterminate={percent < 0} showValueLabel={percent >= 0} />
                 <Button size="sm" variant="bordered" onPress={() => pull.current?.abort()}>{t('common.cancel')}</Button>
-              </div> : backend === 'local' && selectedLocal && !selectedLocal.installed && <div>
-                <Button size="sm" variant="bordered" isDisabled={!!busy || local.loading || !local.data?.supported} startContent={<Download size="1rem" aria-hidden />}
-                  onPress={() => void downloadModel(selectedLocal.id)}>{t('knowledge.pullModel')}</Button>
               </div>}
               <div className="knowledge-actions">
                 <Button size="sm" variant="bordered" isLoading={busy === 'test'} isDisabled={!!busy || invalidModel || invalidNumbers}
                   onPress={() => void submit('test')}>{t('knowledge.testModel')}</Button>
-                {dimension !== undefined && <span role="status">{t('knowledge.testPassed', { dimension })}</span>}
+                {dimension !== undefined && <span role="status" className="knowledge-test-ok">{t('knowledge.testPassed', { dimension })}</span>}
               </div>
             </div>}
           </Tab>
