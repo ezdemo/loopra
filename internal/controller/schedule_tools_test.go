@@ -266,6 +266,11 @@ func TestTurnRuntimeIncludesCurrentSessionIdentity(t *testing.T) {
 	if !strings.Contains(instruction, `sessionName 是 "loopra-current"`) || !strings.Contains(instruction, "不是智能体名称或会话标题") {
 		t.Fatalf("instruction missing session identity: %s", instruction)
 	}
+	sessionAt := strings.Index(instruction, `sessionName 是 "loopra-current"`)
+	memoryAt := strings.Index(instruction, "长期记忆：")
+	if memoryAt < 0 || sessionAt < memoryAt {
+		t.Fatalf("session identity should stay after the stable prompt prefix: %s", instruction)
+	}
 }
 
 func TestScheduleToolRejectsDisplayNameAndResolvesCurrentSession(t *testing.T) {
