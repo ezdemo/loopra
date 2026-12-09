@@ -20,7 +20,7 @@ const zh = ${JSON.stringify(zh)};
 const interpolate = (text, params) => text.replace(/\\{\\{(\\w+)\\}\\}/g, (_, key) => params?.[key] ?? '');
 const translate = (key, params) => interpolate(zh[key] ?? key, params);
 export function useTranslation() {
-  return { t: translate };
+  return { t: translate, i18n: { language: 'zh' } };
 }
 export default { t: translate };
 `);

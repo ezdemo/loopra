@@ -289,6 +289,7 @@ GET `/sources`；GET `/search`（keyword* 空格 AND）；POST `/sources`（`{do
 | 方法与路径 | 请求 | data |
 | --- | --- | --- |
 | GET / HEAD `/api/custom-agents` | 可选 `officePresets=1` | 智能体数组，按创建顺序。带参数时追加办公预置专家 |
+| GET / HEAD `/api/office-prompts` | — | 以智能体 ID 为键的对象，值为 `[{label,text,labelEn?,textEn?}]`。读取数据目录的 `office-prompts.json`，以其中每个 ID 的数组替换对应内置数组。空数组隐藏该专家的预设。配置无法读取或解析时返回 `office_prompts_load_failed` |
 | POST `/api/custom-agents` | `{name,instruction?,projectHash?,icon?,tools?,skills?,connectors?}` | 创建后的智能体 |
 | PUT `/api/custom-agents/{id}` | 同上（全量替换可编辑字段，保留 id/createdAt，更新 updatedAt） | 更新后的智能体；id 不存在返回失败 |
 | DELETE `/api/custom-agents/{id}` | — | 删除定义及 `~/.loopra/workspace/<id>` 全部会话；有运行中会话时拒绝且不改动 |

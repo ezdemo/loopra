@@ -434,7 +434,8 @@ code { background: var(--soft); padding: 0 0.3125rem; border-radius: var(--radiu
 
 .api-answer strong { font-weight: 650; }
 
-.chat-composer-area { position: relative; flex-shrink: 0; align-self: center; width: min(50rem, calc(100% - 2rem)); margin: 0 0 1rem; z-index: 10; }
+.office-home-scroll > .welcome-shell, .chat-composer-area { width: min(50rem, calc(100% - 2rem)); }
+.chat-composer-area { position: relative; flex-shrink: 0; align-self: center; margin: 0 0 1rem; z-index: 10; }
 
 .latest-button { position: absolute; bottom: calc(100% + 3.875rem); left: 50%; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: 0.4375rem; border: 1px solid var(--line); border-radius: 1.5rem; padding: 0.4375rem 0.875rem; font-size: 0.875rem; color: var(--secondary); background: var(--soft); box-shadow: 0 1px 0.3125rem #0000000a; }
 
@@ -1102,7 +1103,8 @@ kbd { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 1
 
   .api-answer h2 { font-size: 1.25rem; }
 
-  .chat-composer-area { width: calc(100% - 1.5rem); margin-bottom: 0.75rem; }
+  .office-home-scroll > .welcome-shell, .chat-composer-area { width: calc(100% - 1.5rem); }
+  .chat-composer-area { margin-bottom: 0.75rem; }
 
   .changes-panel, .changes-panel.wide { width: min(26.25rem, 90vw); flex-basis: auto; top: 0; }
 

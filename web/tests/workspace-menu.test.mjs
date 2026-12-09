@@ -36,6 +36,10 @@ const { createElement } = await import(${JSON.stringify(reactUrl)});
 const Icon = () => null;
 export const Check = Icon;
 export const ChevronDown = Icon;
+export const ChevronLeft = Icon;
+export const ChevronRight = Icon;
+export const CornerDownLeft = Icon;
+export const FileText = Icon;
 export const Bot = Icon;
 export const FolderClosed = Icon;
 export const FolderPlus = Icon;
@@ -43,6 +47,7 @@ export const MessageCircle = Icon;
 export const Keyboard = Icon;
 export const MessageCirclePlus = Icon;
 export const Plus = Icon;
+export const RefreshCw = Icon;
 export const UsersRound = Icon;
 `);
 const motionStub = dataUrl(`
@@ -75,11 +80,14 @@ const homeDependencies = {
 };
 const homeUrl = await sourceUrl('layout/HomeView.tsx', { ...homeDependencies, './AgentSwitcher': switcherUrl });
 const { default: HomeView } = await import(homeUrl);
+const nextUIStub = dataUrl('export const Button = null, Modal = null, ModalBody = null, ModalContent = null, ModalFooter = null, ModalHeader = null, Spinner = null;');
 const { OfficeHome } = await import(await sourceUrl('layout/OfficeWorkbench.tsx', {
   ...homeDependencies,
-  '@nextui-org/react': dataUrl('export const Button = null, Modal = null, ModalBody = null, ModalContent = null, ModalHeader = null;'),
+  '@nextui-org/react': nextUIStub,
+  '../components/RemoteControls': await sourceUrl('components/RemoteControls.tsx', { '@nextui-org/react': nextUIStub }),
   './office-workbench.css': dataUrl(''),
 }));
+const { appendPreset } = await import(await sourceUrl('composer.ts'));
 const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
 const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const appAst = ts.createSourceFile('App.tsx', appSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -139,35 +147,116 @@ async function mount(rect, viewportHeight, clip, overrides = {}) {
 
 const windowBounds = height => ({ top: 0, bottom: height });
 
-test('the office composer stays visible while loading experts and switching between them', async () => {
+test('office experts are directly selectable and show their own prompts without replacing the draft', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const experts = [{ id: 'writer', name: 'Writer' }, { id: 'reviewer', name: 'Reviewer' }, { id: 'custom', name: 'Custom' }];
+  const prompts = {
+    writer: Array.from({ length: 5 }, (_, index) => ({ label: `Writing task ${index + 1}`, text: `Draft ${index + 1}` })),
+    reviewer: [{ label: 'Proofread', text: 'Check my draft' }],
+  };
+  let resolvePrompts;
+  const response = new Promise(resolve => { resolvePrompts = resolve; });
+  const api = { request: async path => { assert.equal(path, '/office-prompts'); return response; } };
+  function OfficeDraft({ loading }) {
+    const [selected, setSelected] = useState(experts[0]);
+    const [draft, setDraft] = useState('Draft');
+    return createElement(OfficeHome, {
+      api, connected: !loading, selected: loading ? undefined : selected, experts: loading ? [] : experts, loading,
+      onSelect: id => setSelected(experts.find(expert => expert.id === id)),
+      onPrompt: text => setDraft(current => appendPreset(current, text)),
+    }, createElement('textarea', { key: selected.id, value: draft, readOnly: true }));
+  }
+  try {
+    await act(async () => root.render(createElement(OfficeDraft, { loading: true })));
+    const input = () => container.querySelector('textarea');
+    assert.equal(input()?.value, 'Draft');
+    assert.equal(container.querySelector('h1')?.textContent, 'Loopra');
+    assert.ok(container.querySelector('[role="status"]'));
+    const panel = container.querySelector('.office-home-panel');
+    const scroll = panel.closest('.office-home-scroll');
+    const composerArea = input().closest('.chat-composer-area');
+    assert.equal(scroll.nextElementSibling, composerArea);
+    const promptArea = panel.querySelector('.office-home-prompts');
+    const loadingPrompts = '[role="status"][aria-label="正在加载预制提示词"]';
+    assert.equal(promptArea.querySelectorAll(`${loadingPrompts} li`).length, 4);
+    await act(async () => root.render(createElement(OfficeDraft, { loading: false })));
+    assert.ok(promptArea.querySelector(loadingPrompts), 'keep the skeleton until the server responds');
+    await act(async () => resolvePrompts(prompts));
+    assert.equal(promptArea.querySelector(loadingPrompts), null);
+    const options = [...container.querySelectorAll('[role="group"] button')];
+    assert.deepEqual(options.map(option => option.textContent), ['Writer', 'Reviewer', 'Custom']);
+    const [writer, reviewer, custom] = options;
+    assert.equal(writer.getAttribute('aria-pressed'), 'true');
+    const promptButtons = () => [...container.querySelectorAll('button.office-prompt')];
+    const promptLabels = () => promptButtons().map(button => button.querySelector('strong').textContent);
+    const more = container.querySelector('.office-prompt-more');
+    assert.deepEqual(promptLabels(), ['Writing task 1', 'Writing task 2', 'Writing task 3', 'Writing task 4']);
+    assert.ok(promptArea.contains(more));
+    await act(async () => more.click());
+    assert.deepEqual(promptLabels(), ['Writing task 5']);
+    await act(async () => promptButtons()[0].click());
+    assert.equal(input().value, 'Draft\n\nDraft 5');
+    await act(async () => reviewer.click());
+    assert.equal(writer.getAttribute('aria-pressed'), 'false');
+    assert.equal(reviewer.getAttribute('aria-pressed'), 'true');
+    assert.equal(container.querySelectorAll('.office-prompts').length, 1);
+    assert.equal(container.querySelectorAll('textarea').length, 1);
+    assert.equal(input().closest('.chat-composer-area'), composerArea);
+    assert.equal(input().value, 'Draft\n\nDraft 5');
+    assert.deepEqual(promptLabels(), ['Proofread']);
+    assert.equal(container.querySelector('.office-prompt-more'), null);
+    await act(async () => promptButtons()[0].click());
+    assert.equal(input().value, 'Draft\n\nDraft 5\n\nCheck my draft');
+    await act(async () => custom.click());
+    assert.equal(container.querySelector('.office-home-panel'), panel);
+    assert.equal(panel.querySelector('.office-home-prompts'), promptArea);
+    assert.equal(promptArea.querySelector('.office-prompt-state strong')?.textContent, '暂无预制提示词');
+    assert.deepEqual(promptLabels(), []);
+    assert.equal(input().value, 'Draft\n\nDraft 5\n\nCheck my draft');
+    await act(async () => writer.click());
+    assert.equal(container.querySelectorAll('.office-prompts').length, 1);
+    assert.deepEqual(promptLabels(), ['Writing task 1', 'Writing task 2', 'Writing task 3', 'Writing task 4']);
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
+test('office expert navigation buttons appear only when the options overflow', async () => {
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
   const experts = [{ id: 'writer', name: 'Writer' }, { id: 'reviewer', name: 'Reviewer' }];
-  function OfficeDraft({ loading }) {
-    const [selected, setSelected] = useState(experts[0]);
-    const [open, setOpen] = useState(false);
-    return createElement(OfficeHome, {
-      selected: loading ? undefined : selected, experts: loading ? [] : experts, loading,
-      menuOpen: open, onToggleMenu: () => setOpen(value => !value),
-      onSelect: id => { setSelected(experts.find(expert => expert.id === id)); setOpen(false); },
-    }, createElement('textarea', { defaultValue: 'Draft' }));
-  }
+  const buttons = () => [...container.querySelectorAll('.office-expert-scroll')];
   try {
-    await act(async () => root.render(createElement(OfficeDraft, { loading: true })));
-    const input = container.querySelector('textarea');
-    assert.equal(input?.value, 'Draft');
-    assert.equal(container.querySelector('h1')?.textContent, 'Loopra');
-    await act(async () => root.render(createElement(OfficeDraft, { loading: false })));
-    const selector = container.querySelector('.welcome-switchers button');
-    assert.equal(selector?.textContent, 'Writer');
-    await act(async () => selector.click());
-    const reviewer = [...container.querySelectorAll('.workspace-menu-list button')].find(item => item.textContent === 'Reviewer');
-    await act(async () => reviewer.click());
-    assert.equal(selector.textContent, 'Reviewer');
-    assert.equal(selector.getAttribute('aria-expanded'), 'false');
-    assert.equal(container.querySelector('textarea'), input);
-    assert.equal(input.value, 'Draft');
+    await act(async () => root.render(createElement(OfficeHome, { experts, selected: experts[0], onSelect() {} })));
+    const picker = container.querySelector('.office-expert-picker');
+    const viewport = container.querySelector('.office-expert-viewport');
+    Object.defineProperty(picker, 'clientWidth', { value: 300, configurable: true });
+    Object.defineProperty(viewport, 'clientWidth', { get: () => buttons().length ? 220 : 300 });
+    Object.defineProperty(viewport, 'scrollWidth', { value: 300, configurable: true });
+    const updateScroll = () => viewport.dispatchEvent(new window.Event('scroll'));
+    await act(async () => updateScroll());
+    assert.equal(buttons().length, 0);
+
+    Object.defineProperty(viewport, 'scrollWidth', { value: 380, configurable: true });
+    viewport.scrollBy = ({ left }) => {
+      viewport.scrollLeft = Math.max(0, Math.min(viewport.scrollLeft + left, viewport.scrollWidth - viewport.clientWidth));
+      updateScroll();
+    };
+    await act(async () => updateScroll());
+    const [previous, next] = buttons();
+    assert.equal(previous.disabled, true);
+    assert.equal(next.disabled, false);
+    await act(async () => next.click());
+    assert.ok(viewport.scrollLeft > 0);
+    assert.equal(previous.disabled, false);
+    assert.equal(next.disabled, true);
+    await act(async () => previous.click());
+    assert.equal(viewport.scrollLeft, 0);
+
+    Object.defineProperty(picker, 'clientWidth', { value: 400 });
+    await act(async () => updateScroll());
+    assert.equal(buttons().length, 0);
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
 

@@ -1,0 +1,36 @@
+{
+  "agent_office_general": [
+    {"label":"资料速览","text":"请归纳附件的核心信息，列出关键事实、数据出处和需要确认的问题。","labelEn":"Summarize materials","textEn":"Summarize the attached materials. List key facts, their sources, and questions that still need answers."},
+    {"label":"起草邮件","text":"请根据我提供的背景起草一封邮件，写出主题、正文和希望收件人采取的行动。","labelEn":"Draft an email","textEn":"Draft an email from the context I provide. Include a subject, body, and the action I want the recipient to take."},
+    {"label":"整理待办","text":"请把这些记录转换成待办清单，按优先级排列，列出负责人和截止日期，未知信息标为待确认。","labelEn":"Organize tasks","textEn":"Turn these notes into a prioritized task list with owners and deadlines. Mark missing details for confirmation."},
+    {"label":"方案对比","text":"请用表格对比我提供的方案，列出各自的适用条件、成本、优缺点和需要进一步确认的假设。","labelEn":"Compare options","textEn":"Compare the options I provide in a table with fit, cost, advantages, drawbacks, and assumptions to verify."}
+  ],
+  "agent_office_writer": [
+    {"label":"快速写作","text":"请根据我提供的主题、受众和用途起草一版短稿，先说重点，再给具体细节。","labelEn":"Quick draft","textEn":"Write a short first draft based on my topic, audience, and purpose. Lead with the main point and follow with specifics."},
+    {"label":"深度写作","text":"请根据素材拟定文章结构，再展开成完整稿件，标出需要补证的事实和数据。","labelEn":"Long-form draft","textEn":"Create an outline from the source material, expand it into a full article, and flag facts or figures that need evidence."},
+    {"label":"标题拟定","text":"请给这篇稿件拟 5 个标题，覆盖信息型和问题型写法，并标出最贴合正文的一条。","labelEn":"Suggest headlines","textEn":"Suggest five headlines in a mix of descriptive and question formats. Highlight the one that best fits the article."},
+    {"label":"限定地域","text":"请围绕我指定的地区改写稿件，采用当地读者熟悉的表述，并标出需要核实的地名、政策和数据。","labelEn":"Adapt for a region","textEn":"Adapt this draft for the region I specify. Use familiar local wording and flag place names, policies, or figures to verify."},
+    {"label":"稿件润色","text":"请润色这篇稿件，保留事实和原意，简化长句和重复表达。","labelEn":"Polish a draft","textEn":"Polish this draft. Preserve the facts and meaning while simplifying long sentences and repetitive wording."},
+    {"label":"压缩篇幅","text":"请将这篇稿件压缩到我指定的字数，优先保留核心事实、重要数字和必要背景。","labelEn":"Shorten a draft","textEn":"Shorten this draft to my target length. Prioritize core facts, important figures, and essential context."},
+    {"label":"调整语气","text":"请按我指定的读者和语气改写这段文字，保留关键信息和行动要求。","labelEn":"Adjust the tone","textEn":"Rewrite this text for the audience and tone I specify. Keep the essential information and requested actions."},
+    {"label":"拟定提纲","text":"请根据我提供的主题拟定提纲，给出每节的核心论点和所需素材。","labelEn":"Outline an article","textEn":"Outline an article on my topic. Give the main argument and supporting material needed for each section."}
+  ],
+  "agent_office_reviewer": [
+    {"label":"文字校对","text":"请检查稿件中的错别字、标点、病句和用词不一致，逐条给出原文、修改建议和原因。","labelEn":"Proofread","textEn":"Check the draft for typos, punctuation, awkward sentences, and inconsistent terms. Quote each issue and propose a fix with a reason."},
+    {"label":"事实核对","text":"请对照我提供的参考资料核对稿件中的事实、数字和引文，标出不一致及无法核实的条目。","labelEn":"Check facts","textEn":"Verify facts, figures, and quotations against the references I provide. Flag discrepancies and claims you cannot verify."},
+    {"label":"版本对比","text":"请比较两版稿件，按主题列出新增、删除和实质改动，标出可能改变原意的地方。","labelEn":"Compare versions","textEn":"Compare the drafts. Group additions, removals, and substantive edits by topic, and flag changes that could alter the meaning."},
+    {"label":"相似段落比对","text":"请在我提供的参考资料中查找与稿件相似的片段，逐项给出原句、相似句和来源。","labelEn":"Find similar passages","textEn":"Look for passages similar to this draft in my reference materials. Pair each passage with its match and source."}
+  ],
+  "agent_office_meeting": [
+    {"label":"整理会议纪要","text":"请将会议记录整理为纪要，按议题列出讨论要点、决议和待确认事项。","labelEn":"Write meeting minutes","textEn":"Turn these meeting notes into minutes. Group key points, decisions, and open questions by agenda item."},
+    {"label":"提取行动项","text":"请从会议记录提取行动项，按任务、负责人、截止时间列成表格，缺失信息标为待确认。","labelEn":"Extract action items","textEn":"Extract action items into a table with tasks, owners, and deadlines. Mark missing details for confirmation."},
+    {"label":"拟定会议议程","text":"请根据我提供的会议目标拟定议程，为每个议题安排时间，列出所需材料和需要当场决定的问题。","labelEn":"Plan an agenda","textEn":"Build an agenda around my meeting goals. Allocate time and identify required materials and decisions for each topic."},
+    {"label":"起草会后跟进","text":"请根据会议记录起草一封跟进邮件，简要重申结论、分工和下一次同步的内容。","labelEn":"Draft a follow-up","textEn":"Draft a follow-up email summarizing decisions, ownership, and what the group should cover at the next check-in."}
+  ],
+  "agent_office_spreadsheet": [
+    {"label":"表格速览","text":"请概览附件中的工作表，说明字段、数据范围和可用的分析口径。","labelEn":"Summarize a workbook","textEn":"Summarize the attached workbook. Describe its sheets, columns, data coverage, and possible ways to analyze it."},
+    {"label":"数据清理","text":"请检查缺失值、重复行和格式异常，列出受影响的列与行，并给出处理建议。","labelEn":"Inspect data quality","textEn":"Look for missing values, duplicate rows, and formatting issues. Identify affected columns and rows and suggest fixes."},
+    {"label":"分组汇总","text":"请按我指定的字段汇总数据，提供可复制的结果表，并说明统计口径和空值处理方式。","labelEn":"Summarize by group","textEn":"Aggregate the data by the fields I specify. Provide a copyable table and explain the aggregation and treatment of missing values."},
+    {"label":"生成公式","text":"请根据我的计算目标写出可直接粘贴的表格公式，说明引用范围和空值、错误值的处理。","labelEn":"Write a formula","textEn":"Write a spreadsheet formula for my calculation goal. Explain the referenced ranges and how it handles blanks and errors."}
+  ]
+}

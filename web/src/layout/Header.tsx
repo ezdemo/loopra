@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next';
-import type { ReactNode } from 'react';
 import { ArrowLeft, Check, ChevronDown, Copy, Download, FileCode2, FolderClosed, GitBranch, MessageCirclePlus, MoreHorizontal, PanelLeft, PanelRight, ScrollText, SquareTerminal, Trash2 } from 'lucide-react';
 import { IconButton, LoadingSkeleton } from '../components/ui';
 import { Popup } from '../components/Motion';
@@ -16,7 +15,6 @@ export type HeaderProps = {
   officeMode?: boolean;
   panelAvailable?: boolean;
   workspaceActions?: boolean;
-  modeSwitch: ReactNode;
   returnToChat?: { label: string; onClick: () => void };
   workspaceName: string;
   session?: Session;
@@ -101,7 +99,6 @@ export default function Header(p: HeaderProps) {
     <div className="header-drag" aria-hidden="true" />
     </div>
     <DesktopHeaderActions>
-      {p.modeSwitch}
       {!version && !desktop?.currentVersion && backend.status === 'connecting' ? <div className="header-version-loading" role="status" aria-label={t('header.loadingVersion')}><LoadingSkeleton className="skeleton-version" /></div> : <button type="button" className={`app-version${updateText ? ' has-update' : ''}`}
         title={updateTitle}
         aria-label={updateTitle}
