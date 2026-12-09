@@ -652,10 +652,23 @@ func TestMcpExportServesRealTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	exportedNames := map[string]bool{}
 	for _, exported := range full.Tools {
+		exportedNames[exported.Name] = true
 		if exported.Name == "checklist_update" {
 			t.Fatalf("checklist_update leaked into MCP export: %v", full.Tools)
 		}
+	}
+	if !exportedNames["schedule_list"] || !exportedNames["schedule"] {
+		t.Fatalf("schedule tools missing from MCP export: %v", exportedNames)
+	}
+	schedules, err := all.CallTool(ctx, &mcp.CallToolParams{Name: "schedule_list", Arguments: map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = json.Marshal(schedules)
+	if schedules.IsError || !bytes.Contains(raw, []byte("workspaceHash")) {
+		t.Fatalf("schedule_list MCP call = %s", raw)
 	}
 	req, _ := http.NewRequest("POST", ts.URL+"/mcp", strings.NewReader(`{}`))
 	resp, err := ts.Client().Do(req)
