@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Chip, Input, Switch, Textarea, Tooltip } from '@nextui-org/react';
-import { ArrowLeft, ArrowUp, BookOpen, Check, ChevronRight, CircleHelp, FileText, FolderClosed, ListChecks, Paperclip, Pencil, Play, Plug, Plus, RefreshCw, Search, Settings2, ShieldAlert, ShieldCheck, Sparkles, Square, SquareTerminal, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, BookOpen, Check, ChevronRight, CircleHelp, FileText, FolderClosed, LibraryBig, ListChecks, Paperclip, Pencil, Play, Plug, Plus, RefreshCw, Search, Settings2, ShieldAlert, ShieldCheck, Sparkles, Square, SquareTerminal, Trash2, X } from 'lucide-react';
 import { acpSlashCommands, appendPreset, attachmentViews, estimateContext, formatTokenSpeed, formatTokens, getModelCatalog, initialPresets, localSlashCommands, mergeSlashCommands, presetPayload, presetsFromServer, serverSlashCommands, HistoryTokenEstimator } from '../composer';
 import type { ComposerContext, ComposerOptions, LiveSpeed, PromptPreset, QueuedMessage, ServerCommand, ServerSkill, ServerPreset, SlashCommand } from '../composer';
 import { contextFromUsage, contextPartPercent, FOLD_THRESHOLD_RATIO, foldThreshold, formatUsageCost, usagePath, type UsageDTO } from '../usage';
@@ -16,6 +16,9 @@ import type { PetStore } from '../usePets';
 import ModelReasoningSelector from './ModelReasoningSelector';
 import AgentConfigControls from './AgentConfigControls';
 import AgentMcpControls from './AgentMcpControls';
+import KnowledgePicker from './KnowledgePicker';
+import { useRemote } from './RemoteControls';
+import { knowledgePath, type KnowledgeOverview } from '../knowledge';
 import { agentOptionDescription, agentOptionLabel, configValue, findAgentOption, isDangerousAgentMode, type AgentConfigState } from '../agent-config';
 import { useMenuPlacement } from '../layout/menu-placement';
 import ComposerQueue from './ComposerQueue';
@@ -52,11 +55,13 @@ type Props = {
   onNew: () => void; onTerminal: () => void; onManage: () => void; notify: (text: string) => void;
   onExport: () => void; onSessions: () => void;
   onOpenConnectors?: () => void;
+  onOpenKnowledge?: () => void;
+  knowledgeOpen?: boolean;
   onClear: () => void;
   /** Fires whenever the composer's height changes, so the chat pane can stay pinned. */
   onInputResize?: () => void;
 };
-export type ComposerMenu = 'model-settings' | 'tools' | 'projects' | 'skills' | 'permission' | 'presets' | 'context' | 'more' | 'mcp';
+export type ComposerMenu = 'model-settings' | 'tools' | 'projects' | 'skills' | 'permission' | 'presets' | 'context' | 'more' | 'mcp' | 'knowledge';
 
 function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
   return <Switch size="sm" aria-label={label} isSelected={value} onValueChange={onChange} classNames={{ label: 'sr-only' }}>{label}</Switch>;
@@ -85,6 +90,13 @@ export default function Composer(props: Props) {
   const commandScope = JSON.stringify([props.agentId, props.workspaceHash, props.sessionName]);
   const { menu, onMenuChange } = props;
   const menuOpen = !!menu || !!props.otherMenuOpen;
+  const showKnowledge = !external && !!props.onOpenKnowledge;
+  const [knowledgeRevision, setKnowledgeRevision] = useState(0);
+  const knowledge = useRemote<KnowledgeOverview>(props.api, showKnowledge && props.connected && !props.knowledgeOpen ? knowledgePath : null, knowledgeRevision);
+  const selectedKnowledgeIds = showKnowledge
+    ? context.knowledgeBaseIds ?? knowledge.data?.bases.filter(base => base.defaultOpen && base.ready > 0).map(base => base.id) ?? []
+    : [];
+  const setKnowledgeSelection = (knowledgeBaseIds: string[] | undefined) => onContext({ ...context, knowledgeBaseIds });
   const [query, setQuery] = useState('');
   const [presets, setPresets] = useLocalState<PromptPreset[]>('prompt-presets', initialPresets);
   const [editing, setEditing] = useState<PromptPreset | null>(null);
@@ -566,12 +578,13 @@ export default function Composer(props: Props) {
     setPresets(next); persistPresets(next);
     setEditing(null); notify('常用要求已保存');
   }
-  const menuTitles: Record<Exclude<ComposerMenu, 'more'>, string> = { 'model-settings': t('composer.menu.modelSettings'), tools: t('composer.menu.tools'), projects: t('composer.menu.projects'), skills: t('composer.menu.skills'), permission: t('composer.menu.permission'), presets: t('composer.menu.presets'), context: t('composer.menu.context'), mcp: t(external ? 'composer.menu.mcpPassthrough' : 'composer.menu.mcp') };
+  const menuTitles: Record<Exclude<ComposerMenu, 'more'>, string> = { 'model-settings': t('composer.menu.modelSettings'), tools: t('composer.menu.tools'), projects: t('composer.menu.projects'), skills: t('composer.menu.skills'), permission: t('composer.menu.permission'), presets: t('composer.menu.presets'), context: t('composer.menu.context'), mcp: t(external ? 'composer.menu.mcpPassthrough' : 'composer.menu.mcp'), knowledge: t('knowledge.attach') };
   const mcpButtonLabel = t(external ? 'composer.manageMcpPassthrough' : 'composer.manageMcp');
   // Legacy ChatInput split context into image thumbnails and file chips with sizes.
   const { images: contextImages, files: contextFiles } = attachmentViews(context, pasteChars);
   const removeAttachment = (name: string) => onContext({ ...context, files: context.files.filter(item => item !== name), attachments: context.attachments?.filter(file => file.name !== name) });
-  const hasContext = contextImages.length > 0 || context.projects.length > 0 || context.skills.length > 0 || contextFiles.length > 0;
+  const hasContext = contextImages.length > 0 || context.projects.length > 0 || context.skills.length > 0 || contextFiles.length > 0 || selectedKnowledgeIds.length > 0;
+  const knowledgeLabel = selectedKnowledgeIds.length ? t('knowledge.attachCount', { count: selectedKnowledgeIds.length }) : t('knowledge.attach');
 
   return <>
     <ComposerQueue key={`${props.workspaceHash}/${props.sessionName || ''}`} queue={props.queue} onRemove={props.onRemoveQueued} onGuide={props.onGuideQueued}
@@ -607,8 +620,16 @@ export default function Composer(props: Props) {
         endContent={<button className="context-chip-remove" aria-label={t('composer.removeAttachment', { name: file.name })} onClick={() => removeAttachment(file.name)}><X size="0.75rem" /></button>}>
         {file.name}{file.chars != null ? <small className="context-chip-size">{t('composer.characters', { value: file.chars.toLocaleString() })}</small> : file.size != null ? <small className="context-chip-size">{formatFileSize(file.size)}</small> : null}
       </Chip>)}
+      {selectedKnowledgeIds.map(id => {
+        const name = knowledge.data?.bases.find(base => base.id === id)?.name ?? t('knowledge.unavailableBase');
+        return <Chip size="sm" variant="flat" key={`knowledge:${id}`} classNames={{ base: 'context-chip' }} title={name}
+          startContent={<LibraryBig size="0.8125rem" aria-hidden />}
+          endContent={<button type="button" className="context-chip-remove" aria-label={t('knowledge.removeBase', { name })}
+            onClick={() => { setKnowledgeSelection(selectedKnowledgeIds.filter(baseId => baseId !== id)); focusInput(); }}><X size="0.75rem" aria-hidden /></button>}>{name}</Chip>;
+      })}
       {planActive && agentPlan && <Chip size="sm" variant="flat" color="primary" startContent={<ListChecks size="0.8125rem" />} endContent={<button className="context-chip-remove" aria-label={t('composer.exitPlanMode')} disabled={agentBusy} onClick={() => changeAgent(agentPlan.id, planOff)}><X size="0.75rem" /></button>}>{t('composer.planMode')}</Chip>}
-      {hasContext && <button type="button" className="context-clear-all" onClick={() => onContext({ ...context, projects: [], skills: [], files: [], attachments: [] })}>{t('composer.clearAll')}</button>}
+      {hasContext && <button type="button" className="context-clear-all" onClick={() => onContext({ ...context, projects: [], skills: [], files: [], attachments: [],
+        ...(selectedKnowledgeIds.length ? { knowledgeBaseIds: [] } : {}) })}>{t('composer.clearAll')}</button>}
     </div>
     <textarea ref={inputRef} aria-label={t('composer.inputMessage')} placeholder={props.office || chatMode ? t('composer.placeholderChat') : t('composer.placeholderWorkspace')} value={draft}
       onChange={event => { onDraft(event.target.value); setSuggestionIndex(0); setDismissedDraft(null); }}
@@ -636,6 +657,13 @@ export default function Composer(props: Props) {
         {props.history.length > 0 && <Tooltip content={draft.trim() ? t('composer.clearDraftFirst') : t('composer.continueGeneration')} delay={600}><Button isIconOnly variant="light" className="composer-icon continue-button" aria-label={t('composer.continueGeneration')} isDisabled={agentBusy || props.busy || !!draft.trim()} onPress={props.onContinue}><Play size="1rem" /></Button></Tooltip>}
         {!chatMode && <Tooltip content={menuTitles.projects} delay={600}><Button isIconOnly variant="light" className={`composer-icon ${menu === 'projects' ? 'is-active' : ''}`} aria-label={menuTitles.projects} aria-haspopup="dialog" aria-expanded={menu === 'projects'} onPress={() => open('projects')}><FolderClosed size="1rem" /></Button></Tooltip>}
         {(!chatMode || props.officeConnectors) && <Tooltip content={mcpButtonLabel} delay={600}><Button isIconOnly variant="light" className={`composer-icon ${menu === 'mcp' ? 'is-active' : ''}`} aria-label={mcpButtonLabel} aria-haspopup="dialog" aria-expanded={menu === 'mcp'} onPress={() => open('mcp')}><Plug size="1rem" /></Button></Tooltip>}
+        {showKnowledge && <Tooltip content={knowledgeLabel} delay={600}>
+          <Button isIconOnly variant="light" className={`composer-icon composer-knowledge-button ${menu === 'knowledge' || selectedKnowledgeIds.length ? 'is-active' : ''}`}
+            aria-label={knowledgeLabel} aria-expanded={menu === 'knowledge'} onPress={() => open('knowledge')}>
+            <LibraryBig size="1rem" aria-hidden />
+            {selectedKnowledgeIds.length > 0 && <span className="composer-knowledge-count" aria-hidden>{selectedKnowledgeIds.length}</span>}
+          </Button>
+        </Tooltip>}
       </div>
       <div className={`composer-right ${agentOptions ? 'has-agent-config' : ''}`}>
         <Tooltip content={t('composer.contextUsage', { percent: usagePercent })} delay={600}><Button isIconOnly variant="light" aria-label={t('composer.viewContextUsage')} aria-expanded={menu === 'context'} className="composer-icon usage-button" onPress={() => open('context')}><span className="usage-ring" style={{ '--usage': `${usage.windowKnown === false ? 0 : Math.max(usage.percent, 4)}%` } as CSSProperties} /></Button></Tooltip>
@@ -655,7 +683,7 @@ export default function Composer(props: Props) {
     <Popup open={menu === 'more' && hasMoreAgentOptions} className="composer-popover popover-right popover-more">
       {props.agentConfig && <AgentConfigControls id={morePanelId} state={props.agentConfig} options={otherAgentOptions} onClose={closeMore} />}
     </Popup>
-    <Popup open={!!menu && menu !== 'model-settings' && menu !== 'more'} className={`composer-popover ${['tools', 'projects', 'skills', 'permission', 'presets', 'mcp'].includes(menu || '') ? 'popover-left' : 'popover-right'} popover-${menu}`}>
+    <Popup open={!!menu && menu !== 'model-settings' && menu !== 'more'} className={`composer-popover ${['tools', 'projects', 'skills', 'permission', 'presets', 'mcp', 'knowledge'].includes(menu || '') ? 'popover-left' : 'popover-right'} popover-${menu}`}>
       {menu && menu !== 'more' && <section role="dialog" aria-label={menuTitles[menu]}>
         <div className="composer-popover-header">
           <div>{menu === 'skills' && <Button isIconOnly size="sm" variant="light" aria-label={t('composer.backToInputTools')} onPress={() => open('tools')}><ArrowLeft size="1rem" /></Button>}<strong>{menuTitles[menu]}</strong></div>
@@ -699,6 +727,10 @@ export default function Composer(props: Props) {
           sessionName={props.sessionName} customAgentId={props.customAgentId} draftOverrides={context.connectors}
           onDraftToggle={(id, enabled) => onContext({ ...context, connectors: { ...context.connectors, [id]: enabled } })}
           onManage={props.onOpenConnectors ? () => { close(); props.onOpenConnectors?.(); } : undefined} />}
+
+        {menu === 'knowledge' && showKnowledge && <KnowledgePicker remote={knowledge} connected={props.connected} selected={selectedKnowledgeIds}
+          usingDefaults={context.knowledgeBaseIds === undefined} onSelect={setKnowledgeSelection} onRetry={() => setKnowledgeRevision(prev => prev + 1)}
+          onManage={() => { close(); props.onOpenKnowledge?.(); }} />}
 
         {menu === 'presets' && <>
           {editing ? <form className="preset-form" onSubmit={event => { event.preventDefault(); savePreset(); }}><Input autoFocus size="sm" variant="bordered" label={t('composer.presetName')} aria-label={t('composer.presetNameAria')} maxLength={24} value={editing.name} onValueChange={name => setEditing({ ...editing, name })} /><Textarea variant="bordered" size="sm" label={t('composer.presetContent')} aria-label={t('composer.presetContentAria')} minRows={3} maxRows={5} maxLength={500} value={editing.text} onValueChange={text => setEditing({ ...editing, text })} /><div><Button size="sm" variant="light" onPress={() => setEditing(null)}>{t('common.cancel')}</Button><Button size="sm" color="primary" type="submit" isDisabled={!editing.name.trim() || !editing.text.trim()}>{t('common.save')}</Button></div></form>

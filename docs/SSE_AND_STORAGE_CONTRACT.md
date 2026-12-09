@@ -44,6 +44,8 @@
 
 半异步工具沿用上述事件：`running` 回执不发终态 `tool_result`，先按原调用 ID 发一次 `tool_update{async:true,status:"running"}`，真实完成时按原调用 ID 上报一次 `tool_result`；`complete` / `done` 等待待处理结果送回 Loop。`tool_stop(call_id)` 是当前轮次内的模型工具，只取消指定后台调用（`stopping` / `not_running`），其终态同样走原调用的 `tool_result`；工作台「后台任务」只展示仍在运行的后台工具。JSONL 为回执增加 `tool_status:"running"`，晚到结果追加 `async_tool_result:true` 的 tool 行与真实 ADK 通知事件，前端更新原条目而不新增用户气泡。查询、取消和恢复细节见[半异步工具契约](ASYNC_TOOLS.md)。
 
+Native 的 `search_knowledge` 沿用 `tool_result`。其 `result` 为 `{sources:[{baseId,base,documentId,document,chunk,text,score}],message?}` 序列化后的字符串。JSONL 的工具结果保留同一结构，工作台可从历史记录恢复来源与正文片段。
+
 ### 1.3 用量与速率
 
 | type | data JSON |

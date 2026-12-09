@@ -219,7 +219,7 @@ test('new conversation discards an earlier prepared draft after session settings
     lastScrollTop: { current: 10 }, setTimeout: () => {}, setAgentDraftRevision: () => {},
   });
   for (const name of ['selectMainTab', 'setActiveId', 'setWorkspace', 'setChanges', 'setDraft', 'setHistoryState',
-    'setComposerContext', 'setLiveSpeed', 'setMenu', 'setShowScrollBtn', 'setSkillsOpen', 'setSchedulesOpen', 'setBotsOpen', 'setPluginPage']) env[name] = () => {};
+    'setComposerContext', 'setLiveSpeed', 'setMenu', 'setShowScrollBtn', 'setSkillsOpen', 'setSchedulesOpen', 'setBotsOpen', 'setPluginPage', 'setKnowledgeOpen']) env[name] = () => {};
   env.setSettingsOpen = open => { settingsOpen = open; };
   env.setExpertsOpen = open => { expertsOpen = open; };
   env.closeSurface = callback('closeSurface', env);

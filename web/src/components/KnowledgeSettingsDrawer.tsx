@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState } from 'react';
+import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Progress, Tab, Tabs } from '@nextui-org/react';
+import { Download } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { LoopraClient } from '../backend';
+import type { Provider } from '../lib';
+import { knowledgeLocalModelsPath, type KnowledgeLocalModels, type KnowledgeSettings } from '../knowledge';
+import { errorText, useRemote } from './RemoteControls';
+import { Field, SelectField, SettingRow, SettingSwitch } from './SettingControls';
+
+const limits = {
+  chunkSize: [256, 4096],
+  chunkOverlap: [0, 2048],
+  topK: [1, 20],
+  contextBudget: [256, 24000],
+} as const;
+
+export default function KnowledgeSettingsDrawer({ api, settings, providers, hasDocuments, onClose, onSaved }: {
+  api: LoopraClient;
+  settings: KnowledgeSettings;
+  providers: Provider[];
+  hasDocuments: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(settings);
+  const [numbers, setNumbers] = useState({ chunkSize: String(settings.chunkSize), chunkOverlap: String(settings.chunkOverlap),
+    topK: String(settings.topK), contextBudget: String(settings.contextBudget) });
+  const [busy, setBusy] = useState<'save' | 'test' | 'pull'>();
+  const [error, setError] = useState('');
+  const [dimension, setDimension] = useState<number>();
+  const [percent, setPercent] = useState(-1);
+  const [modelRevision, setModelRevision] = useState(0);
+  const pull = useRef<AbortController>();
+  useEffect(() => () => {
+    const controller = pull.current;
+    pull.current = undefined;
+    controller?.abort();
+  }, []);
+  const backend = draft.backend;
+  const local = useRemote<KnowledgeLocalModels>(api, draft.enabled && backend === 'local' ? knowledgeLocalModelsPath : null, modelRevision, true);
+  const selectedLocal = local.data?.models.find(model => draft.model === model.id);
+  const channels = providers.filter(provider => provider.enabled !== false && provider.type !== 'anthropic' && provider.baseUrl);
+  const invalidModel = backend === 'local' ? !selectedLocal?.installed : !draft.model.trim() || !channels.some(channel => channel.id === draft.channelId);
+  const invalidNumbers = (Object.keys(limits) as (keyof typeof limits)[]).some(key => {
+    const [min, max] = limits[key];
+    const value = Number(numbers[key]);
+    return !numbers[key].trim() || !Number.isInteger(value) || value < min || value > max;
+  }) || Number(numbers.chunkOverlap) > Number(numbers.chunkSize) / 2;
+  const payload = { ...draft, chunkSize: Number(numbers.chunkSize), chunkOverlap: Number(numbers.chunkOverlap),
+    topK: Number(numbers.topK), contextBudget: Number(numbers.contextBudget) };
+  const invalidatesIndex = draft.backend !== settings.backend || draft.channelId !== settings.channelId || draft.model.trim() !== settings.model ||
+    payload.chunkSize !== settings.chunkSize || payload.chunkOverlap !== settings.chunkOverlap;
+
+  function update(patch: Partial<KnowledgeSettings>) {
+    setDraft(current => ({ ...current, ...patch }));
+    setDimension(undefined);
+    setError('');
+  }
+
+  async function submit(action: 'save' | 'test') {
+    setBusy(action);
+    setError('');
+    try {
+      if (action === 'save') {
+        await api.request('/knowledge/settings', 'PUT', payload);
+        onSaved();
+        onClose();
+      } else {
+        setDimension(undefined);
+        setDimension(await api.request<number>('/knowledge/test-model', 'POST', payload));
+      }
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(undefined);
+    }
+  }
+
+  async function downloadModel(model: string) {
+    if (pull.current) return;
+    const controller = new AbortController();
+    pull.current = controller;
+    setBusy('pull');
+    setError('');
+    setPercent(-1);
+    try {
+      await api.pullKnowledgeModel(model, setPercent, controller.signal);
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(errorText(cause));
+    } finally {
+      if (pull.current === controller) {
+        pull.current = undefined;
+        setBusy(undefined);
+        setModelRevision(revision => revision + 1);
+      }
+    }
+  }
+
+  return <Modal isOpen onClose={() => { if (!busy) onClose(); }} isDismissable={!busy} isKeyboardDismissDisabled={!!busy}
+    scrollBehavior="inside" classNames={{ base: 'app-dialog knowledge-drawer', wrapper: 'app-dialog-wrapper knowledge-drawer-wrapper', backdrop: 'modal-backdrop', closeButton: 'app-dialog-close' }}
+    aria-label={t('knowledge.settings')}>
+    <ModalContent>
+      <ModalHeader className="app-dialog-header"><h2>{t('knowledge.settings')}</h2></ModalHeader>
+      <ModalBody className="app-dialog-body knowledge-settings-body">
+        <Tabs aria-label={t('knowledge.settings')} variant="underlined" disabledKeys={busy === 'pull' ? ['retrieval'] : []} classNames={{ tabList: 'knowledge-settings-tabs' }}>
+          <Tab key="general" title={t('knowledge.general')}>
+            <SettingRow title={t('knowledge.enable')} description={t('knowledge.enableHelp')}>
+              <SettingSwitch label={t('knowledge.enable')} value={draft.enabled} disabled={!!busy} onChange={enabled => update({ enabled })} />
+            </SettingRow>
+            {draft.enabled && <div className="knowledge-fields">
+              <SelectField label={t('knowledge.embeddingBackend')} value={backend} disabled={!!busy} onChange={value => update({
+                backend: value === 'remote' ? 'remote' : 'local', model: value === 'remote' ? '' : 'bge-m3', channelId: '',
+              })} options={[{ value: 'local', label: t('knowledge.localBackend') }, { value: 'remote', label: t('knowledge.remoteModel') }]} />
+              {backend === 'remote' && <SelectField label={t('knowledge.channel')} value={draft.channelId} disabled={!!busy} onChange={channelId => update({ channelId })}
+                options={channels.map(channel => ({ value: channel.id, label: channel.name }))} />}
+              {backend === 'local' && <SelectField label={t('knowledge.localModel')} value={draft.model}
+                disabled={!!busy || local.loading || !local.data?.supported} onChange={model => update({ model })}
+                options={(local.data?.models ?? []).map(model => ({
+                  value: model.id,
+                  label: model.installed ? t('knowledge.modelInstalled', { model: model.id })
+                    : t('knowledge.modelMissing', { model: model.id, mb: Math.round(model.bytes / (1024 * 1024)) }),
+                }))} />}
+              {backend === 'remote' && <>
+                <Field label={t('knowledge.embeddingModel')} value={draft.model} onChange={model => update({ model })}
+                  disabled={!!busy} placeholder="text-embedding-3-small" required />
+                <p className="knowledge-hint">{t('knowledge.remoteHelp')}</p>
+              </>}
+              {backend === 'local' && local.data?.supported === false && <p role="status" className="knowledge-hint">{t('knowledge.localUnsupported')}</p>}
+              {backend === 'local' && local.error && <div className="knowledge-actions">
+                <p role="alert" className="settings-error">{local.error}</p>
+                <Button size="sm" variant="light" isLoading={local.loading} isDisabled={!!busy}
+                  onPress={() => setModelRevision(revision => revision + 1)}>{t('common.retry')}</Button>
+              </div>}
+              {busy === 'pull' ? <div className="knowledge-actions">
+                <Progress size="sm" color="default" className="knowledge-model-progress" label={t(percent < 0 ? 'knowledge.preparingRuntime' : 'knowledge.pullingModel')}
+                  value={Math.max(0, percent)} isIndeterminate={percent < 0} showValueLabel={percent >= 0} />
+                <Button size="sm" variant="bordered" onPress={() => pull.current?.abort()}>{t('common.cancel')}</Button>
+              </div> : backend === 'local' && selectedLocal && !selectedLocal.installed && <div>
+                <Button size="sm" variant="bordered" isDisabled={!!busy || local.loading || !local.data?.supported} startContent={<Download size="1rem" aria-hidden />}
+                  onPress={() => void downloadModel(selectedLocal.id)}>{t('knowledge.pullModel')}</Button>
+              </div>}
+              <div className="knowledge-actions">
+                <Button size="sm" variant="bordered" isLoading={busy === 'test'} isDisabled={!!busy || invalidModel || invalidNumbers}
+                  onPress={() => void submit('test')}>{t('knowledge.testModel')}</Button>
+                {dimension !== undefined && <span role="status">{t('knowledge.testPassed', { dimension })}</span>}
+              </div>
+            </div>}
+          </Tab>
+          <Tab key="retrieval" title={t('knowledge.retrieval')}>
+            <div className="knowledge-field-grid">
+              {(Object.keys(limits) as (keyof typeof limits)[]).map(key => <Field key={key} label={t(`knowledge.${key}`)} type="number"
+                min={limits[key][0]} max={limits[key][1]} step={1} value={numbers[key]}
+                onChange={value => { setError(''); setNumbers(current => ({ ...current, [key]: value })); }} />)}
+            </div>
+            <p className="knowledge-hint">{t('knowledge.rangeHelp')}</p>
+          </Tab>
+        </Tabs>
+        {hasDocuments && invalidatesIndex && <p role="status" className="knowledge-hint">{t('knowledge.reindexHelp')}</p>}
+        {error && <p className="settings-error" role="alert">{error}</p>}
+      </ModalBody>
+      <ModalFooter className="app-dialog-footer">
+        <Button variant="bordered" size="sm" isDisabled={!!busy} onPress={onClose}>{t('common.cancel')}</Button>
+        <Button className="knowledge-primary" size="sm" isLoading={busy === 'save'} isDisabled={!!busy || invalidNumbers || (draft.enabled && invalidModel)}
+          onPress={() => void submit('save')}>{t('common.save')}</Button>
+      </ModalFooter>
+    </ModalContent>
+  </Modal>;
+}

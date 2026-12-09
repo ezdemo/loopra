@@ -45,6 +45,8 @@ type chatRequest struct {
 	// Connectors 为首条消息携带会话级连接器开关（新会话尚无
 	// .meta 可写），在构建本轮工具前并入 meta["connectors"]。
 	Connectors map[string]bool `json:"connectors,omitempty"`
+	// nil 使用实例默认开启的知识库，空数组跳过本轮检索。
+	KnowledgeBaseIDs []string `json:"knowledgeBaseIds"`
 }
 
 // chatStreamHandler 实现 POST /api/chat/stream：流建立前的校验通过 HTTP 状态码返回，

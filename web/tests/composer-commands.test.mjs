@@ -42,13 +42,15 @@ const iconNames = [...new Set([...[composerSource, selectorSource].join('\n').ma
 const icons = dataUrl([...iconNames, 'Brain', 'Bot'].map(name => `export const ${name}=()=>null;`).join('\n'));
 const nextui = dataUrl(`
 const { createElement, forwardRef } = await import(${JSON.stringify(reactUrl)});
-export const Button = forwardRef(({children, onPress, isDisabled, isIconOnly, variant, color, size, className, ...props}, ref) =>
-  createElement('button', {type:'button', ref, className, disabled:isDisabled, onClick:onPress, ...props}, children));
-export const Chip = ({children}) => createElement('span', null, children);
+export const Button = forwardRef(({children, onPress, isDisabled, isIconOnly, variant, color, size, className, startContent, ...props}, ref) =>
+  createElement('button', {type:'button', ref, className, disabled:isDisabled, onClick:onPress, ...props}, startContent, children));
+export const Chip = ({children, title, classNames, startContent, endContent}) => createElement('span', {title, className:classNames?.base}, startContent, children, endContent);
 export const Tooltip = ({children}) => children;
 export const Input = ({value, onValueChange, 'aria-label':label, autoFocus, isDisabled}) => createElement('input', {value, autoFocus, disabled:isDisabled, 'aria-label':label, onChange:event=>onValueChange(event.target.value)});
 export const Slider = ({value, className}) => createElement('div', {className, 'data-value':value});
 export const Switch = ({isSelected, isDisabled, onValueChange, 'aria-label':label, 'aria-labelledby':labelId}) => createElement('input', {type:'checkbox', checked:isSelected, disabled:isDisabled, 'aria-label':label, 'aria-labelledby':labelId, onChange:event=>onValueChange(event.target.checked)});
+export const Checkbox = ({isSelected, onValueChange, children}) => createElement('label', null,
+  createElement('input', {type:'checkbox', checked:isSelected, onChange:event=>onValueChange(event.target.checked)}), children);
 export const Textarea = () => null, Spinner = () => null;
 export const Modal = () => null, ModalBody = () => null, ModalContent = () => null, ModalFooter = () => null, ModalHeader = () => null;
 `);
@@ -75,9 +77,10 @@ const agentIcon = await sourceUrl('components/AgentIcon.tsx', {
   '../custom-agents': dataUrl(`export const isAgentIconImage = icon => icon.startsWith('data:image/');`),
 });
 const selector = await sourceUrl('components/ModelReasoningSelector.tsx', { ...selectorDependencies, './ReasoningControl': reasoning, './AgentIcon': agentIcon });
+const remoteControls = await sourceUrl('components/RemoteControls.tsx', { '@nextui-org/react': nextui });
 const mcpControls = await sourceUrl('components/AgentMcpControls.tsx', {
   '@nextui-org/react': nextui, 'lucide-react': icons,
-  './RemoteControls': await sourceUrl('components/RemoteControls.tsx', { '@nextui-org/react': nextui }),
+  './RemoteControls': remoteControls,
   './ConnectorIcon': dataUrl('export const ConnectorIcon = () => null;'),
 });
 const Composer = (await import(await sourceUrl('components/Composer.tsx', {
@@ -89,6 +92,9 @@ const Composer = (await import(await sourceUrl('components/Composer.tsx', {
     export const attachmentLimitReached=()=>false, fileKind=(_, type)=>type.startsWith('image/') ? 'image' : 'text', extractDocumentText=()=>'', formatFileSize=()=>'';
   `),
   './PetCompanion': placeholder, './ModelReasoningSelector': selector, './AgentConfigControls': configControls, './AgentMcpControls': mcpControls, './ComposerQueue': placeholder,
+  './KnowledgePicker': await sourceUrl('components/KnowledgePicker.tsx', { '@nextui-org/react': nextui, 'lucide-react': icons, './RemoteControls': remoteControls }),
+  './RemoteControls': remoteControls,
+  '../knowledge': await sourceUrl('knowledge.ts'),
   '../pets': dataUrl('export const petScale=()=>1;'),
   '../composer-resize': await sourceUrl('composer-resize.ts'),
   '../desktop-attachments': await sourceUrl('desktop-attachments.ts'),
@@ -153,6 +159,48 @@ async function mount(overrides = {}, requestCommands = () => Promise.resolve(adv
     async close() { await act(async () => root.unmount()); host.remove(); },
   };
 }
+
+test('the knowledge picker, attachment chips and toolbar count share the draft selection', async () => {
+  const guide = { id: 'guide', name: '操作指南', description: '', defaultOpen: true, ready: 1 };
+  const notes = { id: 'notes', name: '项目笔记', description: '', defaultOpen: false, ready: 1 };
+  const api = { request: async path => path === '/knowledge' ? { usable: true, bases: [guide, notes] } : [] };
+  const changes = [];
+  const view = await mount({ agentId: 'native', draft: '', onOpenKnowledge: idle, onContext: next => changes.push(next), api });
+  const button = () => view.host.querySelector('.composer-knowledge-button');
+  const badge = () => button().querySelector('.composer-knowledge-count')?.textContent;
+  const remove = name => view.host.querySelector(`button[aria-label="移除知识库：${name}"]`);
+  const checkbox = name => [...view.host.querySelectorAll('.knowledge-picker-list label')].find(label => label.textContent === name)?.querySelector('input');
+  try {
+    assert.equal(badge(), '1');
+    assert.ok(remove(guide.name));
+    await act(async () => button().click());
+    assert.equal(checkbox(guide.name).checked, true);
+    await act(async () => Simulate.change(checkbox(notes.name), { target: { checked: true } }));
+    await view.update({ context: changes.at(-1) });
+    assert.deepEqual(changes.at(-1).knowledgeBaseIds, ['guide', 'notes']);
+    assert.equal(badge(), '2');
+    assert.equal(button().getAttribute('aria-label'), '选择知识库，已选 2 个');
+    assert.ok(remove(notes.name));
+    await act(async () => remove(guide.name).click());
+    await view.update({ context: changes.at(-1) });
+    assert.equal(checkbox(guide.name).checked, false);
+    assert.equal(checkbox(notes.name).checked, true);
+    assert.equal(badge(), '1');
+    await act(async () => remove(notes.name).click());
+    await view.update({ context: changes.at(-1) });
+    assert.deepEqual(changes.at(-1).knowledgeBaseIds, []);
+    assert.equal(badge(), undefined);
+    assert.equal(remove(guide.name), null);
+    assert.equal(checkbox(guide.name).checked, false);
+    const reset = [...view.host.querySelectorAll('.popover-knowledge button')].find(button => button.textContent === '恢复默认选择');
+    await act(async () => reset.click());
+    await view.update({ context: changes.at(-1) });
+    assert.equal(changes.at(-1).knowledgeBaseIds, undefined);
+    assert.equal(badge(), '1');
+  } finally {
+    await view.close();
+  }
+});
 
 test('the Linux composer attaches an image when WebKit paste exposes no files', async () => {
   const calls = [];

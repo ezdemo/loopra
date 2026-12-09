@@ -94,6 +94,7 @@ func (s *Controller) Handler() http.Handler { return NewRouter(s) }
 func (s *Controller) RegisterRoutes(server *ghttp.Server) {
 	api := newAPIRouter(s, server, "/api")
 	s.registerChatRoutes(api)
+	s.registerKnowledgeRoutes(api)
 	s.registerToolsRoutes(api)
 	s.registerConfigRoutes(api)
 	s.registerSessionsRoutes(api)

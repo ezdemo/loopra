@@ -184,9 +184,14 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 	if fusion.model != "" {
 		instruction += "\n\n" + fusionLeadInstruction
 	}
+	knowledgeTool, err := s.turnKnowledgeTool(req.KnowledgeBaseIDs)
+	if err != nil {
+		return nil, err
+	}
 	// 会话级角色不体现在工作区缓存 Agent 的指令与工具清单里，必须重建。
 	sessionPersona := s.agent != nil && s.profile != nil && !customagent.IsID(s.agent.App())
 	changed := sessionPersona || fusion.model != "" || model != cfg.Model || channel != cfg.ModelChannelID || effort != cfg.ReasoningEffort || cfg.FastMode != s.cfg.FastMode || req.FastMode != nil || len(linkedRoots) > 0 || len(s.linkedProjectRoots) > 0 || strings.TrimSpace(instruction) != s.agent.Instruction()
+	changed = changed || knowledgeTool.Tool != nil
 	var turnSet *toolsearch.Set
 	var closers []io.Closer
 	if !chat || (s.profile != nil && len(s.profile.Connectors) > 0) {
@@ -221,13 +226,19 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 	view.turnClosers = closers
 	view.turnSet = turnSet
 	var sets []tool.Toolset
-	if s.registry != nil {
-		view.registry = tools.NewRegistry(s.registry.Entries()...)
+	if s.registry != nil || knowledgeTool.Tool != nil {
+		view.registry = tools.NewRegistry()
+		if s.registry != nil {
+			view.registry = tools.NewRegistry(s.registry.Entries()...)
+		}
 		view.registry.SetChatScope(chat)
 		if officeDir != "" {
 			for _, entry := range tools.ShellTools(officeDir) {
 				view.registry.Add(entry)
 			}
+		}
+		if knowledgeTool.Tool != nil {
+			view.registry.Add(knowledgeTool)
 		}
 		view.applyToolConfig()
 		sets = []tool.Toolset{view.registry}

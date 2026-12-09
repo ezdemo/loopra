@@ -31,6 +31,7 @@ import (
 	"github.com/ezdemo/looprax/internal/service/connector"
 	"github.com/ezdemo/looprax/internal/service/customagent"
 	"github.com/ezdemo/looprax/internal/service/hitl"
+	"github.com/ezdemo/looprax/internal/service/knowledge"
 	"github.com/ezdemo/looprax/internal/service/memory"
 	openapiservice "github.com/ezdemo/looprax/internal/service/openapi"
 	"github.com/ezdemo/looprax/internal/service/plugin"
@@ -90,6 +91,7 @@ type Controller struct {
 	configuration      ConfigService
 	files              FileService
 	memories           *memory.Service
+	knowledge          *knowledge.Service
 	acp                *acp.Manager
 	plugins            *plugin.Host
 	onUITheme          func(theme string)
@@ -117,6 +119,7 @@ type Options struct {
 	Configuration ConfigService
 	Files         FileService
 	Memories      *memory.Service
+	Knowledge     *knowledge.Service
 	Bots          *bot.Service
 	RemoteRelay   *almarelay.Manager
 	// Connectors 为连接器目录与凭据服务；为空时按内置目录与
@@ -179,6 +182,10 @@ func New(a *agentpkg.Agent, opts Options) (*Controller, string, error) {
 		s.configuration = service.NewConfigService(repository.NewConfigRepository(s.home), s.cfg)
 	}
 	s.cfg = s.configuration.Snapshot()
+	s.knowledge = opts.Knowledge
+	if s.knowledge == nil {
+		s.knowledge = knowledge.New(repository.NewKnowledgeStore(s.home), s.configuration.Snapshot)
+	}
 	s.files = opts.Files
 	if s.files == nil {
 		s.files = service.NewFileService()

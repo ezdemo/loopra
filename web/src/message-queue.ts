@@ -51,6 +51,9 @@ export function restoreQueuedDraft(message: QueuedMessage, draft: string, contex
       projects: [...new Set([...message.context.projects, ...context.projects])],
       skills: [...new Set([...message.context.skills, ...context.skills])],
       attachments,
+      ...(message.context.knowledgeBaseIds !== undefined || context.knowledgeBaseIds !== undefined ? {
+        knowledgeBaseIds: [...new Set([...(message.context.knowledgeBaseIds ?? []), ...(context.knowledgeBaseIds ?? [])])],
+      } : {}),
     },
   };
 }

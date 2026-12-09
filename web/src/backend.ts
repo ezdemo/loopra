@@ -34,7 +34,7 @@ export type RemoteSession = { name: string; title?: string; mtime: number; messa
 export type Channel = { id: string; name: string; baseUrl: string; apiKey: string; apiProtocol: string; specialCompatibility: string; models: { name: string; displayName?: string; contextTokens: number; maxTokens: number; imageInput: boolean; reasoningEfforts?: string[]; price?: Record<string, number> }[] };
 export type RemoteConfig = { model: string; modelChannelId: string; modelChannels: Channel[]; reasoningEffort: string; hitl: string; fastMode: boolean; workspace: string; disabledTools: string[]; toolsRestrictWorkspace: boolean; imageUnderstandingModel: string; imageUnderstandingModelChannelId: string; toolModel: string; toolModelChannelId: string };
 export type StreamEvent = { type: string; configOptions?: AgentConfigOption[]; toolCallId?: string; status?: string; async?: boolean; permissionRequestId?: string; optionId?: string; content?: string; token?: string; error?: string; reason?: string; name?: string; args?: unknown; arguments?: unknown; result?: unknown; resultDelta?: string; title?: string; question?: string; description?: string; options?: { title: string; value?: string; summary?: string }[]; changes?: { path: string; additions: number; deletions: number; created?: boolean; diff?: string }[]; subId?: string; subSessionId?: string; segmentId?: string; task?: string; duration?: number; msgId?: string; hasCodeSnapshot?: boolean; mode?: string; tokensPerSecond?: number; avgTokensPerSecond?: number; done?: boolean; completionTokens?: number; lastPromptTokens?: number; level?: string; message?: string; entries?: AcpPlanEntry[]; commands?: AcpCommand[]; stopReason?: string; elicitationRequestId?: string; schema?: ElicitationRequest['schema']; meta?: ElicitationRequest['meta'] };
-export type ChatRequest = { message: string; requestId: string; workspaceHash: string; sessionName: string; agentId?: string; customAgentId?: string; model?: string; modelChannelId?: string; reasoningEffort?: string; fastMode?: boolean; linkedProjectHashes?: string[]; images?: string[]; connectors?: Record<string, boolean> };
+export type ChatRequest = { message: string; requestId: string; workspaceHash: string; sessionName: string; agentId?: string; customAgentId?: string; model?: string; modelChannelId?: string; reasoningEffort?: string; fastMode?: boolean; linkedProjectHashes?: string[]; images?: string[]; connectors?: Record<string, boolean>; knowledgeBaseIds?: string[] };
 
 export function serverAddress(value: string) {
   const url = new URL(value.trim() || DEFAULT_SERVER);
@@ -121,12 +121,18 @@ export class LoopraClient {
     // Opening or forking an ACP session may start an Agent process. Keep a
     // matching finite UI deadline even when a view supplies its own signal.
     const agentSetup = path.startsWith('/agent-engines/') || /^\/sessions\/[^/?]+\/(?:fork|branch)(?:\?|$)/.test(path);
-    const timeout = AbortSignal.timeout(agentSetup ? 65000 : 30000);
+    const documentIndex = path.startsWith('/knowledge/') && path.endsWith('/reindex');
+    const timeout = AbortSignal.timeout(documentIndex ? 190000 : agentSetup ? 65000 : 30000);
     const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const binary = body instanceof Blob;
+    const multipart = body instanceof FormData;
     let response: Response;
     try {
-      response = await fetch(`${this.apiBase}${path}`, { method, signal: requestSignal, headers: body === undefined ? {} : { 'Content-Type': binary ? 'application/octet-stream' : typeof body === 'string' ? 'text/plain' : 'application/json' }, body: body === undefined ? undefined : binary || typeof body === 'string' ? body : JSON.stringify(body) });
+      response = await fetch(`${this.apiBase}${path}`, {
+        method, signal: requestSignal,
+        headers: body === undefined || multipart ? {} : { 'Content-Type': binary ? 'application/octet-stream' : typeof body === 'string' ? 'text/plain' : 'application/json' },
+        body: body === undefined ? undefined : binary || multipart || typeof body === 'string' ? body : JSON.stringify(body),
+      });
     } catch (error) {
       if (timeout.aborted && !signal?.aborted) throw new LoopraApiError(path.startsWith('/agent-engines/') ? 'Agent 配置加载超时，请重试' : '请求超时，请重试', undefined, 'request_timeout');
       throw error;
@@ -134,6 +140,46 @@ export class LoopraClient {
     const result = await response.json().catch(() => { throw new Error(`Loopra 返回了无效响应（HTTP ${response.status}）`); });
     if (!response.ok || result.success !== true) throw new LoopraApiError(result.error || result.message || `HTTP ${response.status}`, response.status, result.reason);
     return result.data as T;
+  }
+  async download(path: string, name: string) {
+    const response = await fetch(`${this.apiBase}${path}`, { signal: AbortSignal.timeout(30000) });
+    if (!response.ok) {
+      const result = await response.json().catch(() => undefined);
+      throw new LoopraApiError(result?.error || `HTTP ${response.status}`, response.status, result?.reason);
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  async pullKnowledgeModel(model: string, onProgress: (percent: number) => void, signal: AbortSignal) {
+    const response = await fetch(`${this.apiBase}/knowledge/local-models/pull`, {
+      method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model }),
+    });
+    if (!response.ok || !response.headers.get('content-type')?.includes('text/event-stream') || !response.body) {
+      const result = await response.json().catch(() => undefined);
+      throw new LoopraApiError(result?.error || `HTTP ${response.status}`, response.status, result?.reason);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let completed = false;
+    const parser = new SseParser(event => {
+      if (event.type === 'error') throw new LoopraApiError(event.error || '向量模型下载失败');
+      if (event.type === 'done') completed = true;
+      if (event.type === 'progress' && 'percent' in event && typeof event.percent === 'number') onProgress(event.percent);
+    });
+    try {
+      while (!completed) {
+        const { value, done } = await reader.read();
+        parser.push(decoder.decode(value, { stream: !done }), done);
+        if (done && !completed) throw new Error('向量模型下载连接已中断，请重试');
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
   }
   async remoteModels(provider: Provider, signal?: AbortSignal): Promise<string[]> {
     if (!provider.baseUrl?.trim()) throw new Error('请先填写 API 地址');

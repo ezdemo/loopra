@@ -1,0 +1,93 @@
+import { useState } from 'react';
+import { Button, Input } from '@nextui-org/react';
+import { ArrowLeft, BookOpen, Plus, Search, Settings2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { LoopraClient } from '../backend';
+import type { Provider } from '../lib';
+import { knowledgeBasePath, knowledgePath } from '../knowledge';
+import type { KnowledgeBase, KnowledgeOverview } from '../knowledge';
+import { ConfirmAction, RemoteState, useRemote } from './RemoteControls';
+import { KnowledgeBaseEditor } from './KnowledgeDialogs';
+import KnowledgeDocuments from './KnowledgeDocuments';
+import KnowledgeSettingsDrawer from './KnowledgeSettingsDrawer';
+import './knowledge.css';
+
+export default function KnowledgeBasePage({ api, providers, connected }: { api: LoopraClient; providers: Provider[]; connected: boolean }) {
+  const { t } = useTranslation();
+  const [revision, setRevision] = useState(0);
+  const overview = useRemote<KnowledgeOverview>(api, connected ? knowledgePath : null, revision, true);
+  const [openedBase, setOpenedBase] = useState('');
+  const [query, setQuery] = useState('');
+  const [settings, setSettings] = useState(false);
+  const [editor, setEditor] = useState<{ base?: KnowledgeBase }>();
+  const [deleting, setDeleting] = useState<KnowledgeBase>();
+  const data = overview.data;
+  const active = data?.bases.find(base => base.id === openedBase);
+  const filter = query.trim().toLocaleLowerCase();
+  const bases = data?.bases.filter(base => [base.name, base.description].some(text => text.toLocaleLowerCase().includes(filter))) ?? [];
+  const refresh = () => setRevision(value => value + 1);
+
+  return <section className="knowledge-page" aria-labelledby="knowledge-heading">
+    <div className="knowledge-inner">
+      <header className="knowledge-heading">
+        <div className="knowledge-heading-title">
+          {active && <Button variant="light" size="sm" isIconOnly aria-label={t('common.back')} onPress={() => setOpenedBase('')}>
+            <ArrowLeft size="1rem" />
+          </Button>}
+          <h1 id="knowledge-heading">{active?.name ?? t('knowledge.title')}</h1>
+        </div>
+        {data?.settings.enabled && <Button variant="bordered" size="sm" startContent={<Settings2 size="1rem" aria-hidden />} onPress={() => setSettings(true)}>
+          {t('knowledge.settings')}
+        </Button>}
+      </header>
+
+      <RemoteState loading={!data && overview.loading} error={overview.error} />
+      {overview.error && <Button variant="light" size="sm" onPress={refresh}>{t('common.retry')}</Button>}
+      {!connected && <p role="status">{t('knowledge.offline')}</p>}
+
+      {data && !data.settings.enabled && <div className="knowledge-empty">
+        <BookOpen size="2rem" aria-hidden />
+        <h2>{t('knowledge.disabled')}</h2>
+        <p>{t('knowledge.disabledHelp')}</p>
+        <Button size="sm" className="knowledge-primary" onPress={() => setSettings(true)}>{t('knowledge.settings')}</Button>
+      </div>}
+
+      {data?.settings.enabled && (active ? <KnowledgeDocuments key={active.id} api={api} base={active} usable={data.usable} onChanged={refresh} /> : <>
+        {!data.usable && <p role="status" className="knowledge-hint">{t('knowledge.unconfigured')}</p>}
+        <div className="knowledge-toolbar">
+          <Input size="sm" variant="bordered" className="knowledge-filter" value={query} onValueChange={setQuery}
+            aria-label={t('knowledge.filter')} placeholder={t('knowledge.filter')} startContent={<Search size="1rem" aria-hidden />} />
+          <Button size="sm" className="knowledge-primary" startContent={<Plus size="1rem" aria-hidden />} onPress={() => setEditor({})}>{t('knowledge.create')}</Button>
+        </div>
+        {!bases.length && <div className="knowledge-empty">
+          <BookOpen size="2rem" aria-hidden />
+          <p>{t(filter ? 'knowledge.noMatches' : 'knowledge.noBases')}</p>
+        </div>}
+        <ul className="knowledge-grid">
+          {bases.map(base => <li key={base.id} className="knowledge-card">
+            <button className="knowledge-card-link" type="button" onClick={() => setOpenedBase(base.id)}>
+              <BookOpen size="1.125rem" aria-hidden />
+              <strong>{base.name}</strong>
+            </button>
+            {base.description && <p>{base.description}</p>}
+            <footer>
+              <span>{t('knowledge.documentCount', { count: base.documents })}{base.defaultOpen ? ` · ${t('knowledge.defaultOpen')}` : ''}</span>
+              <div className="knowledge-actions">
+                <Button variant="light" size="sm" aria-label={`${t('common.edit')} ${base.name}`} onPress={() => setEditor({ base })}>{t('common.edit')}</Button>
+                <Button variant="light" size="sm" aria-label={`${t('common.delete')} ${base.name}`} onPress={() => setDeleting(base)}>{t('common.delete')}</Button>
+              </div>
+            </footer>
+          </li>)}
+        </ul>
+      </>)}
+
+      {data && settings && <KnowledgeSettingsDrawer api={api} settings={data.settings} providers={providers}
+        hasDocuments={data.bases.some(base => base.documents > 0)} onClose={() => setSettings(false)} onSaved={refresh} />}
+      {editor && <KnowledgeBaseEditor api={api} base={editor.base} onClose={() => setEditor(undefined)} onSaved={refresh} />}
+      {deleting && <ConfirmAction title={t('knowledge.deleteBase')} onClose={() => setDeleting(undefined)} onDone={refresh}
+        action={() => api.request(knowledgeBasePath(deleting.id), 'DELETE')}>
+        {t('knowledge.deleteBaseConfirm', { name: deleting.name })}
+      </ConfirmAction>}
+    </div>
+  </section>;
+}
