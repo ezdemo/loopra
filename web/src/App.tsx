@@ -14,7 +14,7 @@ import ProfileEditor from './components/LocalProfile';
 import { normalizeProfile, useLocalProfile } from './local-profile';
 import Header from './layout/Header';
 import HomeView from './layout/HomeView';
-import { ManageExperts, OfficeHome, OfficeSidebar, officeExpertName, WorkbenchModeSwitch } from './layout/OfficeWorkbench';
+import { ManageExperts, OfficeHome, OfficeSidebar, officeExpertName } from './layout/OfficeWorkbench';
 import IsolationSwitch from './layout/IsolationSwitch';
 import ChatDock from './layout/ChatDock';
 import { Messages } from './components/Conversation';
@@ -44,7 +44,7 @@ import SessionOccupiedNotice from './components/SessionOccupiedNotice';
 import type { AcpCommand, AcpPlanEntry, AgentEngine } from './backend';
 import type { AgentConfigOption } from './agent-config';
 import { defaultAgentSettings, type AgentSettings } from './settings-data';
-import { composeOutgoing, defaultOptions, emptyContext, getModelCatalog, largeInputReference, parseSolonCodeQueueCommand, withoutWorkspaceContext, type ComposerContext, type ComposerOptions, type QueuedMessage } from './composer';
+import { appendPreset, composeOutgoing, defaultOptions, emptyContext, getModelCatalog, largeInputReference, parseSolonCodeQueueCommand, withoutWorkspaceContext, type ComposerContext, type ComposerOptions, type QueuedMessage } from './composer';
 import { LARGE_PASTE_THRESHOLD_CHARS } from './documents';
 import { enqueue, moveQueued, nextQueued, promoteQueued, removeQueued, restoreQueuedDraft, type MessageQueue } from './message-queue';
 import { acpStopMessage, applyEvent, CHAT_WORKSPACE, LoopraApiError, DEFAULT_SERVER, historyMessages, isSessionOccupiedError, permissionLabel, permissionValue, providerChannels, remoteSession, serverAddress, sessionQuery, sessionRoute, type CustomAgent, type HistoryMessage, type RemoteSession, type StreamEvent, type Workspace } from './backend';
@@ -774,8 +774,8 @@ export default function App({ startupPending = false, initialServer }: { startup
     finally { setAgentSelectionBusy(false); }
   }
   function newSession(nextWorkspace = officeMode ? defaultOfficeWorkspace : workspace || codingWorkspaces[0]?.hash || '',
-    inOffice = officeMode, { preserveSidebar = false } = {}) {
-    closeSurface();
+    inOffice = officeMode, { preserveSidebar = false, preserveSurface = false } = {}) {
+    if (!preserveSurface) closeSurface();
     agentConfigRequest.current++;
     setAgentDraftRevision(value => value + 1);
     preparedNewSession.current = null;
@@ -789,7 +789,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     setActiveId(null); setWorkspace(nextWorkspace, inOffice); setDraft('');
     setComposerContext(emptyContext);
     userScrolledAway.current = false; lastScrollTop.current = 0; setShowScrollBtn(false);
-    setTimeout(() => textarea.current?.focus(), 50);
+    if (!preserveSurface) setTimeout(() => textarea.current?.focus(), 50);
   }
   function switchWorkbenchMode(nextOffice: boolean) {
     if (nextOffice === officeMode) return;
@@ -801,8 +801,9 @@ export default function App({ startupPending = false, initialServer }: { startup
     setOfficeMode(nextOffice);
     setShellOpen(false);
     setTerminal(false);
-    if (previousSession) void selectSession(previousSession.id, previousSession, nextOffice, { preserveSidebar: true });
-    else newSession(nextWorkspace, nextOffice, { preserveSidebar: true });
+    const navigation = { preserveSidebar: true, preserveSurface: true };
+    if (previousSession) void selectSession(previousSession.id, previousSession, nextOffice, navigation);
+    else newSession(nextWorkspace, nextOffice, navigation);
     if (saved) {
       setDraft(saved.draft);
       setComposerContext(saved.context);
@@ -888,8 +889,8 @@ export default function App({ startupPending = false, initialServer }: { startup
   }
   // Legacy Chat.vue 清空按钮：后端 /new 命令已移除，改为在当前工作区新建空白会话。
   function clearChat() { if (generatingId) { notify('生成中无法清空，请先停止生成'); return; } newSession(officeMode ? undefined : workspace || workspaces[0]?.hash || ''); notify('已新建空白会话'); }
-  async function selectSession(id: string, provided?: Session, inOffice = officeMode, { preserveSidebar = false } = {}) {
-    closeSurface();
+  async function selectSession(id: string, provided?: Session, inOffice = officeMode, { preserveSidebar = false, preserveSurface = false } = {}) {
+    if (!preserveSurface) closeSurface();
     const selected = provided || sessions.find(item => item.id === id); if (!selected) return;
     const selectedHash = selected.workspaceHash || '';
     if (inOffice && !officeExpertsByID.has(selectedHash)) {
@@ -1210,6 +1211,10 @@ export default function App({ startupPending = false, initialServer }: { startup
       attachments: [...(current.attachments || []).filter(file => !documents.some(document => document.name === file.name)), ...documents],
     }));
     textarea.current?.focus();
+  }
+  function applyOfficePrompt(text: string) {
+    setDraft(current => appendPreset(current, text));
+    textarea.current?.focus({ preventScroll: true });
   }
   const markSessionChoices = (key: string, ids: string[], label: string | undefined) => setSessions(current => current.map(item => item.id === key ? { ...item, messages: markChoices(item.messages, ids, label) } : item));
   // Answering a pending choice auto-sends silently: normal choices (HITL 同意/拒绝
@@ -1727,9 +1732,10 @@ export default function App({ startupPending = false, initialServer }: { startup
     onDismiss: () => { void saveAgentSettings({ ...agentSettingsRef.current, petEnabled: false }); },
   });
   const asyncTools = session && (generatingId === session.id || remoteRun?.id === session.id) ? runningBackgroundTools(session.messages.at(-1)) : [];
-  const composer = <BackgroundTasks key={session?.id || workspace} api={api} workspaceHash={session?.workspaceHash || workspace} sessionName={session?.name} connected={backend.status === 'connected' && backend.ready} open={terminal} onOpenChange={setTerminal} notify={notify} asyncTools={asyncTools} toolbarTarget={isHome ? homeTaskToolbar : null} actions={!chatMode && !isHome && session ? <SessionProgress api={api} session={session} revision={progressRevision} externalPlan={generatingId === session.id ? acpPlans[session.id] : undefined} streaming={!!generatingId && generatingId === session.id} /> : undefined}>{session && isSessionOccupied(session.id)
+  const inlineComposer = isHome && !officeMode;
+  const composer = <BackgroundTasks key={session?.id || workspace} api={api} workspaceHash={session?.workspaceHash || workspace} sessionName={session?.name} connected={backend.status === 'connected' && backend.ready} open={terminal} onOpenChange={setTerminal} notify={notify} asyncTools={asyncTools} toolbarTarget={inlineComposer ? homeTaskToolbar : null} actions={!chatMode && !isHome && session ? <SessionProgress api={api} session={session} revision={progressRevision} externalPlan={generatingId === session.id ? acpPlans[session.id] : undefined} streaming={!!generatingId && generatingId === session.id} /> : undefined}>{session && isSessionOccupied(session.id)
     ? <SessionOccupiedNotice busy={composerConfigBusy} forking={forkBusy === `${server}::${session.id}`} disabled={backend.status !== 'connected' || !backend.ready} onRetry={retryAgentConfig} onFork={() => void forkOccupiedSession()} />
-    : <Composer home={isHome} office={officeMode} officeConnectors={!!selectedExpert?.connectors?.length} loading={workspaceLoading} customAgentId={agentPersonaId || undefined} draft={draft} onDraft={setDraft} inputRef={textarea}
+    : <Composer home={inlineComposer} office={officeMode} officeConnectors={!!selectedExpert?.connectors?.length} loading={workspaceLoading} customAgentId={agentPersonaId || undefined} draft={draft} onDraft={setDraft} inputRef={textarea}
     agentConfig={{ options: composerAgentOptions, busy: composerConfigBusy, error: (!session && (agentPreferencesError || enginesError || (selectedEngineAvailable === false ? engines.find(item => item.id === agentId)?.detail || '所选 Agent 不可用，请检查安装与模型配置' : ''))) || agentConfigError, onPrepare: retryAgentConfig, onChange: changeAgentConfig }}
     agentId={agentId} agentName={agentPersonaId ? backend.agents.find(item => item.id === agentPersonaId)?.name : undefined} engines={engines} acpCommands={session ? acpCommands[session.id] : undefined}
     options={composerOptions} onOptions={saveOptions} context={composerContext} onContext={setComposerContext}
@@ -1783,7 +1789,6 @@ export default function App({ startupPending = false, initialServer }: { startup
       <main className={`main-area ${changes ? 'has-changes' : ''}`}>
         <Header sidebarOpen={sidebar} onOpenSidebar={() => setSidebar(true)} isHome={surfaceOpen || isHome} workspaceName={workspaceName} session={session} menu={typeof menu === 'string' ? menu : null} onToggleMenu={toggleMenu}
           chatMode={chatMode} officeMode={officeMode} panelAvailable={!surfaceOpen} workspaceActions={!surfaceOpen && !officeMode}
-          modeSwitch={<WorkbenchModeSwitch office={officeMode} onChange={switchWorkbenchMode} />}
           returnToChat={surfaceOpen ? { label: t('header.backToChat'), onClick: closeSurface } : undefined}
           backend={{ status: backend.status, ready: backend.ready, error: backend.error, version: backend.version }} server={server} onStatus={() => openSettings('服务器')}
           latestVersion={backend.updateCheck?.latestVersion} desktopUpdate={desktopUpdate.state}
@@ -1833,6 +1838,8 @@ export default function App({ startupPending = false, initialServer }: { startup
           initialTab={settingsTab}
           preferences={preferences}
           onPreferences={savePreferences}
+          officeMode={officeMode}
+          onWorkbenchModeChange={switchWorkbenchMode}
           profileReady={profileReady}
           onEditProfile={() => setProfileOpen(true)}
           providers={providers}
@@ -1841,13 +1848,13 @@ export default function App({ startupPending = false, initialServer }: { startup
           notify={notify}
         />}
         <div className="app-chat-workspace" hidden={surfaceOpen}>
-        <WorkspaceTabs key={editorKey} api={api} workspaceHash={workspace} officeSessionName={officeSessionName} state={chatMode && !officeSessionName ? emptyWorkspaceTabs : sessionTabs} onSelect={selectMainTab} onClose={closeFile} onOpen={openFile} notify={notify} onCloseSubAgent={closeSubAgent}><div className={`main-content ${isHome ? 'home-content' : ''}`}>{(!!generatingId || (!!session && remoteRun?.id === session.id)) && <div className="streaming-bar" role="status" aria-label="会话正在执行"><div className="streaming-bar-inner" /></div>}
+        <WorkspaceTabs key={editorKey} api={api} workspaceHash={workspace} officeSessionName={officeSessionName} state={chatMode && !officeSessionName ? emptyWorkspaceTabs : sessionTabs} onSelect={selectMainTab} onClose={closeFile} onOpen={openFile} notify={notify} onCloseSubAgent={closeSubAgent}><div className={`main-content ${inlineComposer ? 'home-content' : ''}`}>{(!!generatingId || (!!session && remoteRun?.id === session.id)) && <div className="streaming-bar" role="status" aria-label="会话正在执行"><div className="streaming-bar-inner" /></div>}
           <ChatLogs logs={chatLogs.logs} onDismiss={chatLogs.dismiss} onCopy={text => { void navigator.clipboard?.writeText(text).then(() => chatLogs.push({ text: '✅ 日志已复制' })).catch(() => chatLogs.push({ level: 'ERROR', message: '复制失败，请手动选择日志' })); }} />
           {backend.status === 'error' && <div className="backend-error" role="alert"><span>{t('app.backendError', { error: backend.error })}</span><Button size="sm" variant="flat" onPress={() => void backend.refresh()}>{t('app.reconnect')}</Button></div>}
           {tuiOn ? <AgentTui key={`${workspace}/${session.agentId}/${session.name}`} api={api} workspaceHash={session.workspaceHash || workspace} agentId={session.agentId || agentId} sessionName={session.name || ''} /> : isHome ? officeMode
-            ? <OfficeHome selected={selectedExpert} experts={officeExperts} loading={workspaceLoading || (!backend.agentsLoaded && !backend.agentsError && backend.status !== 'error')}
-              menuOpen={menu === 'office-expert'} onToggleMenu={() => toggleMenu('office-expert')}
-              onSelect={hash => { selectWorkspace(hash); requestAnimationFrame(() => textarea.current?.focus()); }}>{composer}</OfficeHome>
+            ? <OfficeHome key={api.base} api={api} connected={backend.status === 'connected'}
+              selected={selectedExpert} experts={officeExperts} loading={workspaceLoading || backend.status === 'connecting' || (!backend.agentsLoaded && !backend.agentsError && backend.status !== 'error')}
+              onSelect={selectWorkspace} onPrompt={applyOfficePrompt}>{composer}</OfficeHome>
             : <HomeView workspacesLoading={workspaceLoading} enginesLoading={workspaceLoading || (enginesLoading && !engines.length)} workspaces={codingWorkspaces} workspace={workspace} workspaceName={workspaceName} chatMode={chatMode} menuOpen={menu === 'workspace'} onToggleMenu={() => toggleMenu('workspace')}
             onSelect={selectWorkspace} onManage={() => { setMenu(null); setProjectsOpen(true); }}
             engines={chatMode || agentLocked ? engines.filter(engine => engine.id === 'native') : engines} agentId={agentId} agentDisabled={!!generatingId || !!remoteRun || !agentPreferencesReady || agentSelectionBusy || chatMode || agentLocked} disabledReason={agentLocked ? '自定义智能体仅支持 Loopra Native' : undefined} onAgent={switchAgent}

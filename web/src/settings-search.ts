@@ -1,7 +1,7 @@
 export type SettingSearchItem = { category: string; title: string; keywords: string };
 
 const fields: Record<string, string[]> = {
-  '通用': ['个人资料', '外观', '强调色', '语言', '界面缩放', '系统通知', '通知提示音', '默认打开应用', '界面动画'],
+  '通用': ['工作模式', '个人资料', '外观', '强调色', '语言', '界面缩放', '系统通知', '通知提示音', '默认打开应用', '界面动画'],
   '宠物': ['显示宠物', '宠物大小', '宠物位置', '我的宠物'],
   '关于': ['Loopra Web 服务', '数据存储', '帮助中心'],
   '项目': ['添加本地项目', '项目绝对路径', '会话管理', '需求池'],
@@ -13,6 +13,7 @@ const fields: Record<string, string[]> = {
   '系统提示词': ['系统提示词'],
 };
 const aliases: Record<string, string> = {
+  '工作模式': '编程 办公 workbench mode code office',
   '语言': '语言 显示语言 language display language english chinese',
   '个人资料': '头像 昵称 用户名 本地 profile avatar nickname username account',
   '工具模型': '标题 会话命名 命令校验模型 自动审批 title',

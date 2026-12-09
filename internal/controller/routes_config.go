@@ -32,4 +32,5 @@ func (s *Controller) registerConfigRoutes(api *apiRouter) {
 	api.POST("/model-meta/refresh", s.action((*Controller).modelMetaRefreshController))
 	readRoute(api, "/prompt-presets", s.action((*Controller).promptPresetsController))
 	api.PUT("/prompt-presets", s.action((*Controller).promptPresetsController))
+	readRoute(api, "/office-prompts", s.action((*Controller).officePromptsController))
 }

@@ -1,12 +1,3 @@
-.workbench-mode-switch .segmented > button {
-  height: 1.5rem;
-  min-height: 1.5rem;
-  min-width: 0;
-  padding: 0 .5rem;
-  font-size: .75rem;
-}
-.workbench-mode-switch .segmented > button:hover { color: var(--text); }
-
 .office-history :is(.session-item, .no-conversation) { padding-left: .5rem; }
 .office-history .session-item small {
   flex: 0 1 auto;
@@ -24,16 +15,128 @@
 .office-workbench .breadcrumb-divider { display: inline; }
 .office-workbench .breadcrumb > span:first-child { max-width: 45%; }
 .office-workbench .backend-error { z-index: 2; }
-.office-workbench .home-content { overflow-y: auto; }
 
-.office-expert-selector { min-width: 0; }
-.office-expert-selector > button { max-width: 100%; }
-.office-expert-selector .workspace-menu { min-width: 0; max-width: calc(100cqw - 2.5rem); }
-.office-expert-selector button > :is(.persona-icon, svg) { flex: none; }
-.office-expert-selector button > span {
+.office-home-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; }
+.office-home-scroll > .welcome-shell { padding-block: 1.5rem; }
+.office-workbench .welcome-logo { margin-bottom: 1rem; }
+.office-workbench .welcome-switchers { justify-content: center; margin: 0; }
+.office-home-panel {
+  --office-prompt-row-height: 2.25rem;
+  --office-prompt-footer-height: 1.5rem;
+  --office-prompt-footer-gap: .625rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* Reserve space for four prompts and the paging button on every page. */
+  grid-template-rows: 3rem calc(4 * var(--office-prompt-row-height) + var(--office-prompt-footer-height) + var(--office-prompt-footer-gap));
+  gap: .625rem;
+  width: 100%;
+  min-width: 0;
+}
+.office-home-experts { display: flex; align-items: center; justify-content: center; min-width: 0; }
+.office-home-prompts { min-width: 0; overflow: auto; }
+
+.office-expert-picker { display: flex; align-items: center; gap: .5rem; width: 100%; min-width: 0; }
+.office-expert-viewport { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.office-expert-viewport::-webkit-scrollbar { display: none; }
+[data-motion="on"] .office-expert-viewport { scroll-behavior: smooth; }
+.office-expert-options { display: flex; justify-content: center; gap: .5rem; width: max-content; min-width: 100%; padding: .25rem; }
+.office-expert-option, .office-expert-scroll {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  gap: .5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--secondary);
+}
+.office-expert-option { padding: 0 .875rem; font-size: .875rem; font-weight: 500; }
+.office-expert-option > .persona-icon { flex: none; }
+.office-expert-option > span {
+  max-width: min(12rem, 39cqw);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.office-expert-scroll { width: 2.25rem; min-height: 2.25rem; }
+.office-expert-scroll:disabled { opacity: .4; cursor: default; }
+.office-expert-option:hover, .office-expert-scroll:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); color: var(--text); }
+.office-expert-option[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--surface); }
+.office-expert-option:focus-visible, .office-expert-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.office-expert-loading { display: flex; justify-content: center; gap: .5rem; width: 100%; padding: .25rem; }
+.office-expert-loading .loading-skeleton { width: min(7rem, 24%); height: 2.5rem; border-radius: 999px; }
+.office-expert-empty { margin: .5rem 0; font-size: .875rem; color: var(--muted); }
+
+.office-prompts { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100%; }
+.office-prompts ul { display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); padding: 0; margin: 0; list-style: none; }
+.office-prompts li { border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent); }
+.office-prompt {
+  display: grid;
+  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  gap: .75rem;
+  width: 100%;
+  height: 100%;
+  padding: 0 .5rem;
+  border-radius: .375rem;
+  text-align: start;
+  font-size: .875rem;
+  line-height: 1.35;
+  color: var(--secondary);
+}
+.office-prompt strong { color: var(--text); font-weight: 600; }
+.office-prompt > :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.office-prompt > svg { color: var(--muted); }
+@media (hover: hover) {
+  .office-prompt > svg { opacity: 0; }
+  .office-prompt:is(:hover, :focus-visible) > svg { opacity: 1; }
+}
+button.office-prompt:hover, .office-prompt-more:hover { background: var(--hover); color: var(--text); }
+.office-prompt:focus-visible, .office-prompt-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.office-prompt-more {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  justify-content: center;
+  min-height: var(--office-prompt-footer-height);
+  padding: 0 .5rem;
+  border-radius: .375rem;
+  font-size: .8125rem;
+  color: var(--muted);
+}
+.office-prompts > .office-prompt-more {
+  justify-self: start;
+  margin-block-start: var(--office-prompt-footer-gap);
+}
+.office-prompt-skeleton > :first-child { width: min(100%, 5rem); }
+.office-prompt-skeleton > :last-child { width: min(75%, 23rem); }
+.office-prompt-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .375rem;
+  min-height: 100%;
+  padding: .625rem 1rem;
+  border-radius: .875rem;
+  background: var(--soft);
+  color: var(--secondary);
+  text-align: center;
+  font-size: .8125rem;
+  overflow-wrap: anywhere;
+}
+.office-prompt-state svg { margin-bottom: .25rem; color: var(--muted); }
+.office-prompt-state strong { color: var(--text); font-weight: 500; }
+.office-prompt-state p { margin: 0; }
+
+@container main-pane (max-width: 32rem) {
+  .office-home-panel { --office-prompt-row-height: 2.75rem; }
+  .office-prompt { grid-template-columns: minmax(0, 1fr) auto; column-gap: .5rem; row-gap: .125rem; }
+  .office-prompt > :nth-child(2) { grid-row: 2; }
+  .office-prompt > svg { grid-column: 2; grid-row: 1 / span 2; }
 }
 
 .office-manage-body { padding-bottom: 1.25rem; }

@@ -58,6 +58,7 @@ type Props = {
   /** Launcher ids the service host reports as usable; null/absent means unknown, so don't filter. */
   availableApplications?: string[] | null;
   preferences: Preferences; onPreferences: (value: Preferences) => void;
+  officeMode: boolean; onWorkbenchModeChange: (office: boolean) => void;
   profileReady: boolean; onEditProfile: () => void;
   providers: Provider[]; onProviders: (value: Provider[]) => void | Promise<void>;
   sessions: Session[]; notify: (message: string) => void;
@@ -124,6 +125,7 @@ export default function Settings(props: Props) {
   const localizedCategory = (item: { name: string; key?: string }) => item.key ? t(`settings.category.${item.key}`) : item.name;
   const localizedSection = (item: { label: string; key?: string }) => item.key ? t(`settings.section.${item.key}`) : item.label;
   const localizedControlTitle = (title: string) => ({
+    '工作模式': t('office.mode'),
     '个人资料': t('settings.profile'),
     '外观': t('settings.appearance'),
     '强调色': t('settings.accentColor'),
@@ -189,7 +191,13 @@ export default function Settings(props: Props) {
         {!query.trim() && category.sections.length > 1 && <nav className="settings-mobile-sections" aria-label={t('settings.pageNavigation', { category: localizedCategory(category) })}>{category.sections.map(item => <Button key={item.name} size="sm" variant="light" aria-pressed={tab === item.name} onPress={() => openCategory(item.name)}>{localizedSection(item)}</Button>)}</nav>}
         {query.trim() ? <><PageActions title={t('settings.searchResults')} /><p className="section-note" role="status">{t('settings.found', { count: results.length, query: query.trim() })}</p><div className="settings-search-results">{results.map(item => <Button key={`${item.category}:${item.title}`} variant="light" onPress={() => { openCategory(item.category); setFocusTarget(item.title); }}><strong>{item.title}</strong><span>{localizedCategory(categoryForSection(item.category))}<ChevronRight size=".875rem" aria-hidden="true" /></span></Button>)}</div>{!results.length && <p className="section-note">{t('settings.searchHint')}</p>}</> : pluginSelection ? <div className="plugin-settings-page"><PluginFrame api={api} id={pluginSelection.menu.id} name={pluginSelection.title} slot="menu" menuItem={pluginSelection.child?.id || ''} title={pluginSelection.title} context={props.pluginContext} /></div> : <>
         {tab === '通用' && <>
-          <PageActions title={t('settings.general')} /><div className="settings-card"><SettingRow title={t('settings.profile')} description={t('settings.profileDescription')}><Button size="sm" variant="flat" isDisabled={!props.profileReady} onPress={props.onEditProfile}>{t('common.edit')}</Button></SettingRow></div>
+          <PageActions title={t('settings.general')} /><div className="settings-card">
+            <SettingRow title={t('office.mode')}>
+              <SettingSegments label={t('office.mode')} options={[{ value: 'coding', label: t('office.coding') }, { value: 'office', label: t('office.office') }]}
+                value={props.officeMode ? 'office' : 'coding'} onChange={value => props.onWorkbenchModeChange(value === 'office')} />
+            </SettingRow>
+            <SettingRow title={t('settings.profile')} description={t('settings.profileDescription')}><Button size="sm" variant="flat" isDisabled={!props.profileReady} onPress={props.onEditProfile}>{t('common.edit')}</Button></SettingRow>
+          </div>
           <h3 className="settings-section-title">{t('settings.appearanceDisplay')}</h3><div className="settings-card">
             <SettingRow title={t('settings.appearance')} description={t('settings.appearanceDescription')}><SettingSegments label={t('settings.appearance')} options={[{ value: '☼ 浅色', label: `☼ ${t('settings.themeLight')}` }, { value: '◉ 深色', label: `◉ ${t('settings.themeDark')}` }, { value: '跟随系统', label: t('settings.themeSystem') }]} value={prefs.theme === '浅色' ? '☼ 浅色' : prefs.theme === '深色' ? '◉ 深色' : prefs.theme} onChange={value => update('theme', value.replace(/^[☼◉] /, ''))} /></SettingRow>
             <SettingRow title={t('settings.accentColor')}><AccentColorSettings value={prefs.accentColor} onChange={value => update('accentColor', value)} /></SettingRow>

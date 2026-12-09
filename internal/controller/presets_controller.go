@@ -9,7 +9,17 @@ import (
 	"unicode/utf16"
 
 	"github.com/ezdemo/looprax/internal/repository"
+	"github.com/ezdemo/looprax/internal/service/customagent"
 )
+
+func (s *Controller) officePromptsController(w http.ResponseWriter, _ *http.Request) {
+	presets, err := customagent.ReadOfficePrompts(s.home)
+	if err != nil {
+		writeFailReason(w, http.StatusInternalServerError, err.Error(), "office_prompts_load_failed")
+		return
+	}
+	writeOK(w, http.StatusOK, presets)
+}
 
 // promptPresetsController 提供 ~/.loopra/prompt-presets.json。
 func (s *Controller) promptPresetsController(w http.ResponseWriter, r *http.Request) {

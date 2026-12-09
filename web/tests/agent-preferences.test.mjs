@@ -209,6 +209,7 @@ test('home takes the restored backend configuration without replaying browser de
 
 test('new conversation discards an earlier prepared draft after session settings changed', () => {
   const { env } = environment();
+  let settingsOpen = true;
   env.preparedNewSession.current = { key: 'old', target: {} };
   env.newAgentConfigRef.current = { key: 'old', options };
   Object.assign(env, {
@@ -218,14 +219,18 @@ test('new conversation discards an earlier prepared draft after session settings
   });
   for (const name of ['selectMainTab', 'setActiveId', 'setWorkspace', 'setChanges', 'setDraft', 'setHistoryState',
     'setComposerContext', 'setLiveSpeed', 'setMenu', 'setShowScrollBtn', 'setSkillsOpen', 'setSchedulesOpen', 'setBotsOpen', 'setPluginPage']) env[name] = () => {};
+  env.setSettingsOpen = open => { settingsOpen = open; };
+  env.closeSurface = callback('closeSurface', env);
   Object.assign(env, { narrow: true, sidebarOpen: true, setSidebar: open => { env.sidebarOpen = open; } });
   const startConversation = callback('newSession', env);
-  startConversation('project', false, { preserveSidebar: true });
+  startConversation('project', false, { preserveSidebar: true, preserveSurface: true });
   assert.equal(env.preparedNewSession.current, null);
   assert.equal(env.newAgentConfigRef.current, null);
   assert.equal(env.sidebarOpen, true);
+  assert.equal(settingsOpen, true);
   startConversation();
   assert.equal(env.sidebarOpen, false);
+  assert.equal(settingsOpen, false);
   const selected = [];
   Object.assign(env, {
     officeMode: true, workspace: 'agent_office_writer', defaultOfficeWorkspace: 'agent_office_general',
@@ -235,7 +240,7 @@ test('new conversation discards an earlier prepared draft after session settings
   assert.deepEqual(selected, [['agent_office_general', true]]);
 });
 
-test('switching workbench modes restores the earlier session and draft', () => {
+test('switching workbench modes keeps settings open and restores the earlier session and draft', () => {
   const context = { skills: ['drafting'] };
   const coding = { id: 'code-chat' };
   const actions = [];
@@ -248,15 +253,15 @@ test('switching workbench modes restores the earlier session and draft', () => {
     setDraft: next => { env.draft = next; },
     setComposerContext: next => { env.composerContext = next; },
     setShellOpen() {}, setTerminal() {},
-    selectSession: (id, _session, office, { preserveSidebar }) => actions.push([id, office, preserveSidebar]),
-    newSession: (hash, office, { preserveSidebar }) => actions.push([hash, office, preserveSidebar]),
+    selectSession: (id, _session, office, navigation) => actions.push([id, office, navigation]),
+    newSession: (hash, office, navigation) => actions.push([hash, office, navigation]),
   };
   const switchMode = callback('switchWorkbenchMode', env);
   switchMode(true);
-  assert.deepEqual(actions, [['agent_office_writer', true, true]]);
+  assert.deepEqual(actions, [['agent_office_writer', true, { preserveSidebar: true, preserveSurface: true }]]);
   Object.assign(env, { workspace: 'agent_office_writer', activeId: null, draft: 'office draft', composerContext: {} });
   switchMode(false);
-  assert.deepEqual(actions.at(-1), ['code-chat', false, true]);
+  assert.deepEqual(actions.at(-1), ['code-chat', false, { preserveSidebar: true, preserveSurface: true }]);
   assert.equal(env.draft, 'coding draft');
   assert.equal(env.composerContext, context);
 });
