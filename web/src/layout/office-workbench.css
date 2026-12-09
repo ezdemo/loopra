@@ -141,7 +141,7 @@ button.office-prompt:hover, .office-prompt-more:hover { background: var(--hover)
 
 .office-projects-label { margin-bottom: .125rem; }
 .office-project-heading > svg:not(.workspace-chevron) { width: .875rem; height: .875rem; }
-.office-project-sessions { padding-left: .625rem; }
+.office-project-sessions { padding-left: 1.125rem; }
 .office-session-row { cursor: grab; }
 .office-session-row.dragging { cursor: grabbing; }
 .office-project-empty {
