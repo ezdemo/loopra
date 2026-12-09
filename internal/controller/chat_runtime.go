@@ -188,10 +188,11 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 	if err != nil {
 		return nil, err
 	}
+	expertKnowledgeTools := s.turnExpertKnowledgeTools()
 	// 会话级角色不体现在工作区缓存 Agent 的指令与工具清单里，必须重建。
 	sessionPersona := s.agent != nil && s.profile != nil && !customagent.IsID(s.agent.App())
 	changed := sessionPersona || fusion.model != "" || model != cfg.Model || channel != cfg.ModelChannelID || effort != cfg.ReasoningEffort || cfg.FastMode != s.cfg.FastMode || req.FastMode != nil || len(linkedRoots) > 0 || len(s.linkedProjectRoots) > 0 || strings.TrimSpace(instruction) != s.agent.Instruction()
-	changed = changed || knowledgeTool.Tool != nil
+	changed = changed || knowledgeTool.Tool != nil || len(expertKnowledgeTools) > 0
 	var turnSet *toolsearch.Set
 	var closers []io.Closer
 	if !chat || (s.profile != nil && len(s.profile.Connectors) > 0) {
@@ -226,7 +227,7 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 	view.turnClosers = closers
 	view.turnSet = turnSet
 	var sets []tool.Toolset
-	if s.registry != nil || knowledgeTool.Tool != nil {
+	if s.registry != nil || knowledgeTool.Tool != nil || len(expertKnowledgeTools) > 0 {
 		view.registry = tools.NewRegistry()
 		if s.registry != nil {
 			view.registry = tools.NewRegistry(s.registry.Entries()...)
@@ -240,7 +241,15 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 		if knowledgeTool.Tool != nil {
 			view.registry.Add(knowledgeTool)
 		}
+		for _, entry := range expertKnowledgeTools {
+			view.registry.Add(entry)
+		}
 		view.applyToolConfig()
+		if len(expertKnowledgeTools) > 0 && view.profile != nil && view.profile.Tools != nil {
+			allowed := append([]string(nil), view.profile.Tools...)
+			allowed = append(allowed, expertKnowledgeReadTool, expertKnowledgeSearchTool)
+			view.registry.SetAllowed(allowed)
+		}
 		sets = []tool.Toolset{view.registry}
 	}
 	if turnSet != nil {
@@ -284,9 +293,14 @@ func (s *Controller) sessionPersona(id string) (*customagent.Agent, error) {
 }
 
 // turnProfile 返回会话 .meta 绑定的自定义智能体角色；智能体工作区的
-// 角色由工作区自身决定（profile 已就位），定义被删或损坏时退化为默认角色。
+// 角色由工作区自身决定（profile 已就位，每次轮次从目录刷新以感知文件修改），定义被删或损坏时退化为默认角色。
 func (s *Controller) turnProfile(sessionName string) *customagent.Agent {
 	if s.profile != nil {
+		if s.agentStore != nil {
+			if fresh, err := s.agentStore.Get(s.profile.ID); err == nil && fresh != nil {
+				return fresh
+			}
+		}
 		return s.profile
 	}
 	id := strOr(s.sessionMetaRead(sessionName), "customAgentId", "")

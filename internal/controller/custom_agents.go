@@ -16,19 +16,22 @@ import (
 
 // customAgentBody 与 HTTP 契约一致：tools/skills/connectors 缺省或 null 表示不限制。
 type customAgentBody struct {
-	Name        string   `json:"name"`
-	Instruction string   `json:"instruction"`
-	ProjectHash string   `json:"projectHash"`
-	Icon        string   `json:"icon"`
-	Tools       []string `json:"tools"`
-	Skills      []string `json:"skills"`
-	Connectors  []string `json:"connectors"`
+	Name        string                      `json:"name"`
+	Instruction string                      `json:"instruction"`
+	ProjectHash string                      `json:"projectHash"`
+	Icon        string                      `json:"icon"`
+	Tools       []string                    `json:"tools"`
+	Skills      []string                    `json:"skills"`
+	SkillPaths  []string                    `json:"skillPaths"`
+	Connectors  []string                    `json:"connectors"`
+	Prompts     *[]customagent.OfficePrompt `json:"prompts"`
 }
 
 func (b customAgentBody) input() customagent.Input {
 	return customagent.Input{
 		Name: b.Name, Instruction: b.Instruction, ProjectHash: b.ProjectHash,
-		Icon: b.Icon, Tools: b.Tools, Skills: b.Skills, Connectors: b.Connectors,
+		Icon: b.Icon, Tools: b.Tools, Skills: b.Skills, SkillPaths: b.SkillPaths,
+		Connectors: b.Connectors, Prompts: b.Prompts,
 	}
 }
 
@@ -45,7 +48,12 @@ func (s *Controller) customAgentsController(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		if r.URL.Query().Get("officePresets") == "1" {
-			agents = append(agents, customagent.OfficePresets()...)
+			presets, err := s.agentStore.ListOfficePresets()
+			if err != nil {
+				s.customAgentFail(w, err)
+				return
+			}
+			agents = append(agents, presets...)
 		}
 		if agents == nil {
 			agents = []*customagent.Agent{}
@@ -78,8 +86,8 @@ func (s *Controller) customAgentController(w http.ResponseWriter, r *http.Reques
 		writeFail(w, http.StatusNotFound, "智能体不存在")
 		return
 	}
-	if customagent.IsOfficePreset(id) && (r.Method == http.MethodPut || r.Method == http.MethodDelete) {
-		writeFail(w, http.StatusForbidden, "内置专家可复制为自定义专家")
+	if customagent.IsOfficePreset(id) && r.Method == http.MethodDelete {
+		writeFail(w, http.StatusForbidden, "内置专家不可删除，可编辑或复制为自定义专家")
 		return
 	}
 	switch r.Method {
@@ -223,4 +231,106 @@ func (s *Controller) customAgentFail(w http.ResponseWriter, err error) {
 	default:
 		writeFail(w, http.StatusBadRequest, err.Error())
 	}
+}
+
+func (s *Controller) customAgentOpenDir(w http.ResponseWriter, r *http.Request) {
+	if s.agentStore == nil {
+		writeFail(w, http.StatusServiceUnavailable, "智能体存储未初始化")
+		return
+	}
+	id := r.PathValue("id")
+	agent, err := s.agentStore.Get(id)
+	if err != nil {
+		s.customAgentFail(w, err)
+		return
+	}
+	if agent == nil || agent.Dir == "" {
+		writeFail(w, http.StatusNotFound, "智能体不存在")
+		return
+	}
+	openDesktopPath(w, agent.Dir, "folder")
+}
+
+func (s *Controller) customAgentKnowledgeList(w http.ResponseWriter, r *http.Request) {
+	if s.agentStore == nil {
+		writeFail(w, http.StatusServiceUnavailable, "智能体存储未初始化")
+		return
+	}
+	id := r.PathValue("id")
+	files, err := s.agentStore.ListKnowledge(id)
+	if err != nil {
+		s.customAgentFail(w, err)
+		return
+	}
+	writeOK(w, http.StatusOK, files)
+}
+
+func (s *Controller) customAgentKnowledgeFile(w http.ResponseWriter, r *http.Request) {
+	if s.agentStore == nil {
+		writeFail(w, http.StatusServiceUnavailable, "智能体存储未初始化")
+		return
+	}
+	id := r.PathValue("id")
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+		rel := r.URL.Query().Get("path")
+		content, err := s.agentStore.ReadKnowledge(id, rel)
+		if err != nil {
+			s.customAgentFail(w, err)
+			return
+		}
+		writeOK(w, http.StatusOK, map[string]string{"path": rel, "content": content})
+	case http.MethodPut:
+		var body struct {
+			Path    string `json:"path"`
+			Content string `json:"content"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeFail(w, http.StatusBadRequest, "请求格式不正确")
+			return
+		}
+		file, err := s.agentStore.WriteKnowledge(id, body.Path, body.Content)
+		if err != nil {
+			s.customAgentFail(w, err)
+			return
+		}
+		st := s.state
+		st.mu.Lock()
+		delete(st.runtimes, id)
+		st.mu.Unlock()
+		writeOK(w, http.StatusOK, file)
+	case http.MethodDelete:
+		rel := r.URL.Query().Get("path")
+		if err := s.agentStore.DeleteKnowledge(id, rel); err != nil {
+			s.customAgentFail(w, err)
+			return
+		}
+		st := s.state
+		st.mu.Lock()
+		delete(st.runtimes, id)
+		st.mu.Unlock()
+		writeOK(w, http.StatusOK, "知识库文件已删除")
+	default:
+		w.Header().Set("Allow", "GET, HEAD, PUT, DELETE")
+		writeFail(w, http.StatusMethodNotAllowed, "方法不允许")
+	}
+}
+
+func (s *Controller) customAgentSkills(w http.ResponseWriter, r *http.Request) {
+	if s.agentStore == nil {
+		writeFail(w, http.StatusServiceUnavailable, "智能体存储未初始化")
+		return
+	}
+	id := r.PathValue("id")
+	agent, err := s.agentStore.Get(id)
+	if err != nil {
+		s.customAgentFail(w, err)
+		return
+	}
+	if agent == nil {
+		writeFail(w, http.StatusNotFound, "智能体不存在")
+		return
+	}
+	skills := s.expertSkillMetadataFor(agent)
+	writeOK(w, http.StatusOK, skills)
 }

@@ -107,19 +107,20 @@ function OfficePromptList({ prompts, onPrompt }: { prompts: OfficePrompt[]; onPr
   </section>;
 }
 
-export function OfficeHome({ api, connected, selected, experts, loading, onSelect, onPrompt, children }: {
+export function OfficeHome({ api, connected, selected, experts, loading, promptsRevision = 0, onSelect, onPrompt, children }: {
   api: LoopraClient;
   connected: boolean;
   selected?: CustomAgent;
   experts: CustomAgent[];
   loading: boolean;
+  promptsRevision?: number;
   onSelect: (id: string) => void;
   onPrompt: (text: string) => void;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const [revision, setRevision] = useState(0);
-  const { data, error } = useRemote<Record<string, OfficePrompt[]>>(api, connected ? '/office-prompts' : null, revision);
+  const { data, error } = useRemote<Record<string, OfficePrompt[]>>(api, connected ? '/office-prompts' : null, revision + promptsRevision);
   const prompts = selected && data?.[selected.id];
   const promptsLoading = loading || (connected && data === undefined && !error);
   const panel = <div className="office-home-panel">

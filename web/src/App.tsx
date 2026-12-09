@@ -185,6 +185,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   const [pluginNav, setPluginNav] = useState<{ id: string; title: string; icon?: PluginIconRef }[]>([]);
   const [pluginPanels, setPluginPanels] = useState<{ id: string; title: string; icon?: PluginIconRef }[]>([]);
   const [pluginNavRevision, setPluginNavRevision] = useState(0);
+  const [officePromptsRevision, setOfficePromptsRevision] = useState(0);
   const [settingsTab, setSettingsTab] = useState('通用');
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => { setPluginPanels([]); setPluginNav([]); }, [api]);
@@ -1838,6 +1839,7 @@ export default function App({ startupPending = false, initialServer }: { startup
           loading={startupPending || backend.status === 'connecting' || (!backend.agentsLoaded && !backend.agentsError && backend.status !== 'error')}
           connected={backend.status === 'connected'} error={backend.agentsError || backend.error}
           onRefresh={() => backend.status === 'connected' ? backend.refreshWorkspaces() : backend.refresh()}
+          onPromptsChanged={() => setOfficePromptsRevision(value => value + 1)}
           sessionCount={id => sessions.filter(item => item.workspaceHash === id).length}
           onStartChat={id => newSession(id)} onDeleted={clearDeletedAgentSelection} />}
         {skillsOpen && <SkillsAndPluginsPage api={api} notify={notify} tab={capabilitiesTab} onTabChange={setCapabilitiesTab} onStartChat={startConnectorChat} context={pluginContext} onRefresh={backend.refreshCapabilities} onPluginsChanged={() => { setPluginNavRevision(value => value + 1); void backend.refreshCapabilities().catch(cause => notify(`刷新能力失败：${cause instanceof Error ? cause.message : String(cause)}`)); }} onBack={() => setSkillsOpen(false)} />}
@@ -1887,6 +1889,7 @@ export default function App({ startupPending = false, initialServer }: { startup
           {tuiOn ? <AgentTui key={`${workspace}/${session.agentId}/${session.name}`} api={api} workspaceHash={session.workspaceHash || workspace} agentId={session.agentId || agentId} sessionName={session.name || ''} /> : isHome ? officeMode
             ? <OfficeHome key={api.base} api={api} connected={backend.status === 'connected'}
               selected={selectedExpert} experts={officeExperts} loading={workspaceLoading || backend.status === 'connecting' || (!backend.agentsLoaded && !backend.agentsError && backend.status !== 'error')}
+              promptsRevision={officePromptsRevision}
               onSelect={selectWorkspace} onPrompt={applyOfficePrompt}>{composer}</OfficeHome>
             : <HomeView workspacesLoading={workspaceLoading} enginesLoading={workspaceLoading || (enginesLoading && !engines.length)} workspaces={codingWorkspaces} workspace={workspace} workspaceName={workspaceName} chatMode={chatMode} menuOpen={menu === 'workspace'} onToggleMenu={() => toggleMenu('workspace')}
             onSelect={selectWorkspace} onManage={() => { setMenu(null); setProjectsOpen(true); }}

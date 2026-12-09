@@ -202,10 +202,14 @@ func TestOfficePresetWorkspace(t *testing.T) {
 	if id != "agent_office_general" || preset["officePreset"] != "general" || preset["name"] != "通用专家" {
 		t.Fatalf("general = %v", preset)
 	}
-	for _, method := range []string{http.MethodPut, http.MethodDelete} {
-		if code, _ := call(t, ts, method, "/api/custom-agents/"+id, key, nil); code != http.StatusForbidden {
-			t.Fatalf("%s preset = %d", method, code)
-		}
+	if code, _ := call(t, ts, http.MethodDelete, "/api/custom-agents/"+id, key, nil); code != http.StatusForbidden {
+		t.Fatalf("DELETE preset = %d", code)
+	}
+	// Built-in office experts are seeded into ~/.loopra/experts/ and can be updated via PUT.
+	if code, resp := call(t, ts, http.MethodPut, "/api/custom-agents/"+id, key, map[string]any{
+		"name": preset["name"], "instruction": preset["instruction"], "icon": preset["icon"], "connectors": []string{},
+	}); code != http.StatusOK {
+		t.Fatalf("PUT preset = %d %v", code, resp)
 	}
 	if code, response := postAgent(t, ts, key, map[string]any{"name": "通用专家副本", "instruction": preset["instruction"]}); code != http.StatusOK ||
 		response["data"].(map[string]any)["officePreset"] != nil {
@@ -564,6 +568,109 @@ func TestSessionBoundAgentInProject(t *testing.T) {
 	branched := env["data"].(map[string]any)["sessionName"].(string)
 	if got := strOr(s.sessionMetaRead(branched), "customAgentId", ""); got != id {
 		t.Fatalf("branch meta = %q", got)
+	}
+}
+
+func TestExpertDirectoryKnowledgeSkillsAndPrompts(t *testing.T) {
+	ts, key, s, home := parityServer(t, "")
+	// External skill pack: both a direct single-skill folder and a multi-skill parent folder.
+	singleSkillDir := filepath.Join(home, "ext-single-skill")
+	if err := os.MkdirAll(singleSkillDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(singleSkillDir, "SKILL.md"), []byte("---\nname: ext-single\ndescription: external single skill\n---\nSINGLE-BODY"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	multiSkillParent := filepath.Join(home, "ext-skill-pack")
+	if err := os.MkdirAll(filepath.Join(multiSkillParent, "pack-one"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(multiSkillParent, "pack-one", "SKILL.md"), []byte("---\nname: pack-one\ndescription: pack skill\n---\nPACK-BODY"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	code, env := postAgent(t, ts, key, map[string]any{
+		"name":        "法务专家",
+		"instruction": "审核合同条款",
+		"skills":      []string{}, // restrict global skills; expert-local & skillPaths must still be available
+		"skillPaths":  []string{singleSkillDir, multiSkillParent},
+		"prompts":     []map[string]any{{"label": "合同初审", "text": "请审核这份合同的风险点"}},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("create = %d %v", code, env)
+	}
+	agent := env["data"].(map[string]any)
+	id := agent["id"].(string)
+
+	// Add a skill directly inside the expert's own skills/ directory.
+	localSkillDir := filepath.Join(home, "experts", id, "skills", "contract-check")
+	if err := os.MkdirAll(localSkillDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(localSkillDir, "SKILL.md"), []byte("---\nname: contract-check\ndescription: local expert skill\n---\nLOCAL-BODY"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Verify /api/office-prompts picks up per-expert prompts.json.
+	code, env = call(t, ts, http.MethodGet, "/api/office-prompts", key, nil)
+	if code != http.StatusOK {
+		t.Fatalf("office-prompts = %d %v", code, env)
+	}
+	if items, _ := env["data"].(map[string]any)[id].([]any); len(items) != 1 || items[0].(map[string]any)["label"] != "合同初审" {
+		t.Fatalf("expert prompts = %v", items)
+	}
+
+	// Verify /api/custom-agents/:id/skills lists local + external skill packs.
+	code, env = call(t, ts, http.MethodGet, "/api/custom-agents/"+id+"/skills", key, nil)
+	if code != http.StatusOK {
+		t.Fatalf("expert skills = %d %v", code, env)
+	}
+	if list, _ := env["data"].([]any); len(list) != 3 {
+		t.Fatalf("expected 3 expert skills, got %v", list)
+	}
+
+	// Knowledge CRUD via HTTP.
+	code, env = call(t, ts, http.MethodPut, "/api/custom-agents/"+id+"/knowledge/file", key, map[string]any{
+		"path":    "clauses/nda.md",
+		"content": "# 保密条款标准\n\n违约金不得低于合同总额的 20%。",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("put knowledge = %d %v", code, env)
+	}
+	code, env = call(t, ts, http.MethodGet, "/api/custom-agents/"+id+"/knowledge", key, nil)
+	if code != http.StatusOK || len(env["data"].([]any)) != 1 {
+		t.Fatalf("list knowledge = %d %v", code, env)
+	}
+
+	// Runtime turn should inject knowledge manifest, expose expert_knowledge_read/search, and allow expert skills.
+	view, err := s.projectRuntime(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn, err := view.prepareTurn(&chatRequest{SessionName: "s1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(turn.agent.Instruction(), "clauses/nda.md") || !strings.Contains(turn.agent.Instruction(), "保密条款标准") {
+		t.Fatalf("knowledge manifest missing from instruction: %s", turn.agent.Instruction())
+	}
+	res, err := turn.callExportTool(context.Background(), expertKnowledgeReadTool, map[string]any{"path": "clauses/nda.md"})
+	if err != nil || !strings.Contains(fmt.Sprint(res), "20%") {
+		t.Fatalf("expert_knowledge_read = %v %v", res, err)
+	}
+	res, err = turn.callExportTool(context.Background(), expertKnowledgeSearchTool, map[string]any{"query": "违约金"})
+	if err != nil || !strings.Contains(fmt.Sprint(res), "clauses/nda.md") {
+		t.Fatalf("expert_knowledge_search = %v %v", res, err)
+	}
+	for _, tc := range []struct{ scope, want string }{
+		{"@expert-skills/contract-check", "LOCAL-BODY"},
+		{"@expert-path-0/ext-single-skill", "SINGLE-BODY"},
+		{"@expert-path-1/pack-one", "PACK-BODY"},
+	} {
+		res, err := turn.callExportTool(context.Background(), "skillread", map[string]any{"name": tc.scope})
+		if err != nil || !strings.Contains(fmt.Sprint(res), tc.want) {
+			t.Fatalf("skillread %s = %v %v", tc.scope, res, err)
+		}
 	}
 }
 
