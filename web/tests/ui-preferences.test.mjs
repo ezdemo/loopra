@@ -42,26 +42,32 @@ test('a saved service record restores the settings labels', () => {
   assert.equal(fromStoredPreferences({ accentColor: 'blue' }, fallback).accentColor, '');
 });
 
-test('profile and pet visibility travel with the same record', () => {
+test('profile, pet visibility, and workbench mode travel with the same record', () => {
   const settings = {
     preferences: local,
     profile: { nickname: '小环', avatar: '', color: 'rose' },
     petEnabled: true,
+    officeMode: true,
   };
   const stored = toStoredSettings(settings);
   assert.equal(stored.theme, 'dark');
   assert.equal(stored.petEnabled, true);
+  assert.equal(stored.officeMode, true);
   assert.equal(stored.hiddenSessions, undefined);
   assert.equal(stored.profile.nickname, '小环');
   const partial = mergeStoredSettings({ theme: 'light', language: 'zh', fontScale: 100 }, settings);
   assert.equal(partial.complete, false);
   assert.equal(partial.settings.profile.nickname, '小环');
   assert.equal(partial.settings.petEnabled, true);
+  assert.equal(partial.settings.officeMode, true);
   const full = mergeStoredSettings({ ...stored, profile: { nickname: ' 环 ', avatar: 'javascript:alert(1)', color: 'nope' } }, settings);
   assert.equal(full.complete, true);
   assert.equal(full.settings.profile.nickname, '环');
   assert.equal(full.settings.profile.avatar, '');
   assert.equal(full.settings.profile.color, 'blue');
+  const coding = mergeStoredSettings({ ...stored, officeMode: false }, settings);
+  assert.equal(coding.settings.officeMode, false);
+  assert.equal(mergeStoredSettings({ ...stored, officeMode: undefined }, settings).complete, false);
 });
 
 test('the workbench loads and writes settings on the service', async () => {
