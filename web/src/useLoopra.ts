@@ -112,6 +112,21 @@ export default function useLoopra(server: string, enabled = true) {
     window.addEventListener('focus', onFocus);
     return () => { window.removeEventListener('focus', onFocus); controller.abort(); };
   }, [status, refreshProviders]);
+  // 定时任务等后台来源新建的会话没有本地操作触发刷新，靠轮询与窗口聚焦同步列表。
+  const workspacesRef = useRef<Workspace[]>([]);
+  workspacesRef.current = workspaces;
+  useEffect(() => {
+    if (status !== 'connected' || !ready) return;
+    const controller = new AbortController();
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return;
+      void refreshSessions(workspacesRef.current, controller.signal).catch(() => {});
+    };
+    const timer = setInterval(tick, 10_000);
+    const onFocus = () => tick();
+    window.addEventListener('focus', onFocus);
+    return () => { clearInterval(timer); window.removeEventListener('focus', onFocus); controller.abort(); };
+  }, [status, ready, refreshSessions]);
   useEffect(() => {
     if (status !== 'connected' || !version) { setUpdateCheck(undefined); return undefined; }
     // Keep the startup path responsive when the release host is unreachable:
