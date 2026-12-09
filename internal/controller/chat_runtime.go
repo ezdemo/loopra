@@ -190,11 +190,12 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 		cfg.WorkspaceDir = officeDir
 		instruction = s.chatInstructionFor(officeDir)
 	}
-	instruction += sessionIdentityInstruction(req.SessionName)
 	instruction = s.withMemoryInstruction(instruction)
 	if fusion.model != "" {
 		instruction += "\n\n" + fusionLeadInstruction
 	}
+	// 会话标识放在稳定系统提示末尾：前缀缓存仍能复用前面的共同部分。
+	instruction += sessionIdentityInstruction(req.SessionName)
 	knowledgeTool, err := s.turnKnowledgeTool(req.KnowledgeBaseIDs)
 	if err != nil {
 		return nil, err
