@@ -1,6 +1,6 @@
 import { Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger } from '@nextui-org/react';
 import { useTranslation } from 'react-i18next';
-import { Bot, CalendarClock, CircleHelp, MoreHorizontal, Search, Settings, Sparkles } from 'lucide-react';
+import { Bot, CalendarClock, CircleHelp, MoreHorizontal, Search, Settings, Sparkles, UsersRound } from 'lucide-react';
 import { ProfileAvatar } from '../components/LocalProfile';
 import { PluginGlyph, type PluginIconRef } from '../components/plugin-icons';
 import { IconButton, LoopraMark } from '../components/ui';
@@ -12,6 +12,7 @@ type ActivityRailProps = {
   plugins: { id: string; title: string; icon?: PluginIconRef }[];
   onHome: () => void; onSearch: () => void; onSkills: () => void; onSchedules: () => void; onBots: () => void;
   onPlugin: (id: string) => void; onHelp: () => void; onSettings: () => void; onProfile: () => void;
+  experts?: { open: boolean; onOpen: () => void };
 };
 
 export default function ActivityRail(p: ActivityRailProps) {
@@ -26,6 +27,8 @@ export default function ActivityRail(p: ActivityRailProps) {
     <div className="activity-group">
       <IconButton label={t('nav.home')} active={p.home} onClick={p.onHome}><LoopraMark small /></IconButton>
       <IconButton label={t('nav.search')} onClick={p.onSearch}><Search size="1rem" /></IconButton>
+      {p.experts && <IconButton label={t('office.manageExperts')} active={p.experts.open} ariaCurrent={p.experts.open ? 'page' : undefined}
+        onClick={p.experts.onOpen}><UsersRound size="1rem" /></IconButton>}
       <Dropdown placement="right-start">
         <DropdownTrigger><Button isIconOnly variant="light" className={`icon-button${p.utilityOpen ? ' active' : ''}`} aria-label={more} title={more}><MoreHorizontal size="1rem" /></Button></DropdownTrigger>
         <DropdownMenu aria-label={more} items={tools} onAction={key => tools.find(item => item.id === key)?.action()}>

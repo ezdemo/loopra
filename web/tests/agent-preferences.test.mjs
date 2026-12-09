@@ -210,6 +210,7 @@ test('home takes the restored backend configuration without replaying browser de
 test('new conversation discards an earlier prepared draft after session settings changed', () => {
   const { env } = environment();
   let settingsOpen = true;
+  let expertsOpen = false;
   env.preparedNewSession.current = { key: 'old', target: {} };
   env.newAgentConfigRef.current = { key: 'old', options };
   Object.assign(env, {
@@ -220,6 +221,7 @@ test('new conversation discards an earlier prepared draft after session settings
   for (const name of ['selectMainTab', 'setActiveId', 'setWorkspace', 'setChanges', 'setDraft', 'setHistoryState',
     'setComposerContext', 'setLiveSpeed', 'setMenu', 'setShowScrollBtn', 'setSkillsOpen', 'setSchedulesOpen', 'setBotsOpen', 'setPluginPage']) env[name] = () => {};
   env.setSettingsOpen = open => { settingsOpen = open; };
+  env.setExpertsOpen = open => { expertsOpen = open; };
   env.closeSurface = callback('closeSurface', env);
   Object.assign(env, { narrow: true, sidebarOpen: true, setSidebar: open => { env.sidebarOpen = open; } });
   const startConversation = callback('newSession', env);
@@ -238,6 +240,10 @@ test('new conversation discards an earlier prepared draft after session settings
   });
   startConversation();
   assert.deepEqual(selected, [['agent_office_general', true]]);
+  expertsOpen = true;
+  startConversation('agent_office_writer');
+  assert.equal(expertsOpen, false);
+  assert.deepEqual(selected.at(-1), ['agent_office_writer', true]);
 });
 
 test('switching workbench modes keeps settings open and restores the earlier session and draft', () => {

@@ -138,23 +138,3 @@ button.office-prompt:hover, .office-prompt-more:hover { background: var(--hover)
   .office-prompt > :nth-child(2) { grid-row: 2; }
   .office-prompt > svg { grid-column: 2; grid-row: 1 / span 2; }
 }
-
-.office-manage-body { padding-bottom: 1.25rem; }
-.office-manage-body > button { align-self: flex-start; }
-.office-manage-row {
-  display: flex;
-  align-items: center;
-  gap: .625rem;
-  padding-top: .625rem;
-  border-top: 1px solid var(--line);
-}
-.office-manage-row strong {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
-}
-.office-manage-row > .persona-icon { flex: none; color: var(--secondary); }
-.office-manage-row small { color: var(--muted); }

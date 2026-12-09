@@ -6,8 +6,8 @@ export function LoadingSkeleton({ className = '' }: { className?: string }) {
   return <span aria-hidden="true" className={`loading-skeleton ${className}`} />;
 }
 
-export function IconButton({ label, children, onClick, className = '', active = false, isDisabled = false, title }: { label: string; children: ReactNode; onClick?: () => void; className?: string; active?: boolean; isDisabled?: boolean; title?: string }) {
-  return <Tooltip content={title || label} delay={600} closeDelay={0} classNames={{ content: 'app-tooltip' }}><Button isIconOnly variant="light" isDisabled={isDisabled} aria-label={label} title={title || label} onPress={onClick} className={`icon-button ${active ? 'active' : ''} ${className}`}>{children}</Button></Tooltip>;
+export function IconButton({ label, children, onClick, className = '', active = false, isDisabled = false, title, ariaCurrent }: { label: string; children: ReactNode; onClick?: () => void; className?: string; active?: boolean; isDisabled?: boolean; title?: string; ariaCurrent?: 'page' }) {
+  return <Tooltip content={title || label} delay={600} closeDelay={0} classNames={{ content: 'app-tooltip' }}><Button isIconOnly variant="light" isDisabled={isDisabled} aria-label={label} aria-current={ariaCurrent} title={title || label} onPress={onClick} className={`icon-button ${active ? 'active' : ''} ${className}`}>{children}</Button></Tooltip>;
 }
 
 export function LoopraMark({ small = false }: { small?: boolean }) {
