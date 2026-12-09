@@ -119,8 +119,32 @@ func (r *Runtime) installRuntime(ctx context.Context, a artifact) error {
 }
 
 // download writes to a temporary file. Callers only publish verified files.
-func download(ctx context.Context, a artifact, dst io.Writer, expected int64, progress func(int)) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.url, nil)
+func download(ctx context.Context, a artifact, dst *os.File, expected int64, progress func(int)) error {
+	var failures []error
+	for attempt, source := range a.sources() {
+		if err := dst.Truncate(0); err != nil {
+			return err
+		}
+		if _, err := dst.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		if attempt > 0 && progress != nil {
+			progress(0)
+		}
+		err := downloadOne(ctx, source, a.digest, dst, expected, progress)
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		failures = append(failures, fmt.Errorf("%s: %w", source, err))
+	}
+	return errors.Join(failures...)
+}
+
+func downloadOne(ctx context.Context, source, digest string, dst io.Writer, expected int64, progress func(int)) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
 	if err != nil {
 		return err
 	}
@@ -164,7 +188,7 @@ func download(ctx context.Context, a artifact, dst io.Writer, expected int64, pr
 			return readErr
 		}
 	}
-	if written > limit || (expected > 0 && written != expected) || hex.EncodeToString(hash.Sum(nil)) != a.digest {
+	if written > limit || (expected > 0 && written != expected) || hex.EncodeToString(hash.Sum(nil)) != digest {
 		return errors.New("invalid download size or checksum")
 	}
 	return ctx.Err()
