@@ -50,14 +50,16 @@ type uiProfile struct {
 }
 
 // officeSessionProjects 是办公模式侧栏的纯展示分组。项目不绑定目录，
-// assignments 以「工作区 hash/会话名」的展示 id 指向项目 id。
+// assignments 以「工作区 hash/会话名」的展示 id 指向项目 id，sessionOrder
+// 用同一组展示 id 保存用户拖出的顺序。
 type officeSessionProjects struct {
-	Projects    []officeSessionProject `json:"projects,omitempty"`
-	Assignments map[string]string      `json:"assignments,omitempty"`
+	Projects     []officeSessionProject `json:"projects,omitempty"`
+	Assignments  map[string]string      `json:"assignments,omitempty"`
+	SessionOrder []string               `json:"sessionOrder,omitempty"`
 }
 
 func (value officeSessionProjects) IsZero() bool {
-	return len(value.Projects) == 0 && len(value.Assignments) == 0
+	return len(value.Projects) == 0 && len(value.Assignments) == 0 && len(value.SessionOrder) == 0
 }
 
 type officeSessionProject struct {
@@ -318,7 +320,7 @@ func validOfficeSessionRef(value string) bool {
 }
 
 func validateOfficeSessionProjects(value officeSessionProjects) error {
-	if len(value.Projects) > maxOfficeSessionProjects || len(value.Assignments) > maxOfficeSessionAssignments {
+	if len(value.Projects) > maxOfficeSessionProjects || len(value.Assignments) > maxOfficeSessionAssignments || len(value.SessionOrder) > maxOfficeSessionAssignments {
 		return errors.New("办公会话项目过多")
 	}
 	ids := map[string]bool{}
@@ -332,6 +334,13 @@ func validateOfficeSessionProjects(value officeSessionProjects) error {
 		if !validOfficeSessionRef(sessionID) || !ids[projectID] {
 			return errors.New("无效的办公会话项目")
 		}
+	}
+	ordered := map[string]bool{}
+	for _, sessionID := range value.SessionOrder {
+		if !validOfficeSessionRef(sessionID) || ordered[sessionID] {
+			return errors.New("无效的办公会话项目")
+		}
+		ordered[sessionID] = true
 	}
 	return nil
 }
@@ -359,7 +368,16 @@ func normalizeOfficeSessionProjects(value officeSessionProjects) officeSessionPr
 		assignments[sessionID] = projectID
 		count++
 	}
-	return officeSessionProjects{Projects: projects, Assignments: assignments}
+	sessionOrder := make([]string, 0, min(len(value.SessionOrder), maxOfficeSessionAssignments))
+	ordered := map[string]bool{}
+	for _, sessionID := range value.SessionOrder {
+		if len(sessionOrder) >= maxOfficeSessionAssignments || !validOfficeSessionRef(sessionID) || ordered[sessionID] {
+			continue
+		}
+		ordered[sessionID] = true
+		sessionOrder = append(sessionOrder, sessionID)
+	}
+	return officeSessionProjects{Projects: projects, Assignments: assignments, SessionOrder: sessionOrder}
 }
 
 func validProfile(profile *uiProfile) bool {

@@ -120,9 +120,9 @@ func TestUIPreferencesKeepsProfileAndPet(t *testing.T) {
 func TestUIPreferencesOfficeSessionProjects(t *testing.T) {
 	home := t.TempDir()
 	s := &Controller{home: home}
-	body := `{"officeSessionProjects":{"projects":[{"id":"osp_1234abcd","name":" 周报材料 "}],"assignments":{"agent_0123456789ab/loopra-1":"osp_1234abcd"}}}`
+	body := `{"officeSessionProjects":{"projects":[{"id":"osp_1234abcd","name":" 周报材料 "}],"assignments":{"agent_0123456789ab/loopra-1":"osp_1234abcd"},"sessionOrder":["agent_0123456789ab/loopra-1","agent_0123456789ab/loopra-2"]}}`
 	saved := callUIPreferences(t, s, http.MethodPut, []byte(body))
-	if saved.StatusCode != http.StatusOK || len(saved.prefs.OfficeSessionProjects.Projects) != 1 || saved.prefs.OfficeSessionProjects.Projects[0].Name != "周报材料" || saved.prefs.OfficeSessionProjects.Assignments["agent_0123456789ab/loopra-1"] != "osp_1234abcd" {
+	if saved.StatusCode != http.StatusOK || len(saved.prefs.OfficeSessionProjects.Projects) != 1 || saved.prefs.OfficeSessionProjects.Projects[0].Name != "周报材料" || saved.prefs.OfficeSessionProjects.Assignments["agent_0123456789ab/loopra-1"] != "osp_1234abcd" || len(saved.prefs.OfficeSessionProjects.SessionOrder) != 2 {
 		t.Fatalf("save office projects = %d %+v", saved.StatusCode, saved.prefs.OfficeSessionProjects)
 	}
 
@@ -137,6 +137,7 @@ func TestUIPreferencesOfficeSessionProjects(t *testing.T) {
 		`{"officeSessionProjects":{"projects":[{"id":"osp_1234abcd","name":""}]}}`,
 		`{"officeSessionProjects":{"projects":[{"id":"osp_1234abcd","name":"x"}],"assignments":{"agent_0123456789ab/loopra-1":"osp_missing"}}}`,
 		`{"officeSessionProjects":{"projects":[{"id":"osp_1234abcd","name":"x"}],"assignments":{"bad\nsession":"osp_1234abcd"}}}`,
+		`{"officeSessionProjects":{"sessionOrder":["agent_0123456789ab/loopra-1","agent_0123456789ab/loopra-1"]}}`,
 	} {
 		if rejected := callUIPreferences(t, s, http.MethodPut, []byte(invalid)); rejected.StatusCode != http.StatusBadRequest {
 			t.Fatalf("invalid body %s status = %d", invalid, rejected.StatusCode)

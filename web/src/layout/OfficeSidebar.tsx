@@ -9,7 +9,7 @@ import type { CustomAgent, LoopraClient } from '../backend';
 import { officeExpertName } from '../custom-agents';
 import { useLocalState, type Session } from '../lib';
 import type { StoredUIPreferences } from '../ui-preferences';
-import { addOfficeSessionProject, assignOfficeSession, emptyOfficeSessionProjects, normalizeOfficeSessionProjects, removeOfficeSessionProject, renameOfficeSessionProject, type OfficeSessionProject, type OfficeSessionProjects } from '../office-session-projects';
+import { addOfficeSessionProject, assignOfficeSession, emptyOfficeSessionProjects, moveOfficeSessionProject, normalizeOfficeSessionProjects, orderOfficeSessions, removeOfficeSessionProject, renameOfficeSessionProject, type OfficeSessionProject, type OfficeSessionProjects } from '../office-session-projects';
 
 function useOfficeSessionProjects(api: LoopraClient) {
   const [state, setState] = useState<OfficeSessionProjects>(emptyOfficeSessionProjects);
@@ -91,17 +91,39 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
   const projects = useOfficeSessionProjects(api);
   const [collapsedProjects, setCollapsedProjects] = useLocalState<string[]>('office-session-project-collapsed', []);
   const [editor, setEditor] = useState<{ id: string; value: string } | null>(null);
+  const [draggingProject, setDraggingProject] = useState('');
+  const [dragOverProject, setDragOverProject] = useState('');
   const [draggingSession, setDraggingSession] = useState('');
+  const [dragOverSession, setDragOverSession] = useState('');
   const [dropTarget, setDropTarget] = useState('');
   const ungroupedKey = '__ungrouped__';
 
+  const sessionsById = new Map(sessions.map(session => [session.id, session]));
+  const orderedSessions: Session[] = [];
+  const orderedIds = new Set(projects.state.sessionOrder);
+  // 与编程模式一致：还没写进手动顺序的会话视为新会话，排在已排序会话之前。
+  for (const session of sessions) {
+    if (!orderedIds.has(session.id)) orderedSessions.push(session);
+  }
+  const pushed = new Set<string>();
+  for (const id of projects.state.sessionOrder) {
+    const session = sessionsById.get(id);
+    if (!session || pushed.has(id)) continue;
+    pushed.add(id);
+    orderedSessions.push(session);
+  }
+
   const sessionsByProject = new Map(projects.state.projects.map(project => [project.id, [] as Session[]]));
   const ungrouped = [] as Session[];
-  for (const session of sessions) {
+  for (const session of orderedSessions) {
     const projectId = projects.state.assignments[session.id];
     const group = projectId ? sessionsByProject.get(projectId) : undefined;
     if (group) group.push(session);
     else ungrouped.push(session);
+  }
+
+  function visibleGroupSessions(key: string) {
+    return key === ungroupedKey ? ungrouped : sessionsByProject.get(key) || [];
   }
 
   function toggleProject(key: string) {
@@ -115,12 +137,43 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
     setEditor(null);
   }
 
-  function assignDraggedSession(target: string) {
+  function finishSessionDrag() {
+    setDraggingSession('');
+    setDragOverSession('');
+    setDropTarget('');
+  }
+
+  function finishProjectDrag() {
+    setDraggingProject('');
+    setDragOverProject('');
+  }
+
+  function moveDraggedSession(targetKey: string, beforeId?: string) {
     if (!draggingSession) return;
     const sessionId = draggingSession;
-    projects.update(current => assignOfficeSession(current, sessionId, target === ungroupedKey ? undefined : target));
-    setDraggingSession('');
-    setDropTarget('');
+    const remaining = orderedSessions.map(session => session.id).filter(id => id !== sessionId);
+    let insertAt = remaining.length;
+    if (beforeId) {
+      const targetIndex = orderedSessions.findIndex(session => session.id === beforeId);
+      if (targetIndex >= 0) insertAt = Math.min(targetIndex, remaining.length);
+    } else {
+      const targetIds = visibleGroupSessions(targetKey).map(session => session.id).filter(id => id !== sessionId);
+      const lastTarget = targetIds[targetIds.length - 1];
+      if (lastTarget) {
+        const lastIndex = remaining.indexOf(lastTarget);
+        if (lastIndex >= 0) insertAt = lastIndex + 1;
+      }
+    }
+    remaining.splice(insertAt, 0, sessionId);
+    const targetProject = targetKey === ungroupedKey ? undefined : targetKey;
+    projects.update(current => orderOfficeSessions(assignOfficeSession(current, sessionId, targetProject), remaining));
+    finishSessionDrag();
+  }
+
+  function moveDraggedProject(targetId: string) {
+    if (!draggingProject || draggingProject === targetId) return;
+    projects.update(current => moveOfficeSessionProject(current, draggingProject, targetId));
+    finishProjectDrag();
   }
 
   function dropProps(target: string) {
@@ -135,24 +188,77 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
       onDrop: (event: React.DragEvent) => {
         if (!draggingSession) return;
         event.preventDefault();
-        assignDraggedSession(target);
+        moveDraggedSession(target);
       },
     };
   }
 
-  function renderSession(session: Session) {
+  function projectDropProps(project: OfficeSessionProject, editing: boolean) {
+    const sessionDrop = dropProps(project.id);
+    return {
+      draggable: !projects.loading && !editing,
+      onDragStart: (event: React.DragEvent) => {
+        if (projects.loading || editing) { event.preventDefault(); return; }
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', project.id);
+        finishSessionDrag();
+        setDraggingProject(project.id);
+      },
+      onDragOver: (event: React.DragEvent) => {
+        if (draggingProject) {
+          if (draggingProject === project.id) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'move';
+          setDragOverProject(project.id);
+          return;
+        }
+        sessionDrop.onDragOver(event);
+      },
+      onDragLeave: () => {
+        setDragOverProject(current => current === project.id ? '' : current);
+        sessionDrop.onDragLeave();
+      },
+      onDrop: (event: React.DragEvent) => {
+        if (draggingProject) {
+          if (draggingProject === project.id) return;
+          event.preventDefault();
+          moveDraggedProject(project.id);
+          return;
+        }
+        sessionDrop.onDrop(event);
+      },
+      onDragEnd: finishProjectDrag,
+    };
+  }
+
+  function renderSession(session: Session, groupKey: string) {
     const expert = experts.get(session.workspaceHash || '');
     if (!expert) return null;
     const active = activeId === session.id;
     const expertName = officeExpertName(expert, t);
-    return <div key={session.id} className={`session-row office-session-row${draggingSession === session.id ? ' dragging' : ''}`} draggable={!projects.loading}
+    return <div key={session.id} className={`session-row office-session-row${draggingSession === session.id ? ' dragging' : ''}${dragOverSession === session.id && draggingSession !== session.id ? ' drag-over' : ''}`} draggable={!projects.loading}
       onDragStart={event => {
         event.stopPropagation();
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', session.id);
+        finishProjectDrag();
         setDraggingSession(session.id);
       }}
-      onDragEnd={() => { setDraggingSession(''); setDropTarget(''); }}>
+      onDragOver={event => {
+        if (!draggingSession || draggingSession === session.id) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = 'move';
+        setDragOverSession(session.id);
+      }}
+      onDragLeave={() => setDragOverSession(current => current === session.id ? '' : current)}
+      onDrop={event => {
+        if (!draggingSession || draggingSession === session.id) return;
+        event.preventDefault();
+        event.stopPropagation();
+        moveDraggedSession(groupKey, session.id);
+      }}
+      onDragEnd={finishSessionDrag}>
       <button type="button" className={`session-item${active ? ' selected' : ''}`} aria-current={active ? 'page' : undefined}
         title={`${session.title} · ${expertName}`} onClick={() => onSession(session.id)}>
         {active && <SelectionIndicator />}
@@ -175,7 +281,7 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
     const own = sessionsByProject.get(project.id) || [];
     const open = !collapsedProjects.includes(project.id);
     const editing = editor?.id === project.id;
-    return <div key={project.id} className={`workspace-group office-project-group${dropTarget === project.id ? ' drag-over' : ''}`} {...dropProps(project.id)}>
+    return <div key={project.id} className={`workspace-group office-project-group${draggingProject === project.id ? ' dragging' : ''}${dragOverProject === project.id && draggingProject !== project.id ? ' drag-over' : ''}${dropTarget === project.id ? ' drag-over' : ''}`} {...projectDropProps(project, editing)}>
       {editing ? projectEditor(project.name, project.id) : <div className="workspace-heading-row">
         <button type="button" className="workspace-heading office-project-heading" aria-expanded={open} aria-label={`${open ? t('nav.collapse') : t('nav.expand')} ${project.name}`} onClick={() => toggleProject(project.id)}>
           <ChevronRight className="workspace-chevron" aria-hidden="true" />{open ? <FolderOpen aria-hidden="true" /> : <FolderClosed aria-hidden="true" />}<span>{project.name}</span>
@@ -187,7 +293,7 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
       </div>}
       <Collapse open={open} className="workspace-sessions office-project-sessions">
         {!own.length && draggingSession && <p className="no-conversation office-project-empty">{t('office.dropSessionsHere')}</p>}
-        {own.map(renderSession)}
+        {own.map(session => renderSession(session, project.id))}
       </Collapse>
     </div>;
   }
@@ -216,7 +322,7 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
           {loading && !sessions.length && <div role="status" aria-label={t('nav.loadingSessions')}><LoadingSkeleton className="office-history-loading" /></div>}
           {!loading && !sessions.length && <p className="no-conversation">{t('office.emptyHistory')}</p>}
           {!ungrouped.length && !!sessions.length && draggingSession && <p className="no-conversation office-project-empty">{t('office.dropSessionsHere')}</p>}
-          {ungrouped.map(renderSession)}
+          {ungrouped.map(session => renderSession(session, ungroupedKey))}
         </Collapse>
       </div>
       {projects.state.projects.map(renderProject)}

@@ -33,7 +33,18 @@ test('removing a project returns its sessions to ungrouped', () => {
   assert.deepEqual(removed, empty);
 });
 
-test('preference normalization drops malformed projects and dangling assignments', () => {
+test('projects and sessions keep manual drag order', () => {
+  const two = projects.addOfficeSessionProject(withProject, '合同审批', 'osp_abcdef12');
+  const reordered = projects.moveOfficeSessionProject(two, 'osp_abcdef12', 'osp_1234abcd');
+  assert.deepEqual(reordered.projects.map(project => project.id), ['osp_abcdef12', 'osp_1234abcd']);
+  assert.equal(projects.moveOfficeSessionProject(two, 'osp_abcdef12', 'osp_abcdef12'), two);
+
+  const ordered = projects.orderOfficeSessions(two, ['agent/a', 'agent/b', 'agent/a', 'bad\n']);
+  assert.deepEqual(ordered.sessionOrder, ['agent/a', 'agent/b']);
+  assert.equal(projects.orderOfficeSessions(ordered, ['agent/a', 'agent/b']), ordered);
+});
+
+test('preference normalization drops malformed projects, dangling assignments and bad order entries', () => {
   const normalized = projects.normalizeOfficeSessionProjects({
     projects: [
       { id: 'osp_1234abcd', name: ' 项目 ' },
@@ -46,21 +57,26 @@ test('preference normalization drops malformed projects and dangling assignments
       'agent_0123456789ab/loopra-2': 'osp_missing',
       'bad\n': 'osp_1234abcd',
     },
+    sessionOrder: ['agent_0123456789ab/loopra-1', 'agent_0123456789ab/loopra-1', 'bad\n', 3],
   });
   assert.deepEqual(normalized, {
     projects: [{ id: 'osp_1234abcd', name: '项目' }],
     assignments: { 'agent_0123456789ab/loopra-1': 'osp_1234abcd' },
+    sessionOrder: ['agent_0123456789ab/loopra-1'],
   });
 });
 
-test('office sidebar wires project creation and drag assignment to ui preferences', async () => {
+test('office sidebar wires project creation, reordering and session ordering to ui preferences', async () => {
   const [sidebar, app] = await Promise.all([
     readFile(new URL('../src/layout/OfficeSidebar.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/App.tsx', import.meta.url), 'utf8'),
   ]);
   assert.match(sidebar, /api\.request<StoredUIPreferences>\('\/ui-preferences', 'PUT', \{ officeSessionProjects: next \}\)/);
   assert.match(sidebar, /addOfficeSessionProject\(current, name\)/);
-  assert.match(sidebar, /assignOfficeSession\(current, sessionId, target === ungroupedKey \? undefined : target\)/);
+  assert.match(sidebar, /moveOfficeSessionProject\(current, draggingProject, targetId\)/);
+  assert.match(sidebar, /orderOfficeSessions\(assignOfficeSession\(current, sessionId, targetProject\), remaining\)/);
+  assert.match(sidebar, /moveDraggedSession\(groupKey, session\.id\)/);
+  assert.match(sidebar, /draggable: !projects\.loading && !editing/);
   assert.match(sidebar, /draggable=\{!projects\.loading\}/);
   assert.match(sidebar, /setData\('text\/plain', session\.id\)/);
   assert.match(sidebar, /className="session-row-tools"/);
