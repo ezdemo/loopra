@@ -253,12 +253,20 @@ func (s *Controller) chatScoped() bool {
 	return false
 }
 
-// agentBlock 把用户为自定义智能体写的角色与要求追加到系统提示词末尾。
+// agentBlock 把用户为自定义智能体写的角色与要求及专家知识库清单追加到系统提示词末尾。
 func (s *Controller) agentBlock() string {
-	if s.profile == nil || strings.TrimSpace(s.profile.Instruction) == "" {
+	if s.profile == nil {
 		return ""
 	}
-	return "\n\n以下是用户为当前智能体「" + s.profile.Name + "」设定的角色与要求，请严格遵循：\n" + s.profile.Instruction
+	var b strings.Builder
+	if strings.TrimSpace(s.profile.Instruction) != "" {
+		b.WriteString("\n\n以下是用户为当前智能体「")
+		b.WriteString(s.profile.Name)
+		b.WriteString("」设定的角色与要求，请严格遵循：\n")
+		b.WriteString(s.profile.Instruction)
+	}
+	b.WriteString(s.expertKnowledgeBlock())
+	return b.String()
 }
 
 // chatInstruction 限定纯聊天的文件操作范围，技能和命令工具保持可用。
@@ -284,7 +292,12 @@ func (s *Controller) chatInstructionFor(officeDir string) string {
 	if s.profile != nil && len(s.profile.Connectors) > 0 {
 		text.WriteString("\n需要使用当前智能体配置的外部服务时，可用 tool_search 查找连接器工具。")
 	}
-	fmt.Fprintf(&text, "\n\n命令环境：%s（%s）；系统临时目录：%s。\n技能目录：%s；%s。", shellenv.Current.Name, shellenv.Current.Path, os.TempDir(), filepath.Join(s.home, "skills"), s.agentsSkillsRoot())
+	skillDirs := []string{filepath.Join(s.home, "skills")}
+	if agentsRoot := s.agentsSkillsRoot(); agentsRoot != "" {
+		skillDirs = append(skillDirs, agentsRoot)
+	}
+	skillDirs = append(skillDirs, s.expertSkillRootsFor(s.profile)...)
+	fmt.Fprintf(&text, "\n\n命令环境：%s（%s）；系统临时目录：%s。\n技能目录：%s。", shellenv.Current.Name, shellenv.Current.Path, os.TempDir(), strings.Join(skillDirs, "；"))
 	text.WriteString("\n可用技能（先使用 skillread 读取完整规约；可用 skilllist、skillsearch、skillrefresh 查询）：\n")
 	for _, entry := range s.globalSkillMetadata() {
 		fmt.Fprintf(&text, "- %s: %s\n", entry["scope"], entry["description"])

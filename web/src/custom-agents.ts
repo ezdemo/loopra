@@ -1,4 +1,4 @@
-import type { CustomAgent, CustomAgentCatalog, CustomAgentCatalogTool, Workspace } from './backend';
+import type { CustomAgent, CustomAgentCatalog, CustomAgentCatalogTool, OfficePrompt, Workspace } from './backend';
 import { CHAT_WORKSPACE } from './backend';
 
 /** 只统计真实项目：kind 为 'project'，或历史数据里没有 kind 的工作区。 */
@@ -26,11 +26,13 @@ export type AgentDraft = {
   tools: string[];
   skillsMode: 'default' | 'custom';
   skills: string[];
+  skillPaths: string[];
   connectorsMode: 'default' | 'custom';
   connectors: string[];
+  prompts: OfficePrompt[];
 };
 
-export const emptyAgentDraft: AgentDraft = { name: '', instruction: '', projectHash: '', icon: '', toolsMode: 'default', tools: [], skillsMode: 'default', skills: [], connectorsMode: 'default', connectors: [] };
+export const emptyAgentDraft: AgentDraft = { name: '', instruction: '', projectHash: '', icon: '', toolsMode: 'default', tools: [], skillsMode: 'default', skills: [], skillPaths: [], connectorsMode: 'default', connectors: [], prompts: [] };
 
 export function draftFromAgent(agent: CustomAgent): AgentDraft {
   return {
@@ -42,8 +44,10 @@ export function draftFromAgent(agent: CustomAgent): AgentDraft {
     tools: agent.tools ?? [],
     skillsMode: agent.skills === null ? 'default' : 'custom',
     skills: agent.skills ?? [],
+    skillPaths: agent.skillPaths ? [...agent.skillPaths] : [],
     connectorsMode: agent.connectors === null ? 'default' : 'custom',
     connectors: agent.connectors ?? [],
+    prompts: agent.prompts ? agent.prompts.map(item => ({ ...item })) : [],
   };
 }
 
@@ -68,7 +72,23 @@ export function agentNameError(name: string): string {
 }
 
 /** 请求体保持 null（默认）与数组（自定义）的区分。 */
-export function agentPayload(draft: AgentDraft): { name: string; instruction: string; projectHash: string; icon: string; tools: string[] | null; skills: string[] | null; connectors: string[] | null } {
+export function agentPayload(draft: AgentDraft): { name: string; instruction: string; projectHash: string; icon: string; tools: string[] | null; skills: string[] | null; skillPaths: string[]; connectors: string[] | null; prompts: OfficePrompt[] } {
+  const skillPaths: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of draft.skillPaths) {
+    const trimmed = raw.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    skillPaths.push(trimmed);
+  }
+  const prompts = draft.prompts
+    .map(item => ({
+      label: item.label.trim(),
+      text: item.text.trim(),
+      ...(item.labelEn?.trim() ? { labelEn: item.labelEn.trim() } : {}),
+      ...(item.textEn?.trim() ? { textEn: item.textEn.trim() } : {}),
+    }))
+    .filter(item => item.label || item.text);
   return {
     name: normalizeAgentName(draft.name),
     instruction: draft.instruction,
@@ -76,7 +96,9 @@ export function agentPayload(draft: AgentDraft): { name: string; instruction: st
     icon: draft.icon,
     tools: draft.toolsMode === 'custom' ? [...draft.tools] : null,
     skills: draft.skillsMode === 'custom' ? [...draft.skills] : null,
+    skillPaths,
     connectors: draft.connectorsMode === 'custom' ? [...draft.connectors] : null,
+    prompts,
   };
 }
 

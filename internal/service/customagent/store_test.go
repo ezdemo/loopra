@@ -178,6 +178,80 @@ func TestCorruptMissingAndReload(t *testing.T) {
 	}
 }
 
+func TestDirectoryLayoutMigrationKnowledgeAndPrompts(t *testing.T) {
+	home := t.TempDir()
+	// Legacy agents.json + office-prompts.json should migrate into experts/<id>/.
+	legacyID := "agent_112233445566"
+	legacyAgents := fmt.Sprintf(`[{"id":%q,"name":"旧专家","instruction":"旧指令","createdAt":10,"updatedAt":20}]`, legacyID)
+	if err := os.WriteFile(filepath.Join(home, "agents.json"), []byte(legacyAgents), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	legacyPrompts := fmt.Sprintf(`{%q:[{"label":"快速整理","text":"整理这段内容"}]}`, legacyID)
+	if err := os.WriteFile(filepath.Join(home, "office-prompts.json"), []byte(legacyPrompts), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := New(home)
+	list, err := store.List()
+	if err != nil || len(list) != 1 || list[0].ID != legacyID || list[0].Instruction != "旧指令" {
+		t.Fatalf("migrated list = %+v %v", list, err)
+	}
+	if len(list[0].Prompts) != 1 || list[0].Prompts[0].Label != "快速整理" {
+		t.Fatalf("migrated prompts = %+v", list[0].Prompts)
+	}
+	if _, err := os.Stat(filepath.Join(home, "experts", legacyID, "INSTRUCTIONS.md")); err != nil {
+		t.Fatalf("missing INSTRUCTIONS.md: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "agents.json.migrated")); err != nil {
+		t.Fatalf("agents.json not renamed to .migrated: %v", err)
+	}
+
+	// Knowledge file CRUD & search.
+	kf, err := store.WriteKnowledge(legacyID, "guide/style.md", "# 写作规范\n\n保持简洁、客观，避免空话。")
+	if err != nil || kf.Path != "guide/style.md" || kf.Title != "写作规范" {
+		t.Fatalf("write knowledge = %+v %v", kf, err)
+	}
+	if _, err := store.WriteKnowledge(legacyID, "../escape.md", "bad"); err == nil {
+		t.Fatal("path traversal should fail")
+	}
+	if _, err := store.WriteKnowledge(legacyID, "note.txt", "bad"); err == nil {
+		t.Fatal("non-markdown should fail")
+	}
+	text, err := store.ReadKnowledge(legacyID, "guide/style.md")
+	if err != nil || !strings.Contains(text, "保持简洁") {
+		t.Fatalf("read knowledge = %q %v", text, err)
+	}
+	hits, err := store.SearchKnowledge(legacyID, "简洁", 5)
+	if err != nil || len(hits) != 1 || hits[0].Path != "guide/style.md" {
+		t.Fatalf("search knowledge = %+v %v", hits, err)
+	}
+	got, err := store.Get(legacyID)
+	if err != nil || got.KnowledgeCount != 1 {
+		t.Fatalf("knowledgeCount = %+v %v", got, err)
+	}
+	if err := store.DeleteKnowledge(legacyID, "guide/style.md"); err != nil {
+		t.Fatal(err)
+	}
+	if files, err := store.ListKnowledge(legacyID); err != nil || len(files) != 0 {
+		t.Fatalf("after delete = %+v %v", files, err)
+	}
+
+	// Built-in office presets seed into experts/<id>/ and are editable.
+	presets, err := store.ListOfficePresets()
+	if err != nil || len(presets) != 5 {
+		t.Fatalf("presets = %d %v", len(presets), err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "experts", "agent_office_writer", "prompts.json")); err != nil {
+		t.Fatalf("missing built-in prompts.json: %v", err)
+	}
+	newPrompts := []OfficePrompt{{Label: "新预设", Text: "按新模板写"}}
+	updated, err := store.Update("agent_office_writer", Input{
+		Name: "写作编辑", Instruction: "新版指令", SkillPaths: []string{"~/my-skills", "~/my-skills"}, Prompts: &newPrompts,
+	}, 99, nil)
+	if err != nil || updated.Instruction != "新版指令" || len(updated.SkillPaths) != 1 || len(updated.Prompts) != 1 {
+		t.Fatalf("updated preset = %+v %v", updated, err)
+	}
+}
+
 func TestConcurrentCreatesKeepAllUpdates(t *testing.T) {
 	store, _ := newStore(t)
 	var wg sync.WaitGroup

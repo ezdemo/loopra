@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Input, Spinner } from '@nextui-org/react';
-import { LayoutGrid, List, Plus, RefreshCw, Search } from 'lucide-react';
+import { FolderOpen, LayoutGrid, List, Plus, RefreshCw, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CustomAgent, LoopraClient } from '../backend';
 import { officeExpertName } from '../custom-agents';
@@ -20,12 +20,13 @@ type Props = {
   connected: boolean;
   error: string;
   onRefresh: () => Promise<unknown>;
+  onPromptsChanged?: () => void;
   onStartChat: (id: string) => void;
   onDeleted: (expert: CustomAgent) => void;
   sessionCount: (id: string) => number;
 };
 
-export default function OfficeExpertsPage({ api, experts, loading, connected, error, onRefresh, onStartChat, onDeleted, sessionCount }: Props) {
+export default function OfficeExpertsPage({ api, experts, loading, connected, error, onRefresh, onPromptsChanged, onStartChat, onDeleted, sessionCount }: Props) {
   const { t } = useTranslation();
   const [filter, setFilter] = useState<typeof filters[number]>('all');
   const [view, setView] = useState<typeof views[number]['id']>('cards');
@@ -56,6 +57,15 @@ export default function OfficeExpertsPage({ api, experts, loading, connected, er
     }
   }
 
+  async function openFolder(expert: CustomAgent) {
+    setRefreshError('');
+    try {
+      await api.request(`/custom-agents/${encodeURIComponent(expert.id)}/open-dir`, 'POST');
+    } catch (cause) {
+      setRefreshError(errorText(cause));
+    }
+  }
+
   const entries = results.map(({ expert, name }) => {
     const kind = t(expert.officePreset ? 'office.preset' : 'office.custom');
     const description = expert.officePreset
@@ -68,10 +78,18 @@ export default function OfficeExpertsPage({ api, experts, loading, connected, er
       description,
       kind,
       actions: <div className="expert-card-actions">
+        <IconButton label={t('agentEditor.openFolder')} isDisabled={!canManage} onClick={() => void openFolder(expert)}>
+          <FolderOpen size=".9375rem" aria-hidden="true" />
+        </IconButton>
+        {expert.officePreset && <Button size="sm" variant="light" isDisabled={!canManage}
+          aria-label={t('office.copyNamed', { name })}
+          onPress={() => setEditor({ copyOf: expert })}>
+          {t('common.copy')}
+        </Button>}
         <Button size="sm" variant="light" isDisabled={!canManage}
-          aria-label={t(expert.officePreset ? 'office.copyNamed' : 'office.configureNamed', { name })}
-          onPress={() => setEditor(expert.officePreset ? { copyOf: expert } : { agent: expert })}>
-          {t(expert.officePreset ? 'common.copy' : 'office.configure')}
+          aria-label={t('office.configureNamed', { name })}
+          onPress={() => setEditor({ agent: expert })}>
+          {t('office.configure')}
         </Button>
         <Button size="sm" variant="bordered" className="expert-chat-btn" isDisabled={!canManage}
           aria-label={t('office.startChatWith', { name })} onPress={() => onStartChat(expert.id)}>{t('office.startChat')}</Button>
@@ -154,9 +172,11 @@ export default function OfficeExpertsPage({ api, experts, loading, connected, er
     {editor && <AgentEditor api={api} office {...editor} workspaces={[]} sessionCount={editor.agent ? sessionCount(editor.agent.id) : 0}
       onClose={() => setEditor(undefined)} onSaved={async () => {
         if (!editor.agent) { setFilter('all'); setSearch(''); }
+        onPromptsChanged?.();
         await refresh();
       }} onDeleted={async expert => {
         onDeleted(expert);
+        onPromptsChanged?.();
         await refresh();
       }} />}
   </section>;

@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	agentctx "google.golang.org/adk/v2/agent"
 	"google.golang.org/adk/v2/tool/functiontool"
 
 	"github.com/ezdemo/looprax/internal/infrastructure/fsutil"
+	"github.com/ezdemo/looprax/internal/service/customagent"
 	"github.com/ezdemo/looprax/internal/service/tools"
 )
 
@@ -59,11 +61,107 @@ func (s *Controller) globalSkillMetadata() []map[string]any {
 			kept = append(kept, entry)
 		}
 	}
+	if s.profile != nil {
+		for _, entry := range s.expertSkillMetadataFor(s.profile) {
+			kept = append(kept, map[string]any{
+				"name": entry["name"], "description": entry["description"],
+				"scope": entry["scope"], "runAs": "", "directoryName": entry["directoryName"],
+			})
+		}
+	}
 	return kept
 }
 
+func expandSkillPath(raw string) string {
+	p := strings.TrimSpace(raw)
+	if p == "" {
+		return ""
+	}
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			if p == "~" {
+				p = home
+			} else {
+				p = filepath.Join(home, p[2:])
+			}
+		}
+	}
+	return filepath.Clean(p)
+}
+
+// scanSkillSource scans either a single skill directory (containing SKILL.md directly)
+// or a directory of skill subdirectories (containing */SKILL.md).
+func scanSkillSource(root, alias string) []map[string]any {
+	if root == "" {
+		return nil
+	}
+	info, err := os.Stat(root)
+	if err != nil || !info.IsDir() {
+		return nil
+	}
+	if data, err := os.ReadFile(filepath.Join(root, "SKILL.md")); err == nil {
+		dirName := filepath.Base(root)
+		name, description := skillFrontmatter(data, dirName)
+		return []map[string]any{{
+			"name":          name,
+			"description":   description,
+			"scope":         alias + "/" + dirName,
+			"runAs":         "",
+			"directoryName": dirName,
+			"path":          root,
+			"mountAlias":    alias,
+		}}
+	}
+	return scanSkills(root, alias)
+}
+
+func (s *Controller) expertSkillMetadataFor(profile *customagent.Agent) []map[string]any {
+	if profile == nil {
+		return []map[string]any{}
+	}
+	out := []map[string]any{}
+	if s.agentStore != nil {
+		if skillsDir := s.agentStore.SkillsDir(profile.ID); skillsDir != "" {
+			out = append(out, scanSkills(skillsDir, "@expert-skills")...)
+		}
+	}
+	for idx, raw := range profile.SkillPaths {
+		root := expandSkillPath(raw)
+		if root == "" {
+			continue
+		}
+		alias := fmt.Sprintf("@expert-path-%d", idx)
+		out = append(out, scanSkillSource(root, alias)...)
+	}
+	return out
+}
+
+func (s *Controller) expertSkillRootsFor(profile *customagent.Agent) []string {
+	if profile == nil {
+		return nil
+	}
+	var roots []string
+	if s.agentStore != nil {
+		if skillsDir := s.agentStore.SkillsDir(profile.ID); skillsDir != "" {
+			if info, err := os.Stat(skillsDir); err == nil && info.IsDir() {
+				roots = append(roots, skillsDir)
+			}
+		}
+	}
+	for _, raw := range profile.SkillPaths {
+		if expanded := expandSkillPath(raw); expanded != "" {
+			roots = append(roots, expanded)
+		}
+	}
+	return roots
+}
+
 // skillAllowed 应用自定义智能体的技能允许清单；scope 为 nil（未设置清单）时全部放行。
+// 专家目录自带技能（@expert-skills/*）与配置的技能包路径（@expert-path-*/*）始终放行。
 func (s *Controller) skillAllowed(scope string) bool {
+	if strings.HasPrefix(scope, "@expert-skills/") || strings.HasPrefix(scope, "@expert-path-") {
+		return true
+	}
 	if s.profile == nil || s.profile.Skills == nil {
 		return true
 	}
@@ -105,14 +203,34 @@ func (s *Controller) readSkill(name, path string) (string, error) {
 		return string(data), err
 	}
 	root := ""
-	switch alias {
-	case "@loopra-skills":
+	directDir := ""
+	switch {
+	case alias == "@loopra-skills":
 		root = filepath.Join(s.home, "skills")
-	case "@agents-skills":
+	case alias == "@agents-skills":
 		root = s.agentsSkillsRoot()
-	case "@project-skills":
+	case alias == "@project-skills":
 		root = filepath.Join(s.workspaceRoot(), ".loopra", "skills")
-	case "@plugin-skills":
+	case alias == "@expert-skills":
+		if s.profile == nil || s.agentStore == nil {
+			return "", fmt.Errorf("技能来源不存在")
+		}
+		root = s.agentStore.SkillsDir(s.profile.ID)
+	case strings.HasPrefix(alias, "@expert-path-"):
+		if s.profile == nil {
+			return "", fmt.Errorf("技能来源不存在")
+		}
+		idx, err := strconv.Atoi(strings.TrimPrefix(alias, "@expert-path-"))
+		if err != nil || idx < 0 || idx >= len(s.profile.SkillPaths) {
+			return "", fmt.Errorf("技能来源不存在")
+		}
+		candidate := expandSkillPath(s.profile.SkillPaths[idx])
+		if _, err := os.Stat(filepath.Join(candidate, "SKILL.md")); err == nil && filepath.Base(candidate) == relative {
+			directDir = candidate
+		} else {
+			root = candidate
+		}
+	case alias == "@plugin-skills":
 		if s.plugins == nil {
 			return "", fmt.Errorf("技能来源不存在")
 		}
@@ -120,12 +238,18 @@ func (s *Controller) readSkill(name, path string) (string, error) {
 	default:
 		return "", fmt.Errorf("技能来源不存在")
 	}
-	if root == "" {
-		return "", fmt.Errorf("技能来源不可用")
-	}
-	directory, err := fsutil.MountedDirectory(root, relative)
-	if err != nil {
-		return "", err
+	var directory string
+	if directDir != "" {
+		directory = directDir
+	} else {
+		if root == "" {
+			return "", fmt.Errorf("技能来源不可用")
+		}
+		var err error
+		directory, err = fsutil.MountedDirectory(root, relative)
+		if err != nil {
+			return "", err
+		}
 	}
 	target, err := fsutil.SafeJoin(directory, path)
 	if err != nil {

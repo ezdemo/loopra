@@ -69,15 +69,22 @@ test('草稿往返保持 null 与数组的区分', () => {
   assert.equal(draft.toolsMode, 'default');
   assert.equal(draft.skillsMode, 'default');
   assert.equal(draft.connectorsMode, 'default');
-  assert.deepEqual(agentPayload(draft), { name: '审阅助手', instruction: '', projectHash: '', icon: '', tools: null, skills: null, connectors: null });
+  assert.deepEqual(agentPayload(draft), { name: '审阅助手', instruction: '', projectHash: '', icon: '', tools: null, skills: null, skillPaths: [], connectors: null, prompts: [] });
   const custom = draftFromAgent(agents[1]);
   assert.equal(custom.toolsMode, 'custom');
   assert.equal(custom.connectorsMode, 'custom');
   assert.deepEqual(agentPayload(custom).tools, []);
   assert.deepEqual(agentPayload(custom).skills, []);
   assert.deepEqual(agentPayload(custom).connectors, []);
-  const picked = draftFromAgent({ ...agents[1], connectors: ['maps', 'my-mcp'] });
+  const picked = draftFromAgent({
+    ...agents[1],
+    connectors: ['maps', 'my-mcp'],
+    skillPaths: [' ~/a ', '~/a', ''],
+    prompts: [{ label: ' 周报 ', text: ' 写周报 ' }, { label: '', text: '' }],
+  });
   assert.deepEqual(agentPayload(picked).connectors, ['maps', 'my-mcp']);
+  assert.deepEqual(agentPayload(picked).skillPaths, ['~/a']);
+  assert.deepEqual(agentPayload(picked).prompts, [{ label: '周报', text: '写周报' }]);
 });
 
 test('图标字段随草稿往返', () => {
