@@ -169,13 +169,13 @@ test('the knowledge picker, attachment chips and toolbar count share the draft s
   const button = () => view.host.querySelector('.composer-knowledge-button');
   const badge = () => button().querySelector('.composer-knowledge-count')?.textContent;
   const remove = name => view.host.querySelector(`button[aria-label="移除知识库：${name}"]`);
-  const checkbox = name => [...view.host.querySelectorAll('.knowledge-picker-list label')].find(label => label.textContent === name)?.querySelector('input');
+  const checkbox = name => [...view.host.querySelectorAll('.knowledge-picker-list > button')].find(button => button.textContent === name);
   try {
     assert.equal(badge(), '1');
     assert.ok(remove(guide.name));
     await act(async () => button().click());
-    assert.equal(checkbox(guide.name).checked, true);
-    await act(async () => Simulate.change(checkbox(notes.name), { target: { checked: true } }));
+    assert.equal(checkbox(guide.name).getAttribute('aria-checked'), 'true');
+    await act(async () => checkbox(notes.name).click());
     await view.update({ context: changes.at(-1) });
     assert.deepEqual(changes.at(-1).knowledgeBaseIds, ['guide', 'notes']);
     assert.equal(badge(), '2');
@@ -183,16 +183,16 @@ test('the knowledge picker, attachment chips and toolbar count share the draft s
     assert.ok(remove(notes.name));
     await act(async () => remove(guide.name).click());
     await view.update({ context: changes.at(-1) });
-    assert.equal(checkbox(guide.name).checked, false);
-    assert.equal(checkbox(notes.name).checked, true);
+    assert.equal(checkbox(guide.name).getAttribute('aria-checked'), 'false');
+    assert.equal(checkbox(notes.name).getAttribute('aria-checked'), 'true');
     assert.equal(badge(), '1');
     await act(async () => remove(notes.name).click());
     await view.update({ context: changes.at(-1) });
     assert.deepEqual(changes.at(-1).knowledgeBaseIds, []);
     assert.equal(badge(), undefined);
     assert.equal(remove(guide.name), null);
-    assert.equal(checkbox(guide.name).checked, false);
-    const reset = [...view.host.querySelectorAll('.popover-knowledge button')].find(button => button.textContent === '恢复默认选择');
+    assert.equal(checkbox(guide.name).getAttribute('aria-checked'), 'false');
+    const reset = [...view.host.querySelectorAll('.popover-knowledge button')].find(button => button.textContent === '使用默认');
     await act(async () => reset.click());
     await view.update({ context: changes.at(-1) });
     assert.equal(changes.at(-1).knowledgeBaseIds, undefined);
