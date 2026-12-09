@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Modal, ModalBody, ModalContent, ModalHeader } from '@nextui-org/react';
-import { ChevronLeft, ChevronRight, CornerDownLeft, FileText, MessageCirclePlus, Plus, RefreshCw, UsersRound } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CornerDownLeft, FileText, MessageCirclePlus, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PersonaIcon } from '../components/AgentIcon';
 import { LoadingSkeleton } from '../components/ui';
@@ -15,13 +14,12 @@ export function officeExpertName(agent: CustomAgent, t: (key: string, options: {
   return agent.officePreset ? t(`office.expert.${agent.officePreset}.name`, { defaultValue: agent.name }) : agent.name;
 }
 
-export function OfficeSidebar({ loading, activeId, experts, sessions, onNew, onManage, onSession }: {
+export function OfficeSidebar({ loading, activeId, experts, sessions, onNew, onSession }: {
   loading: boolean;
   activeId?: string | null;
   experts: Map<string, CustomAgent>;
   sessions: Session[];
   onNew: () => void;
-  onManage: () => void;
   onSession: (id: string) => void;
 }) {
   const { t } = useTranslation();
@@ -47,9 +45,6 @@ export function OfficeSidebar({ loading, activeId, experts, sessions, onNew, onM
         </button>;
       })}
     </nav>
-    <div className="sidebar-footer">
-      <button type="button" className="sidebar-settings" onClick={onManage}><UsersRound aria-hidden="true" />{t('office.manageExperts')}</button>
-    </div>
   </>;
 }
 
@@ -194,36 +189,4 @@ export function OfficeHome({ api, connected, selected, experts, loading, onSelec
     <div className="office-home-scroll"><WelcomeShell switchers={panel} /></div>
     <div className="chat-composer-area">{children}</div>
   </>;
-}
-
-export function ManageExperts({ experts, enabled, onClose, onNew, onEdit, onCopy }: {
-  experts: CustomAgent[];
-  enabled: boolean;
-  onClose: () => void;
-  onNew: () => void;
-  onEdit: (expert: CustomAgent) => void;
-  onCopy: (expert: CustomAgent) => void;
-}) {
-  const { t } = useTranslation();
-  return <Modal isOpen onClose={onClose} scrollBehavior="inside" placement="center" aria-label={t('office.manageExperts')}
-    classNames={{ base: 'app-dialog', wrapper: 'app-dialog-wrapper', backdrop: 'modal-backdrop', closeButton: 'app-dialog-close' }}>
-    <ModalContent>
-      <ModalHeader className="app-dialog-header"><h2>{t('office.manageExperts')}</h2></ModalHeader>
-      <ModalBody className="app-dialog-body office-manage-body">
-        <Button size="sm" variant="flat" startContent={<Plus size="1rem" aria-hidden="true" />} isDisabled={!enabled} onPress={onNew}>{t('office.newExpert')}</Button>
-        {experts.map(expert => {
-          const name = officeExpertName(expert, t);
-          return <div className="office-manage-row" key={expert.id}>
-            <PersonaIcon icon={expert.icon} /><strong title={name}>{name}</strong>
-            {expert.officePreset && <small>{t('office.preset')}</small>}
-            <Button size="sm" variant="light" isDisabled={!enabled}
-              aria-label={t(expert.officePreset ? 'office.copyNamed' : 'office.editNamed', { name })}
-              onPress={() => expert.officePreset ? onCopy(expert) : onEdit(expert)}>
-              {t(expert.officePreset ? 'common.copy' : 'common.edit')}
-            </Button>
-          </div>;
-        })}
-      </ModalBody>
-    </ModalContent>
-  </Modal>;
 }

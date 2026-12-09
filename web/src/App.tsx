@@ -14,7 +14,8 @@ import ProfileEditor from './components/LocalProfile';
 import { normalizeProfile, useLocalProfile } from './local-profile';
 import Header from './layout/Header';
 import HomeView from './layout/HomeView';
-import { ManageExperts, OfficeHome, OfficeSidebar, officeExpertName } from './layout/OfficeWorkbench';
+import { OfficeHome, OfficeSidebar, officeExpertName } from './layout/OfficeWorkbench';
+import OfficeExpertsPage from './components/OfficeExpertsPage';
 import IsolationSwitch from './layout/IsolationSwitch';
 import ChatDock from './layout/ChatDock';
 import { Messages } from './components/Conversation';
@@ -160,8 +161,6 @@ export default function App({ startupPending = false, initialServer }: { startup
   const [projectDialog, setProjectDialog] = useState<Workspace>();
   // 'new' = 新建；否则携带正在编辑的智能体。
   const [agentEditor, setAgentEditor] = useState<'new' | CustomAgent>();
-  const [manageExperts, setManageExperts] = useState(false);
-  const [expertCopy, setExpertCopy] = useState<CustomAgent>();
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
@@ -172,6 +171,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   const [homeTaskToolbar, setHomeTaskToolbar] = useState<HTMLDivElement | null>(null);
   const [gitBranch, setGitBranch] = useState('工作区');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [expertsOpen, setExpertsOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [capabilitiesTab, setCapabilitiesTab] = useState<CapabilitiesTab>('plugins');
   const [schedulesOpen, setSchedulesOpen] = useState(false);
@@ -305,7 +305,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   // 自定义智能体只支持内置引擎，绑定项目的也一样。
   const agentLocked = isAgentWorkspace(workspaceEntry) || isAgentWorkspace(sessionWorkspaceEntry);
   const [panelOpen, setChanges, changesTab, setChangesTab] = useProjectPanel(server, officeMode ? '::office' : session?.workspaceHash || workspace);
-  const surfaceOpen = skillsOpen || schedulesOpen || botsOpen || !!pluginPage || settingsOpen;
+  const surfaceOpen = expertsOpen || skillsOpen || schedulesOpen || botsOpen || !!pluginPage || settingsOpen;
   const changes = panelOpen && !surfaceOpen;
   const changesMounted = usePresence(changes);
   const requestedAgentId = session?.agentId || (session ? 'native' : newAgentId);
@@ -456,6 +456,9 @@ export default function App({ startupPending = false, initialServer }: { startup
   async function agentDeleted(deleted: CustomAgent) {
     await backend.refreshWorkspaces();
     notify(`智能体「${deleted.name}」已删除`);
+    clearDeletedAgentSelection(deleted);
+  }
+  function clearDeletedAgentSelection(deleted: CustomAgent) {
     // 当前停留在被删智能体（或其会话）时回到纯聊天主页。
     if (workspace === deleted.id || session?.workspaceHash === deleted.id) {
       setActiveId(null); setWorkspace(CHAT_WORKSPACE.hash);
@@ -949,7 +952,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     setMenu(current => next ? { composer: next } : typeof current === 'string' ? current : null);
   }
   function closeSurface() {
-    setSkillsOpen(false); setSchedulesOpen(false); setBotsOpen(false); setPluginPage(''); setSettingsOpen(false); setMenu(null);
+    setExpertsOpen(false); setSkillsOpen(false); setSchedulesOpen(false); setBotsOpen(false); setPluginPage(''); setSettingsOpen(false); setMenu(null);
   }
   function openSettings(tab = '通用') {
     closeSurface();
@@ -1769,6 +1772,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     <div className="workbench-shell">
     <ActivityRail home={!surfaceOpen} utilityOpen={schedulesOpen || botsOpen || !!pluginPage} skillsOpen={skillsOpen} settingsOpen={settingsOpen} profile={profile} api={api} plugins={pluginNav}
       onHome={showHome} onSearch={openSearch}
+      experts={officeMode ? { open: expertsOpen, onOpen: () => { closeSurface(); setExpertsOpen(true); } } : undefined}
       onSkills={() => openSettings('技能与插件')}
       onSchedules={() => { closeSurface(); setSchedulesOpen(true); }}
       onBots={() => { closeSurface(); setBotsOpen(true); }}
@@ -1778,7 +1782,7 @@ export default function App({ startupPending = false, initialServer }: { startup
       {narrow && !surfaceOpen && <button className="sidebar-backdrop" data-open={sidebar} aria-label={t('nav.collapseSidebar')} onClick={() => setSidebar(false)} />}
       {sidebarMounted && <WorkbenchSidebar open={sidebar} onClose={() => setSidebar(false)} label={officeMode ? t('office.office') : undefined}>
         {officeMode ? <OfficeSidebar loading={startupPending || backend.sessionsLoading} activeId={activeId} experts={officeExpertsByID} sessions={officeSessions}
-          onNew={() => newSession()} onSession={id => void selectSession(id)} onManage={() => setManageExperts(true)} />
+          onNew={() => newSession()} onSession={id => void selectSession(id)} />
         : <Sidebar workspacesLoading={workspaceLoading} sessionsLoading={startupPending || backend.sessionsLoading} workspaces={codingWorkspaces} sessions={visibleSessions} runningIds={runningIds} unreadIds={unreadIds} activeId={surfaceOpen ? '' : activeId ?? ''} workspace={workspace} isHome={!surfaceOpen && isHome} expanded={expandedWorkspaces} onExpanded={setExpandedWorkspaces}
           onNewSession={hash => newSession(hash)}
           onRefreshAll={() => void backend.refresh()} onRefreshProject={hash => void refreshProject(hash)} onRefreshSession={entry => void refreshSessionChat(entry)} onManageProject={setProjectDialog}
@@ -1807,6 +1811,12 @@ export default function App({ startupPending = false, initialServer }: { startup
           onExport={() => { if (!session) return; setMenu(null); downloadText(`chat-${new Date().toISOString().slice(0, 10)}.txt`, chatExportText(getSessionMessages(session))); notify('对话已导出'); }}
           onDelete={() => { if (!session) return; setDeleteSession(session); setMenu(null); }}
           onCopyTitle={() => { if (!session) return; void navigator.clipboard?.writeText(session.title); setMenu(null); notify('已复制会话标题'); }} />
+        {expertsOpen && <OfficeExpertsPage key={server} api={api} experts={officeExperts}
+          loading={startupPending || backend.status === 'connecting' || (!backend.agentsLoaded && !backend.agentsError && backend.status !== 'error')}
+          connected={backend.status === 'connected'} error={backend.agentsError || backend.error}
+          onRefresh={() => backend.status === 'connected' ? backend.refreshWorkspaces() : backend.refresh()}
+          sessionCount={id => sessions.filter(item => item.workspaceHash === id).length}
+          onStartChat={id => newSession(id)} onDeleted={clearDeletedAgentSelection} />}
         {skillsOpen && <SkillsAndPluginsPage api={api} notify={notify} tab={capabilitiesTab} onTabChange={setCapabilitiesTab} onStartChat={startConnectorChat} context={pluginContext} onRefresh={backend.refreshCapabilities} onPluginsChanged={() => { setPluginNavRevision(value => value + 1); void backend.refreshCapabilities().catch(cause => notify(`刷新能力失败：${cause instanceof Error ? cause.message : String(cause)}`)); }} onBack={() => setSkillsOpen(false)} />}
         {schedulesOpen && <SchedulesPage api={api} workspaces={projectWorkspaces} sessions={sessions} onBack={() => setSchedulesOpen(false)} onOpenSession={(hash, name) => void openScheduledSession(hash, name).catch(cause => notify(`打开会话失败：${cause instanceof Error ? cause.message : String(cause)}`))} />}
         {botsOpen && <BotsPage key={server} api={api} workspaces={projectWorkspaces} english={preferences.language === 'English'} onChanged={backend.refreshWorkspaces} onManageProject={setProjectDialog} onOpenSession={(hash, name) => void openScheduledSession(hash, name).catch(cause => notify(`打开会话失败：${cause instanceof Error ? cause.message : String(cause)}`))} />}
@@ -1884,11 +1894,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     {deleteSession && <ConfirmAction title={t('app.deleteSessionTitle')} onClose={() => setDeleteSession(undefined)} action={() => removeSession(deleteSession)}><p>{t('app.deleteSessionBody', { title: deleteSession.title })}</p></ConfirmAction>}
     {projectDialog && <ProjectSessions key={`${server}/${projectDialog.hash}`} api={api} workspace={projectDialog} workspaces={projectWorkspaces} count={sessions.filter(item => item.workspaceHash === projectDialog.hash).length} sessions={sessions.filter(item => item.workspaceHash === projectDialog.hash)} onClose={() => setProjectDialog(undefined)} onRefresh={async () => { await backend.refreshWorkspaces(); }} onCompleted={(kind, sessionNames) => projectMaintained(kind, projectDialog, sessionNames)} onUpdated={(hash, links) => setProjectDialog(previous => previous?.hash === hash ? { ...previous, ...links } : previous)} onRenamed={(previous, renamed) => { setProjectDialog(renamed); setComposerContext(current => ({ ...current, projects: current.projects.map(name => name === previous.name ? renamed.name : name) })); }} notify={notify} />}
     {projectsOpen && <ProjectManager api={api} workspaces={projectWorkspaces} sessions={sessions} current={workspace} onClose={() => setProjectsOpen(false)} onRefresh={backend.refreshWorkspaces} onAdded={item => { setExpandedWorkspaces(previous => previous.includes(item.hash) ? previous : [...previous, item.hash]); newSession(item.hash); }} onDeleted={item => projectMaintained('delete', item)} notify={notify} />}
-    {manageExperts && <ManageExperts experts={officeExperts} enabled={backend.status === 'connected'} onClose={() => setManageExperts(false)}
-      onNew={() => { setManageExperts(false); setAgentEditor('new'); }}
-      onEdit={expert => { setManageExperts(false); setAgentEditor(expert); }}
-      onCopy={expert => { setManageExperts(false); setExpertCopy(expert); setAgentEditor('new'); }} />}
-    {agentEditor && <AgentEditor api={api} office={officeMode} copyOf={expertCopy} agent={agentEditor === 'new' ? undefined : agentEditor} workspaces={projectWorkspaces} sessionCount={agentEditor === 'new' ? 0 : sessions.filter(item => item.workspaceHash === agentEditor.id).length} onClose={() => { setAgentEditor(undefined); setExpertCopy(undefined); }} onSaved={agentSaved} onDeleted={agentDeleted} />}
+    {agentEditor && <AgentEditor api={api} agent={agentEditor === 'new' ? undefined : agentEditor} workspaces={projectWorkspaces} sessionCount={agentEditor === 'new' ? 0 : sessions.filter(item => item.workspaceHash === agentEditor.id).length} onClose={() => setAgentEditor(undefined)} onSaved={agentSaved} onDeleted={agentDeleted} />}
     {sessionsOpen && <SessionsManager api={api} sessions={visibleSessions} workspaceHash={workspace} workspaceName={workspaceName} activeId={activeId} onClose={() => setSessionsOpen(false)} onOpen={id => { setSessionsOpen(false); void selectSession(id); }} onNew={() => { setSessionsOpen(false); newSession(); }} onChanged={() => backend.refresh()} notify={notify} />}
     <Help open={helpOpen} onClose={() => setHelpOpen(false)} server={server} />
     {requirementsOpen && <RequirementBoard api={api} onClose={() => setRequirementsOpen(false)} notify={notify} />}

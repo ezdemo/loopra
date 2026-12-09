@@ -1,0 +1,148 @@
+import { useState } from 'react';
+import { Button, Input, Spinner } from '@nextui-org/react';
+import { LayoutGrid, List, Plus, RefreshCw, Search } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import type { CustomAgent, LoopraClient } from '../backend';
+import { officeExpertName } from '../layout/OfficeWorkbench';
+import { PersonaIcon } from './AgentIcon';
+import AgentEditor from './AgentEditor';
+import { errorText } from './RemoteControls';
+import { IconButton } from './ui';
+import './office-experts.css';
+
+const filters = ['all', 'preset', 'custom'] as const;
+const views = [{ id: 'cards', icon: LayoutGrid }, { id: 'table', icon: List }] as const;
+
+type Props = {
+  api: LoopraClient;
+  experts: CustomAgent[];
+  loading: boolean;
+  connected: boolean;
+  error: string;
+  onRefresh: () => Promise<unknown>;
+  onStartChat: (id: string) => void;
+  onDeleted: (expert: CustomAgent) => void;
+  sessionCount: (id: string) => number;
+};
+
+export default function OfficeExpertsPage({ api, experts, loading, connected, error, onRefresh, onStartChat, onDeleted, sessionCount }: Props) {
+  const { t } = useTranslation();
+  const [filter, setFilter] = useState<typeof filters[number]>('all');
+  const [view, setView] = useState<typeof views[number]['id']>('cards');
+  const [search, setSearch] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState('');
+  const [editor, setEditor] = useState<{ agent?: CustomAgent; copyOf?: CustomAgent }>();
+  const query = search.trim().toLowerCase();
+  const results = experts
+    .map(expert => ({ expert, name: officeExpertName(expert, t) }))
+    .filter(({ expert, name }) => (
+      (filter === 'all' || !!expert.officePreset === (filter === 'preset')) &&
+      [name, expert.name, expert.id].some(value => value.toLowerCase().includes(query))
+    ));
+  const busy = loading || refreshing;
+  const loadError = refreshError || error;
+  const canManage = connected && !busy;
+
+  async function refresh() {
+    setRefreshing(true);
+    setRefreshError('');
+    try {
+      await onRefresh();
+    } catch (cause) {
+      setRefreshError(errorText(cause));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  const entries = results.map(({ expert, name }) => {
+    const kind = t(expert.officePreset ? 'office.preset' : 'office.custom');
+    const description = expert.officePreset
+      ? t(`office.expert.${expert.officePreset}.description`, { defaultValue: expert.instruction })
+      : expert.instruction;
+    return {
+      id: expert.id,
+      description,
+      kind,
+      identity: <div className="expert-identity">
+        <span className="expert-avatar"><PersonaIcon icon={expert.icon} size="1.375rem" /></span>
+        <div className="expert-identity-text"><strong title={name}>{name}</strong><code title={expert.id}>{expert.id}</code></div>
+      </div>,
+      actions: <div className="expert-card-actions">
+        <Button size="sm" variant="light" isDisabled={!canManage}
+          aria-label={t(expert.officePreset ? 'office.copyNamed' : 'office.configureNamed', { name })}
+          onPress={() => setEditor(expert.officePreset ? { copyOf: expert } : { agent: expert })}>
+          {t(expert.officePreset ? 'common.copy' : 'office.configure')}
+        </Button>
+        <Button size="sm" variant="bordered" isDisabled={!canManage}
+          aria-label={t('office.startChatWith', { name })} onPress={() => onStartChat(expert.id)}>{t('office.startChat')}</Button>
+      </div>,
+    };
+  });
+
+  return <section className="office-experts-page" aria-labelledby="office-experts-heading">
+    <div className="office-experts-inner">
+      <header className="office-experts-heading"><h1 id="office-experts-heading">{t('office.experts')}</h1></header>
+      <div className="office-experts-summary">
+        <span role="status">{t('office.expertCount', { count: results.length })}</span>
+        <div className="office-experts-segments" role="group" aria-label={t('office.expertType')}>
+          {filters.map(item => <button key={item} type="button" aria-pressed={filter === item}
+            onClick={() => setFilter(item)}>{t(`office.${item}`)}</button>)}
+        </div>
+      </div>
+      <div className="office-experts-toolbar">
+        <Input className="office-experts-search" size="sm" variant="bordered" value={search} onValueChange={setSearch}
+          aria-label={t('office.searchExperts')} placeholder={t('office.searchExperts')}
+          startContent={<Search size="1rem" aria-hidden="true" />} />
+        <div className="office-experts-segments" role="group" aria-label={t('office.expertView')}>
+          {views.map(({ id, icon: Icon }) => <button key={id} type="button" aria-pressed={view === id}
+            onClick={() => setView(id)}><Icon size=".875rem" aria-hidden="true" />{t(`office.${id}`)}</button>)}
+        </div>
+        <IconButton label={t('common.refresh')} isDisabled={busy} onClick={() => void refresh()}><RefreshCw size="1rem" aria-hidden="true" /></IconButton>
+        <Button className="office-experts-create" size="sm" isDisabled={!canManage} onPress={() => setEditor({})}
+          startContent={<Plus size="1rem" aria-hidden="true" />}>{t('office.newExpert')}</Button>
+      </div>
+      {loadError && <div className="office-experts-error">
+        <p role="alert" className="settings-error">{loadError}</p>
+        <Button size="sm" variant="flat" isDisabled={busy} onPress={() => void refresh()}>{t('common.retry')}</Button>
+      </div>}
+      {busy && <div className="office-experts-state" role="status"><Spinner size="sm" aria-label={t('office.loadingExperts')} /></div>}
+      {!busy && !loadError && !results.length && <p className="office-experts-state">
+        {t(query || filter !== 'all' ? 'office.noExpertMatches' : 'office.noExperts')}
+      </p>}
+      {entries.length > 0 && (view === 'cards' ? <ul className="office-experts-grid">
+        {entries.map(entry => <li className="expert-card" key={entry.id}>
+          <div className="expert-card-body">
+            <div className="expert-card-heading">{entry.identity}<span className="expert-kind">{entry.kind}</span></div>
+            {entry.description && <p className="expert-description">{entry.description}</p>}
+          </div>
+          <footer>{entry.actions}</footer>
+        </li>)}
+      </ul> : <div className="office-experts-table-wrap">
+        <table className="office-experts-table" aria-label={t('office.experts')}>
+          <thead><tr>
+            <th scope="col">{t('office.experts')}</th>
+            <th scope="col">{t('office.expertType')}</th>
+            <th scope="col">{t('agentEditor.instruction')}</th>
+            <th scope="col">{t('office.expertActions')}</th>
+          </tr></thead>
+          <tbody>{entries.map(entry => <tr key={entry.id}>
+            <th scope="row">{entry.identity}</th>
+            <td><span className="expert-kind">{entry.kind}</span></td>
+            <td><p className="expert-description">{entry.description}</p></td>
+            <td>{entry.actions}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>)}
+    </div>
+    {editor && <AgentEditor api={api} office {...editor} workspaces={[]} sessionCount={editor.agent ? sessionCount(editor.agent.id) : 0}
+      onClose={() => setEditor(undefined)} onSaved={async () => {
+        if (!editor.agent) { setFilter('all'); setSearch(''); }
+        await refresh();
+      }} onDeleted={async expert => {
+        onDeleted(expert);
+        await refresh();
+      }} />}
+  </section>;
+}
