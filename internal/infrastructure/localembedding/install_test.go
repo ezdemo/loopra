@@ -2,7 +2,6 @@ package localembedding
 
 import (
 	"archive/tar"
-	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"fmt"
@@ -12,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -22,18 +23,65 @@ func TestDownloadVerifiesWeights(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(content)))
-	model := artifact{server.URL, digest}
-	var received bytes.Buffer
-	if err := download(t.Context(), model, &received, int64(len(content)), nil); err != nil || received.String() != content {
-		t.Fatalf("download = %q, %v", received.String(), err)
+	model := artifact{url: server.URL, digest: digest}
+	file, err := os.CreateTemp(t.TempDir(), "weights-")
+	if err != nil {
+		t.Fatal(err)
 	}
-	err := download(t.Context(), model, io.Discard, int64(len(content)+1), nil)
-	if err == nil {
+	defer file.Close()
+	if err := download(t.Context(), model, file, int64(len(content)), nil); err != nil {
+		t.Fatalf("download = %v", err)
+	}
+	received, err := os.ReadFile(file.Name())
+	if err != nil || string(received) != content {
+		t.Fatalf("downloaded content = %q, %v", received, err)
+	}
+	if err := download(t.Context(), model, file, int64(len(content)+1), nil); err == nil {
 		t.Fatal("expected a truncated download to fail")
 	}
 	model.digest = ""
-	if err := download(t.Context(), model, io.Discard, int64(len(content)), nil); err == nil {
+	if err := download(t.Context(), model, file, int64(len(content)), nil); err == nil {
 		t.Fatal("expected a checksum mismatch to fail")
+	}
+}
+
+func TestDownloadFallsBackAfterMirrorChecksumFailure(t *testing.T) {
+	content := "fake model weights"
+	var order []string
+	mirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		order = append(order, "mirror")
+		_, _ = io.WriteString(w, strings.Repeat("x", len(content)))
+	}))
+	official := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		order = append(order, "official")
+		_, _ = io.WriteString(w, content)
+	}))
+	t.Cleanup(mirror.Close)
+	t.Cleanup(official.Close)
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(content)))
+	file, err := os.CreateTemp(t.TempDir(), "weights-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	model := artifact{url: official.URL, mirror: mirror.URL, digest: digest}
+	if err := download(t.Context(), model, file, int64(len(content)), nil); err != nil {
+		t.Fatalf("download = %v", err)
+	}
+	if !slices.Equal(order, []string{"mirror", "official"}) {
+		t.Fatalf("download order = %v", order)
+	}
+	received, err := os.ReadFile(file.Name())
+	if err != nil || string(received) != content {
+		t.Fatalf("downloaded content = %q, %v", received, err)
+	}
+}
+
+func TestArtifactSourcesDirectOverride(t *testing.T) {
+	t.Setenv(downloadSourceEnv, "direct")
+	sources := (artifact{url: "official", mirror: "mirror"}).sources()
+	if !slices.Equal(sources, []string{"official"}) {
+		t.Fatalf("sources = %v", sources)
 	}
 }
 
