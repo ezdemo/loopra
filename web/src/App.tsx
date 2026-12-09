@@ -106,6 +106,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   const codingWorkspaces = useMemo(() => workspaces.filter(item => !item.agent?.officePreset), [workspaces]);
   const officeExperts = useMemo(() => backend.agents.filter(agent => !agent.projectHash), [backend.agents]);
   const officeExpertsByID = useMemo(() => new Map(officeExperts.map(agent => [agent.id, agent])), [officeExperts]);
+  const officeWorkspaces = useMemo(() => workspaces.filter(item => isAgentWorkspace(item) && !item.agent?.projectHash), [workspaces]);
   const officeSessions = useMemo(() => sessions
     .filter(item => item.workspaceHash && officeExpertsByID.has(item.workspaceHash) && item.mode !== 'tui')
     .sort((a, b) => (b.mtime || 0) - (a.mtime || 0)), [sessions, officeExpertsByID]);
@@ -1841,7 +1842,7 @@ export default function App({ startupPending = false, initialServer }: { startup
           sessionCount={id => sessions.filter(item => item.workspaceHash === id).length}
           onStartChat={id => newSession(id)} onDeleted={clearDeletedAgentSelection} />}
         {skillsOpen && <SkillsAndPluginsPage api={api} notify={notify} tab={capabilitiesTab} onTabChange={setCapabilitiesTab} onStartChat={startConnectorChat} context={pluginContext} onRefresh={backend.refreshCapabilities} onPluginsChanged={() => { setPluginNavRevision(value => value + 1); void backend.refreshCapabilities().catch(cause => notify(`刷新能力失败：${cause instanceof Error ? cause.message : String(cause)}`)); }} onBack={() => setSkillsOpen(false)} />}
-        {schedulesOpen && <SchedulesPage api={api} workspaces={projectWorkspaces} sessions={sessions} onBack={() => setSchedulesOpen(false)} onOpenSession={(hash, name) => void openScheduledSession(hash, name).catch(cause => notify(`打开会话失败：${cause instanceof Error ? cause.message : String(cause)}`))} />}
+        {schedulesOpen && <SchedulesPage api={api} workspaces={projectWorkspaces} officeWorkspaces={officeWorkspaces} sessions={sessions} onBack={() => setSchedulesOpen(false)} onOpenSession={(hash, name) => void openScheduledSession(hash, name).catch(cause => notify(`打开会话失败：${cause instanceof Error ? cause.message : String(cause)}`))} />}
         {botsOpen && <BotsPage key={server} api={api} workspaces={projectWorkspaces} english={preferences.language === 'English'} onChanged={backend.refreshWorkspaces} onManageProject={setProjectDialog} onOpenSession={(hash, name) => void openScheduledSession(hash, name).catch(cause => notify(`打开会话失败：${cause instanceof Error ? cause.message : String(cause)}`))} />}
         {pluginPage && <section className="plugin-app-page" aria-label={pluginNav.find(item => item.id === pluginPage)?.title || pluginPage}><PluginFrame api={api} id={pluginPage} name={pluginNav.find(item => item.id === pluginPage)?.title || pluginPage} slot="sidebar" className="plugin-app-frame" context={pluginContext} /></section>}
         {settingsOpen && <Settings

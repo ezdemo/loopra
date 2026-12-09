@@ -3,16 +3,22 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/ezdemo/looprax/adk/session/jsonl"
 	"github.com/ezdemo/looprax/internal/model"
+	"github.com/ezdemo/looprax/internal/service/customagent"
 	"github.com/ezdemo/looprax/internal/service/schedule"
 )
 
-const scheduleInterval = 15 * time.Second
+const (
+	scheduleInterval = 15 * time.Second
+	officeWorkspace  = "__loopra_office__"
+)
 
 func (s *Controller) startScheduleTicker(interval time.Duration) {
 	go func() {
@@ -32,6 +38,7 @@ func (s *Controller) startScheduleTicker(interval time.Duration) {
 						view.scheduleScan()
 					}
 				}
+				s.officeScheduleRuntime().scheduleScan()
 				s.scanPluginSchedules()
 				s.scanRequirements()
 			}
@@ -63,9 +70,75 @@ func (s *Controller) scanPluginSchedules() {
 	}
 }
 
+// officeScheduleRuntime 返回固定「办公」项目的定时任务视图。办公任务集中存储，
+// 执行时再按会话 ID 委派给拥有该会话的办公专家。
+func (s *Controller) officeScheduleRuntime() *Controller {
+	st := s.state
+	st.mu.Lock()
+	store := st.schedules[officeWorkspace]
+	if store == nil {
+		store = schedule.NewStore(schedule.Path(s.home, officeWorkspace))
+		st.schedules[officeWorkspace] = store
+	}
+	st.mu.Unlock()
+	view := *s
+	view.tasks = schedule.NewService(store, s.tasks.Ticker())
+	view.scheduleScope = officeWorkspace
+	return &view
+}
+
+func (s *Controller) scheduleKeyScope() string {
+	if s.scheduleScope != "" {
+		return s.scheduleScope
+	}
+	if s.agent != nil {
+		return s.agent.App()
+	}
+	return ""
+}
+
+func (s *Controller) officeAgents() []*customagent.Agent {
+	agents := customagent.OfficePresets()
+	if s.agentStore == nil {
+		return agents
+	}
+	custom, err := s.agentStore.List()
+	if err != nil {
+		return agents
+	}
+	for _, agent := range custom {
+		if agent.ProjectHash == "" {
+			agents = append(agents, agent)
+		}
+	}
+	return agents
+}
+
+func (s *Controller) defaultOfficeWorkspace() string {
+	agents := s.officeAgents()
+	for _, agent := range agents {
+		if agent.OfficePreset == "general" {
+			return agent.ID
+		}
+	}
+	if len(agents) > 0 {
+		return agents[0].ID
+	}
+	return ""
+}
+
+func (s *Controller) officeSessionWorkspace(sessionName string) string {
+	for _, agent := range s.officeAgents() {
+		if jsonl.OfficeDir(s.home, agent.ID, sessionName) != "" {
+			return agent.ID
+		}
+	}
+	return ""
+}
+
 // scheduleScan 触发所有已启用且 nextRunAt 到期的任务。
 func (s *Controller) scheduleScan() {
-	s.tasks.Scan(s.agent.App(), func(task model.ScheduledTask) {
+	s.tasks.Scan(s.scheduleKeyScope(), func(task model.ScheduledTask) {
 		s.executeScheduledTask(context.Background(), task, false)
 	})
 }
@@ -154,7 +227,7 @@ func (s *Controller) schedulesRunNow(w http.ResponseWriter, id string) {
 		writeErr(w, err)
 		return
 	}
-	key := s.agent.App() + ":" + id
+	key := s.scheduleKeyScope() + ":" + id
 	if !s.tasks.TryStart(key) {
 		writeFail(w, http.StatusBadRequest, "定时任务正在执行")
 		return
@@ -162,6 +235,44 @@ func (s *Controller) schedulesRunNow(w http.ResponseWriter, id string) {
 	defer s.tasks.Finish(key)
 	reply := s.executeScheduledTask(nil, task, true)
 	writeOK(w, http.StatusOK, reply)
+}
+
+// scheduledExecution 解析本轮真正执行的工作区与会话。办公是虚拟项目：
+// 已有会话按 office 会话 ID 回到创建它的专家，独立会话固定由通用办公专家承接。
+func (s *Controller) scheduledExecution(task model.ScheduledTask, runID string) (*Controller, string, error) {
+	if s.scheduleScope != officeWorkspace {
+		if task.SessionMode == "independent" {
+			return s, "automation-" + strings.ReplaceAll(runID, "-", ""), nil
+		}
+		return s, task.SessionName, nil
+	}
+	if task.SessionMode == "independent" {
+		hash := s.defaultOfficeWorkspace()
+		if hash == "" {
+			return nil, "", fmt.Errorf("办公专家不可用")
+		}
+		sessionName, err := jsonl.NewOfficeID(hash)
+		if err != nil {
+			return nil, "", fmt.Errorf("无法分配办公会话 ID")
+		}
+		view, err := s.projectRuntime(hash)
+		if err != nil {
+			return nil, "", err
+		}
+		if _, err := view.resolveSessionSettings(sessionName, nil); err != nil {
+			return nil, "", err
+		}
+		if _, err := view.materializeOffice(sessionName); err != nil {
+			return nil, "", err
+		}
+		return view, sessionName, nil
+	}
+	hash := s.officeSessionWorkspace(task.SessionName)
+	if hash == "" {
+		return nil, "", fmt.Errorf("办公会话不存在或已删除")
+	}
+	view, err := s.projectRuntime(hash)
+	return view, task.SessionName, err
 }
 
 // executeScheduledTask 执行一个任务轮次；手动运行与调度运行的区别
@@ -176,12 +287,15 @@ func (s *Controller) executeScheduledTask(ctx context.Context, task model.Schedu
 		ID: schedule.NewID(), StartedAt: time.Now().UnixMilli(),
 		Status: "running", Message: task.Message,
 	}
-	if task.SessionMode == "independent" {
-		run.SessionName = "automation-" + strings.ReplaceAll(run.ID, "-", "")
-	} else {
-		run.SessionName = task.SessionName
+	view, sessionName, err := s.scheduledExecution(task, run.ID)
+	run.SessionName = sessionName
+	var reply string
+	if err == nil {
+		if s.scheduleScope == officeWorkspace {
+			run.WorkspaceHash = view.agent.App()
+		}
+		reply, err = view.runTurnQuiet(ctx, run.SessionName, task.Message)
 	}
-	reply, err := s.runTurnQuiet(ctx, run.SessionName, task.Message)
 	run.FinishedAt = time.Now().UnixMilli()
 	if err != nil {
 		run.Status = "failed"

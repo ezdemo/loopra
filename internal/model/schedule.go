@@ -23,12 +23,13 @@ type ScheduledTask struct {
 
 // ScheduleRun 是一条执行记录（前插，不设上限）。
 type ScheduleRun struct {
-	ID          string `json:"id"`
-	StartedAt   int64  `json:"startedAt"`
-	FinishedAt  int64  `json:"finishedAt"`
-	Status      string `json:"status"`
-	Message     string `json:"message"`
-	SessionName string `json:"sessionName,omitempty"`
-	Result      string `json:"result,omitempty"`
-	Error       string `json:"error,omitempty"`
+	ID            string `json:"id"`
+	StartedAt     int64  `json:"startedAt"`
+	FinishedAt    int64  `json:"finishedAt"`
+	Status        string `json:"status"`
+	Message       string `json:"message"`
+	SessionName   string `json:"sessionName,omitempty"`
+	WorkspaceHash string `json:"workspaceHash,omitempty"`
+	Result        string `json:"result,omitempty"`
+	Error         string `json:"error,omitempty"`
 }

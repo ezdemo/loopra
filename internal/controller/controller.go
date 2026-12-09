@@ -104,6 +104,7 @@ type Controller struct {
 	agentStore         *customagent.Store
 	connectors         *connector.Service
 	profile            *customagent.Agent // 非 nil 表示这是一个自定义智能体的运行时视图
+	scheduleScope      string             // 非空表示这是虚拟定时任务域的运行时视图
 
 	temporaryProjectContext string // 只在派生的轮次视图使用。
 }
