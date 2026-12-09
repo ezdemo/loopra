@@ -207,6 +207,7 @@ func (s *Controller) projectRuntime(hash string) (*Controller, error) {
 	runtime.installApprovalPolicy()
 	if chat {
 		runtime.installSkillTools()
+		runtime.installScheduleTools()
 		if profile != nil && len(profile.Connectors) > 0 {
 			runtime.installConnectorTools()
 		}

@@ -47,6 +47,7 @@ func (s *Controller) installControlTools() {
 	s.installRequirementTools()
 	s.installSkillTools()
 	s.installConnectorTools()
+	s.installScheduleTools()
 }
 
 type finishRequirementInput struct {
