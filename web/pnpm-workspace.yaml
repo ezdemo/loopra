@@ -1,0 +1,4 @@
+# 这两个 postinstall 只打印提示；显式禁用后 pnpm 严格构建审批可非交互安装。
+allowBuilds:
+  core-js: false
+  es5-ext: false
