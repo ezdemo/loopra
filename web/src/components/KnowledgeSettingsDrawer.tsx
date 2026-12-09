@@ -106,9 +106,11 @@ export default function KnowledgeSettingsDrawer({ api, settings, providers, hasD
       <ModalBody className="app-dialog-body knowledge-settings-body">
         <Tabs aria-label={t('knowledge.settings')} variant="underlined" disabledKeys={busy === 'pull' ? ['retrieval'] : []} classNames={{ tabList: 'knowledge-settings-tabs' }}>
           <Tab key="general" title={t('knowledge.general')}>
-            <SettingRow title={t('knowledge.enable')} description={t('knowledge.enableHelp')}>
-              <SettingSwitch label={t('knowledge.enable')} value={draft.enabled} disabled={!!busy} onChange={enabled => update({ enabled })} />
-            </SettingRow>
+            <div className="knowledge-settings-card">
+              <SettingRow title={t('knowledge.enable')} description={t('knowledge.enableHelp')}>
+                <SettingSwitch label={t('knowledge.enable')} value={draft.enabled} disabled={!!busy} onChange={enabled => update({ enabled })} />
+              </SettingRow>
+            </div>
             {draft.enabled && <div className="knowledge-fields">
               <SelectField label={t('knowledge.embeddingBackend')} value={backend} disabled={!!busy} onChange={value => update({
                 backend: value === 'remote' ? 'remote' : 'local', model: value === 'remote' ? '' : 'bge-m3', channelId: '',
@@ -133,18 +135,18 @@ export default function KnowledgeSettingsDrawer({ api, settings, providers, hasD
                 <Button size="sm" variant="light" isLoading={local.loading} isDisabled={!!busy}
                   onPress={() => setModelRevision(revision => revision + 1)}>{t('common.retry')}</Button>
               </div>}
-              {busy === 'pull' ? <div className="knowledge-actions">
+              {busy === 'pull' && <div className="knowledge-actions">
                 <Progress size="sm" color="default" className="knowledge-model-progress" label={t(percent < 0 ? 'knowledge.preparingRuntime' : 'knowledge.pullingModel')}
                   value={Math.max(0, percent)} isIndeterminate={percent < 0} showValueLabel={percent >= 0} />
                 <Button size="sm" variant="bordered" onPress={() => pull.current?.abort()}>{t('common.cancel')}</Button>
-              </div> : backend === 'local' && selectedLocal && !selectedLocal.installed && <div>
-                <Button size="sm" variant="bordered" isDisabled={!!busy || local.loading || !local.data?.supported} startContent={<Download size="1rem" aria-hidden />}
-                  onPress={() => void downloadModel(selectedLocal.id)}>{t('knowledge.pullModel')}</Button>
               </div>}
               <div className="knowledge-actions">
+                {busy !== 'pull' && backend === 'local' && selectedLocal && !selectedLocal.installed && <Button size="sm" variant="bordered"
+                  isDisabled={!!busy || local.loading || !local.data?.supported} startContent={<Download size=".9375rem" aria-hidden />}
+                  onPress={() => void downloadModel(selectedLocal.id)}>{t('knowledge.pullModel')}</Button>}
                 <Button size="sm" variant="bordered" isLoading={busy === 'test'} isDisabled={!!busy || invalidModel || invalidNumbers}
                   onPress={() => void submit('test')}>{t('knowledge.testModel')}</Button>
-                {dimension !== undefined && <span role="status">{t('knowledge.testPassed', { dimension })}</span>}
+                {dimension !== undefined && <span role="status" className="knowledge-test-ok">{t('knowledge.testPassed', { dimension })}</span>}
               </div>
             </div>}
           </Tab>

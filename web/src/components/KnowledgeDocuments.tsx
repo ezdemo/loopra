@@ -83,13 +83,13 @@ export default function KnowledgeDocuments({ api, base, usable, onChanged }: {
   return <>
     {base.description && <p className="knowledge-description">{base.description}</p>}
     <div className="knowledge-toolbar">
-      <span>{t('knowledge.readyCount', { ready: base.ready, total: base.documents })}</span>
+      <span className="knowledge-toolbar-meta">{t('knowledge.readyCount', { ready: base.ready, total: base.documents })}</span>
       <div className="knowledge-actions">
-        <Button size="sm" variant="bordered" isDisabled={!usable || !base.ready || !!busy} startContent={<Search size="1rem" aria-hidden />}
+        <Button size="sm" variant="bordered" isDisabled={!usable || !base.ready || !!busy} startContent={<Search size=".9375rem" aria-hidden />}
           onPress={() => setSearching(true)}>{t('knowledge.search')}</Button>
-        <Button size="sm" variant="bordered" isDisabled={!usable || !docs.length || !!busy} startContent={<RefreshCw size="1rem" aria-hidden />}
+        <Button size="sm" variant="bordered" isDisabled={!usable || !docs.length || !!busy} startContent={<RefreshCw size=".9375rem" aria-hidden />}
           onPress={() => void batch(docs, reindex)}>{t('knowledge.reindexAll')}</Button>
-        <Button size="sm" className="knowledge-primary" isDisabled={!usable || !!busy} startContent={<Upload size="1rem" aria-hidden />}
+        <Button size="sm" className="knowledge-primary" isDisabled={!usable || !!busy} startContent={<Upload size=".9375rem" aria-hidden />}
           onPress={() => fileInput.current?.click()}>{t('knowledge.upload')}</Button>
         <input type="file" ref={fileInput} hidden multiple accept={fileTypes} onChange={event => {
           const files = Array.from(event.currentTarget.files ?? []);
@@ -98,31 +98,44 @@ export default function KnowledgeDocuments({ api, base, usable, onChanged }: {
         }} />
       </div>
     </div>
-    {!usable && <p role="status" className="knowledge-hint">{t('knowledge.unconfigured')}</p>}
-    {busy && <p role="status" className="knowledge-hint">{t('knowledge.working', { name: busy })}</p>}
+    {!usable && <p role="status" className="knowledge-notice">{t('knowledge.unconfigured')}</p>}
+    {busy && <p role="status" className="knowledge-notice">{t('knowledge.working', { name: busy })}</p>}
     <RemoteState loading={!remote.data && remote.loading} error={remote.error} />
     {remote.error && <Button size="sm" variant="light" onPress={refresh}>{t('common.retry')}</Button>}
     {error && <p className="settings-error knowledge-error" role="alert">{error}</p>}
     {remote.data && !docs.length && <div className="knowledge-empty">
-      <FileText size="2rem" aria-hidden /><h2>{t('knowledge.noDocuments')}</h2><p>{t('knowledge.formats')}</p>
+      <span className="knowledge-empty-icon" aria-hidden="true"><FileText size="1.25rem" strokeWidth={1.7} /></span>
+      <h2>{t('knowledge.noDocuments')}</h2>
+      <p>{t('knowledge.formats')}</p>
+      {usable && <Button size="sm" className="knowledge-primary" isDisabled={!!busy} startContent={<Upload size=".9375rem" aria-hidden />}
+        onPress={() => fileInput.current?.click()}>{t('knowledge.upload')}</Button>}
     </div>}
-    <ul className="knowledge-docs">
+    {docs.length > 0 && <ul className="knowledge-docs">
       {docs.map(doc => <li key={doc.id} className="knowledge-doc">
         <div className="knowledge-doc-identity">
-          <button type="button" className="knowledge-card-link" onClick={() => setPreview(doc)} title={t('knowledge.preview')}>
-            <FileText size="1rem" aria-hidden /><strong>{doc.name}</strong>
-          </button>
-          <small>{formatFileSize(doc.size)} · {t(`knowledge.status.${doc.status}`)}{doc.status === 'ready' ? ` · ${t('knowledge.chunkCount', { count: doc.chunkCount })}` : ''}</small>
-          {doc.error && <small className="settings-error">{doc.error}</small>}
+          <span className="knowledge-doc-icon" aria-hidden="true"><FileText size="1rem" strokeWidth={1.7} /></span>
+          <div className="knowledge-doc-info">
+            <button type="button" className="knowledge-doc-link" onClick={() => setPreview(doc)} title={t('knowledge.preview')}>
+              <strong>{doc.name}</strong>
+            </button>
+            <small className="knowledge-doc-meta">
+              <span>{formatFileSize(doc.size)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="knowledge-status-dot" data-status={doc.status} aria-hidden="true" />
+              <span>{t(`knowledge.status.${doc.status}`)}</span>
+              {doc.status === 'ready' && <><span aria-hidden="true">·</span><span>{t('knowledge.chunkCount', { count: doc.chunkCount })}</span></>}
+            </small>
+            {doc.error && <small className="settings-error">{doc.error}</small>}
+          </div>
         </div>
         <div className="knowledge-actions">
           <Button size="sm" variant="light" isDisabled={!usable || !!busy || doc.status === 'indexing'}
             onPress={() => void batch([doc], reindex)}>{t('knowledge.reindex')}</Button>
-          <Button size="sm" variant="light" isDisabled={!!busy} aria-label={`${t('common.delete')} ${doc.name}`}
+          <Button size="sm" variant="light" className="knowledge-danger" isDisabled={!!busy} aria-label={`${t('common.delete')} ${doc.name}`}
             onPress={() => setDeleting(doc)}>{t('common.delete')}</Button>
         </div>
       </li>)}
-    </ul>
+    </ul>}
     {preview && <KnowledgePreview api={api} base={base.id} doc={preview} onClose={() => setPreview(undefined)} />}
     {searching && <KnowledgeSearch api={api} base={base} onClose={() => setSearching(false)} />}
     {deleting && <ConfirmAction title={t('knowledge.deleteDocument')} onClose={() => setDeleting(undefined)} onDone={refresh}

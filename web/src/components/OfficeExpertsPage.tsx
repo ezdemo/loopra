@@ -63,19 +63,17 @@ export default function OfficeExpertsPage({ api, experts, loading, connected, er
       : expert.instruction;
     return {
       id: expert.id,
+      name,
+      icon: expert.icon,
       description,
       kind,
-      identity: <div className="expert-identity">
-        <span className="expert-avatar"><PersonaIcon icon={expert.icon} size="1.375rem" /></span>
-        <div className="expert-identity-text"><strong title={name}>{name}</strong><code title={expert.id}>{expert.id}</code></div>
-      </div>,
       actions: <div className="expert-card-actions">
         <Button size="sm" variant="light" isDisabled={!canManage}
           aria-label={t(expert.officePreset ? 'office.copyNamed' : 'office.configureNamed', { name })}
           onPress={() => setEditor(expert.officePreset ? { copyOf: expert } : { agent: expert })}>
           {t(expert.officePreset ? 'common.copy' : 'office.configure')}
         </Button>
-        <Button size="sm" variant="bordered" isDisabled={!canManage}
+        <Button size="sm" variant="bordered" className="expert-chat-btn" isDisabled={!canManage}
           aria-label={t('office.startChatWith', { name })} onPress={() => onStartChat(expert.id)}>{t('office.startChat')}</Button>
       </div>,
     };
@@ -83,25 +81,31 @@ export default function OfficeExpertsPage({ api, experts, loading, connected, er
 
   return <section className="office-experts-page" aria-labelledby="office-experts-heading">
     <div className="office-experts-inner">
-      <header className="office-experts-heading"><h1 id="office-experts-heading">{t('office.experts')}</h1></header>
-      <div className="office-experts-summary">
-        <span role="status">{t('office.expertCount', { count: results.length })}</span>
-        <div className="office-experts-segments" role="group" aria-label={t('office.expertType')}>
-          {filters.map(item => <button key={item} type="button" aria-pressed={filter === item}
-            onClick={() => setFilter(item)}>{t(`office.${item}`)}</button>)}
-        </div>
-      </div>
-      <div className="office-experts-toolbar">
-        <Input className="office-experts-search" size="sm" variant="bordered" value={search} onValueChange={setSearch}
-          aria-label={t('office.searchExperts')} placeholder={t('office.searchExperts')}
-          startContent={<Search size="1rem" aria-hidden="true" />} />
-        <div className="office-experts-segments" role="group" aria-label={t('office.expertView')}>
-          {views.map(({ id, icon: Icon }) => <button key={id} type="button" aria-pressed={view === id}
-            onClick={() => setView(id)}><Icon size=".875rem" aria-hidden="true" />{t(`office.${id}`)}</button>)}
-        </div>
-        <IconButton label={t('common.refresh')} isDisabled={busy} onClick={() => void refresh()}><RefreshCw size="1rem" aria-hidden="true" /></IconButton>
+      <header className="office-experts-heading">
+        <h1 id="office-experts-heading">{t('office.experts')}</h1>
         <Button className="office-experts-create" size="sm" isDisabled={!canManage} onPress={() => setEditor({})}
-          startContent={<Plus size="1rem" aria-hidden="true" />}>{t('office.newExpert')}</Button>
+          startContent={<Plus size=".9375rem" aria-hidden="true" />}>{t('office.newExpert')}</Button>
+      </header>
+      <div className="office-experts-toolbar">
+        <div className="office-experts-toolbar-left">
+          <div className="office-experts-segments" role="group" aria-label={t('office.expertType')}>
+            {filters.map(item => <button key={item} type="button" aria-pressed={filter === item}
+              onClick={() => setFilter(item)}>{t(`office.${item}`)}</button>)}
+          </div>
+          <span className="office-experts-count" role="status">{t('office.expertCount', { count: results.length })}</span>
+        </div>
+        <div className="office-experts-toolbar-right">
+          <Input className="office-experts-search" size="sm" variant="bordered" radius="md"
+            classNames={{ inputWrapper: 'office-experts-search-wrapper', input: 'office-experts-search-input' }}
+            value={search} onValueChange={setSearch}
+            aria-label={t('office.searchExperts')} placeholder={t('office.searchExperts')}
+            startContent={<Search size=".9375rem" aria-hidden="true" />} />
+          <div className="office-experts-segments" role="group" aria-label={t('office.expertView')}>
+            {views.map(({ id, icon: Icon }) => <button key={id} type="button" aria-pressed={view === id}
+              onClick={() => setView(id)}><Icon size=".875rem" aria-hidden="true" />{t(`office.${id}`)}</button>)}
+          </div>
+          <IconButton label={t('common.refresh')} isDisabled={busy} onClick={() => void refresh()}><RefreshCw size="1rem" aria-hidden="true" /></IconButton>
+        </div>
       </div>
       {loadError && <div className="office-experts-error">
         <p role="alert" className="settings-error">{loadError}</p>
@@ -114,7 +118,13 @@ export default function OfficeExpertsPage({ api, experts, loading, connected, er
       {entries.length > 0 && (view === 'cards' ? <ul className="office-experts-grid">
         {entries.map(entry => <li className="expert-card" key={entry.id}>
           <div className="expert-card-body">
-            <div className="expert-card-heading">{entry.identity}<span className="expert-kind">{entry.kind}</span></div>
+            <div className="expert-identity">
+              <span className="expert-avatar"><PersonaIcon icon={entry.icon} size="1.25rem" /></span>
+              <div className="expert-identity-text">
+                <strong title={entry.name}>{entry.name}</strong>
+                <span className="expert-kind-caption">{entry.kind}</span>
+              </div>
+            </div>
             {entry.description && <p className="expert-description">{entry.description}</p>}
           </div>
           <footer>{entry.actions}</footer>
@@ -128,8 +138,13 @@ export default function OfficeExpertsPage({ api, experts, loading, connected, er
             <th scope="col">{t('office.expertActions')}</th>
           </tr></thead>
           <tbody>{entries.map(entry => <tr key={entry.id}>
-            <th scope="row">{entry.identity}</th>
-            <td><span className="expert-kind">{entry.kind}</span></td>
+            <th scope="row">
+              <div className="expert-identity">
+                <span className="expert-avatar"><PersonaIcon icon={entry.icon} size="1.25rem" /></span>
+                <div className="expert-identity-text"><strong title={entry.name}>{entry.name}</strong></div>
+              </div>
+            </th>
+            <td><span className="expert-kind-pill">{entry.kind}</span></td>
             <td><p className="expert-description">{entry.description}</p></td>
             <td>{entry.actions}</td>
           </tr>)}</tbody>
