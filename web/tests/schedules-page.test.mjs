@@ -39,7 +39,7 @@ test('shows all project tasks, filters status and scopes actions to the selected
   const calls = [];
   const opened = [];
   // Plugin-provided schedules are a separate feed; this page test only counts project tasks.
-  const api = { request: async (path, method = 'GET') => { calls.push({path, method}); if (path === '/plugins/schedules') return []; if (method !== 'GET') return {}; const alpha = path.includes('alpha'); return [{id:'t',name:alpha?'甲任务':'乙任务',sessionName:'session',message:'执行',cronExpr:null,intervalSec:60,enabled:alpha,runs:alpha?[{id:'r1',startedAt:1,status:'success',message:'执行甲',result:'结果甲',sessionName:'session-one'},{id:'r2',startedAt:2,status:'error',message:'执行乙',error:'错误乙',sessionName:'session-two'}]:[{id:'r3',startedAt:0,status:'success',message:'执行丙',result:'结果丙',sessionName:'session-three'}]}]; } };
+  const api = { request: async (path, method = 'GET') => { calls.push({path, method}); if (path === '/plugins/schedules' || path.includes('__loopra_office__')) return []; if (method !== 'GET') return {}; const alpha = path.includes('alpha'); return [{id:'t',name:alpha?'甲任务':'乙任务',sessionName:'session',message:'执行',cronExpr:null,intervalSec:60,enabled:alpha,runs:alpha?[{id:'r1',startedAt:1,status:'success',message:'执行甲',result:'结果甲',sessionName:'session-one'},{id:'r2',startedAt:2,status:'error',message:'执行乙',error:'错误乙',sessionName:'session-two'}]:[{id:'r3',startedAt:0,status:'success',message:'执行丙',result:'结果丙',sessionName:'session-three'}]}]; } };
   const container = document.createElement('div'); document.body.append(container);
   const root = createRoot(container);
   try {
@@ -61,6 +61,42 @@ test('shows all project tasks, filters status and scopes actions to the selected
     assert.match(container.textContent, /错误乙/);
     await act(async () => { [...container.querySelectorAll('button')].find(button => button.textContent === '打开会话').click(); });
     assert.deepEqual(opened, [['alpha', 'session-two']]);
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
+test('office project offers every office session and saves to the fixed office store', async () => {
+  const calls = [];
+  const api = { request: async (path, method = 'GET', body) => { calls.push({ path, method, body }); return method === 'GET' ? [] : {}; } };
+  const container = document.createElement('div'); document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(createElement(Page, {
+      api,
+      workspaces: [{ hash: 'project', name: '项目', path: '/p' }],
+      officeWorkspaces: [{ hash: 'agent_office_general', name: '通用专家', path: '' }, { hash: 'agent_office_writer', name: '写作编辑', path: '' }],
+      sessions: [
+        { id: 'coding', name: 'coding-session', title: '编程会话', workspaceHash: 'project' },
+        { id: 'office-one', name: 'office-one', title: '周报', workspaceHash: 'agent_office_general' },
+        { id: 'office-two', name: 'office-two', title: '稿件', workspaceHash: 'agent_office_writer' },
+      ],
+      onBack() {},
+    })));
+    await act(async () => { [...container.querySelectorAll('button')].find(button => button.textContent === '新建自动化').click(); });
+    const projectSelect = [...container.querySelectorAll('label')].find(label => label.textContent.includes('执行项目')).querySelector('select');
+    await act(async () => { Simulate.change(projectSelect, { target: { value: '__loopra_office__' } }); });
+    await act(async () => { Simulate.change(container.querySelector('input[type="radio"][value="existing"]')); });
+    const targetSelect = [...container.querySelectorAll('label')].find(label => label.textContent.includes('目标会话')).querySelector('select');
+    assert.match(targetSelect.textContent, /周报 · 通用专家/);
+    assert.match(targetSelect.textContent, /稿件 · 写作编辑/);
+    assert.doesNotMatch(targetSelect.textContent, /编程会话/);
+    await act(async () => { Simulate.change(targetSelect, { target: { value: 'office-two' } }); });
+    await act(async () => { Simulate.change(container.querySelector('[aria-label="自动化任务名称"]'), { target: { value: '办公检查' } }); });
+    await act(async () => { Simulate.change(container.querySelector('[aria-label="自动化工作内容"]'), { target: { value: '整理稿件' } }); });
+    await act(async () => { [...container.querySelectorAll('button')].find(button => button.textContent === '创建').click(); });
+    const created = calls.find(call => call.method === 'POST');
+    assert.equal(created.path, '/schedules?workspaceHash=__loopra_office__');
+    assert.equal(created.body.sessionMode, 'existing');
+    assert.equal(created.body.sessionName, 'office-two');
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
 

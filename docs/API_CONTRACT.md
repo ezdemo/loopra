@@ -226,6 +226,7 @@ GET ``；POST ``（title*、projectHash*）；PUT `/{id}`（仅 description/prio
 
 ### 3.13 Schedules（/api/schedules）
 `ScheduledTask={id,name,sessionName,sessionMode("independent"/"existing"/null),cronExpr?,intervalSec:l?,message*,enabled,lastRunAt,nextRunAt,runCount,lastResult,lastError,runs:[...],createdAt,updatedAt}`；q 均 workspaceHash*。GET ``、`/{id}`；POST ``；PUT `/{id}`；POST `/{id}/toggle|run`；DELETE `/{id}`。校验：message 必填；非 independent 需 sessionName；cron 与 interval 至少一项。
+`workspaceHash=__loopra_office__` 是固定的办公虚拟项目，不出现在项目列表；其任务集中保存在该 hash 下。已有会话必须是办公会话，执行时按会话 ID 委派回所属办公专家；independent 由通用办公专家新建办公会话。执行记录的 `runs[].workspaceHash` 保存实际承接轮次的办公专家 hash，项目任务可省略该字段。
 
 ### 3.14 SkillMarket（/api/skill-market）
 GET `/markets`（默认 skillhub/clawhub）；GET `/proxy`（action=trending|search）；GET `/detail`（slug*）；POST `/install`（slug*，装到 ~/.loopra/skills）；POST `/uninstall`（slug*, scope?）。

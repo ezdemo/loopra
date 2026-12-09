@@ -370,12 +370,17 @@ func (s *Controller) scopeHTTP(next http.Handler) http.Handler {
 					hash = body.WorkspaceHash
 				}
 			}
-			scoped, err := s.projectRuntime(hash)
-			if err != nil {
-				writeFail(w, http.StatusBadRequest, err.Error())
-				return
+			scheduleRoute := r.URL.Path == "/api/schedules" || strings.HasPrefix(r.URL.Path, "/api/schedules/")
+			if hash == officeWorkspace && scheduleRoute {
+				view = *s.officeScheduleRuntime()
+			} else {
+				scoped, err := s.projectRuntime(hash)
+				if err != nil {
+					writeFail(w, http.StatusBadRequest, err.Error())
+					return
+				}
+				view = *scoped
 			}
-			view = *scoped
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), runtimeContextKey{}, &view)))
 	})
