@@ -23,15 +23,21 @@ type Model struct {
 }
 
 var catalog = []Model{
-	{"bge-m3", 634553760, artifact{
-		"https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF/resolve/dbf568a44500c0448d2fb2fb140f19abacab593a/bge-m3-q8_0.gguf",
-		"aa473d51f451a22f0fcf39ba3330c14bed38a385712b1113440f69df4047a173",
-	}, "cls", 8192},
-	{"nomic-embed-text-v1.5", 146146432, artifact{
-		"https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/18d1044f4866e224159fce8c6fc5c4f3920176e7/nomic-embed-text-v1.5.Q8_0.gguf",
-		"3e24342164b3d94991ba9692fdc0dd08e3fd7362e0aacc396a9a5c54a544c3b7",
-	}, "mean", 2048},
+	{"BAAI/bge-small-zh-v1.5", 26472640, artifact{
+		"https://huggingface.co/CompendiumLabs/bge-small-zh-v1.5-gguf/resolve/5bf683e6a1bd454bbb60ba051088c50731d63fcb/bge-small-zh-v1.5-q8_0.gguf",
+		"5a88d266870fbd27c6f329df60de80e2d4cf3bbd5e6f080bd5c1b2e5abb12039",
+	}, "cls", 512},
+	{"jinaai/jina-embeddings-v2-base-zh", 172173344, artifact{
+		"https://huggingface.co/gpustack/jina-embeddings-v2-base-zh-GGUF/resolve/d88f298a932db31c5640ed0d5d20dd86a0b5e26f/jina-embeddings-v2-base-zh-Q8_0.gguf",
+		"e5f354f1a831fb69f68a129262586e8c9f99017525174b728510fe83d5314abb",
+	}, "mean", 8192},
+	{"intfloat/multilingual-e5-large", 603097600, artifact{
+		"https://huggingface.co/soichisumi/multilingual-e5-large-Q8_0-GGUF/resolve/aefacc2937c5710d215b9d20e1a02f0df0f79555/multilingual-e5-large-q8_0.gguf",
+		"6fc086a43fa9f9a766ee664312ecf2f301ff24c89f866c64936e5b4c5099b3be",
+	}, "mean", 512},
 }
+
+func DefaultModel() string { return catalog[0].ID }
 
 func Models() []Model { return slices.Clone(catalog) }
 

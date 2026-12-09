@@ -23,7 +23,8 @@ func (r *Runtime) Installed(m Model) bool {
 }
 
 func (r *Runtime) modelPath(m Model) string {
-	return filepath.Join(r.dir, m.ID+"-"+m.digest[:12]+".gguf")
+	name := strings.NewReplacer("/", "--", "\\", "--").Replace(m.ID)
+	return filepath.Join(r.dir, name+"-"+m.digest[:12]+".gguf")
 }
 
 func (r *Runtime) runtimeDir() string {

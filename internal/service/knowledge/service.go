@@ -62,13 +62,15 @@ func New(store repository.KnowledgeStore, cfg func() *config.Loopra) *Service {
 
 func (s *Service) load() (repository.KnowledgeCatalog, error) {
 	catalog, err := s.store.Load(model.KnowledgeSettings{
-		Backend: "local", Model: "bge-m3", ChunkSize: 1000, ChunkOverlap: 150, TopK: 6, ContextBudget: 6000,
+		Backend: "local", Model: localembedding.DefaultModel(), ChunkSize: 1000, ChunkOverlap: 150, TopK: 6, ContextBudget: 6000,
 	})
 	if catalog.Settings.Backend == "ollama" {
 		catalog.Settings.Backend = "local"
 		catalog.Settings.Model = strings.TrimSuffix(catalog.Settings.Model, ":latest")
+	}
+	if catalog.Settings.Backend == "local" {
 		if _, ok := localembedding.FindModel(catalog.Settings.Model); !ok {
-			catalog.Settings.Model = "bge-m3"
+			catalog.Settings.Model = localembedding.DefaultModel()
 		}
 	}
 	return catalog, err
