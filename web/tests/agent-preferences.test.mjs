@@ -246,6 +246,21 @@ test('new conversation discards an earlier prepared draft after session settings
   assert.deepEqual(selected.at(-1), ['agent_office_writer', true]);
 });
 
+test('changing workbench mode persists through ui preferences', () => {
+  const writes = [];
+  const env = {
+    officeModeRef: { current: false },
+    setOfficeMode: next => { env.savedMode = next; },
+    currentClientSettings: () => ({ officeMode: false }),
+    persistClientSettings: settings => writes.push(settings),
+  };
+  callback('updateOfficeMode', env)(true);
+  assert.equal(env.officeModeRef.current, true);
+  assert.equal(env.savedMode, true);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].officeMode, true);
+});
+
 test('switching workbench modes keeps settings open and restores the earlier session and draft', () => {
   const context = { skills: ['drafting'] };
   const coding = { id: 'code-chat' };
@@ -256,6 +271,7 @@ test('switching workbench modes keeps settings open and restores the earlier ses
     activeId: coding.id, draft: 'coding draft', composerContext: context,
     sessions: [coding], modeViews: { current: {} },
     setOfficeMode: next => { env.officeMode = next; },
+    updateOfficeMode: next => { env.officeMode = next; },
     setDraft: next => { env.draft = next; },
     setComposerContext: next => { env.composerContext = next; },
     setShellOpen() {}, setTerminal() {},

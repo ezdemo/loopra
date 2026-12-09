@@ -99,6 +99,8 @@ export default function App({ startupPending = false, initialServer }: { startup
   const workspaceLoading = startupPending || (backend.status === 'connecting' && !backend.config);
   const { api, sessions, setSessions, providers, workspaces } = backend;
   const [officeMode, setOfficeMode] = useLocalState('office-mode', false);
+  const officeModeRef = useRef(officeMode);
+  officeModeRef.current = officeMode;
   const [officeSelection, setOfficeSelection] = useState<{ server: string; hash: string }>();
   const codingAgents = useMemo(() => backend.agents.filter(agent => !agent.officePreset), [backend.agents]);
   const codingWorkspaces = useMemo(() => workspaces.filter(item => !item.agent?.officePreset), [workspaces]);
@@ -468,7 +470,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     }
   }
   function currentClientSettings(): ClientSettings {
-    return { preferences: preferencesRef.current, profile: profileRef.current, petEnabled: agentSettingsRef.current.petEnabled };
+    return { preferences: preferencesRef.current, profile: profileRef.current, petEnabled: agentSettingsRef.current.petEnabled, officeMode: officeModeRef.current };
   }
   function persistClientSettings(settings: ClientSettings, reportError: boolean) {
     uiPreferenceDirty.current = true;
@@ -481,6 +483,8 @@ export default function App({ startupPending = false, initialServer }: { startup
     preferencesRef.current = settings.preferences;
     profileRef.current = settings.profile;
     agentSettingsRef.current = { ...agentSettingsRef.current, petEnabled: settings.petEnabled };
+    officeModeRef.current = settings.officeMode;
+    setOfficeMode(settings.officeMode);
     setPreferences(settings.preferences);
     setAgentSettings(current => ({ ...current, petEnabled: settings.petEnabled }));
     void writeProfileLocal(settings.profile);
@@ -499,10 +503,12 @@ export default function App({ startupPending = false, initialServer }: { startup
   useEffect(() => {
     if (backend.status !== 'connected' || !profileReady) return;
     const controller = new AbortController();
+    const readSeq = uiPreferenceSave.current;
     void api.request<StoredUIPreferences>('/ui-preferences', 'GET', undefined, controller.signal)
       .then(saved => {
         if (controller.signal.aborted) return;
         receiveLastWorkspace(typeof saved.lastWorkspace === 'string' ? saved.lastWorkspace : '');
+        if (readSeq !== uiPreferenceSave.current) return;
         if (!saved.persisted || uiPreferenceDirty.current) {
           persistClientSettings(currentClientSettings(), false);
           return;
@@ -797,6 +803,11 @@ export default function App({ startupPending = false, initialServer }: { startup
     userScrolledAway.current = false; lastScrollTop.current = 0; setShowScrollBtn(false);
     if (!preserveSurface) setTimeout(() => textarea.current?.focus(), 50);
   }
+  function updateOfficeMode(nextOffice: boolean) {
+    officeModeRef.current = nextOffice;
+    setOfficeMode(nextOffice);
+    persistClientSettings({ ...currentClientSettings(), officeMode: nextOffice }, true);
+  }
   function switchWorkbenchMode(nextOffice: boolean) {
     if (nextOffice === officeMode) return;
     modeViews.current[officeMode ? 'office' : 'coding'] = { server, workspace, activeId, draft, context: composerContext };
@@ -804,7 +815,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     const nextWorkspace = nextOffice ? officeWorkspace : codingWorkspace;
     const saved = previous?.server === server && previous.workspace === nextWorkspace ? previous : undefined;
     const previousSession = saved && sessions.find(item => item.id === saved.activeId);
-    setOfficeMode(nextOffice);
+    updateOfficeMode(nextOffice);
     setShellOpen(false);
     setTerminal(false);
     const navigation = { preserveSidebar: true, preserveSurface: true };
@@ -901,7 +912,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     const selectedHash = selected.workspaceHash || '';
     if (inOffice && !officeExpertsByID.has(selectedHash)) {
       inOffice = false;
-      setOfficeMode(false);
+      updateOfficeMode(false);
     }
     selectMainTab(null, `${server}/${selected.workspaceHash || ''}${inOffice && selected.office ? `/${selected.name}` : ''}`);
     if (narrow && !preserveSidebar) setSidebar(false);

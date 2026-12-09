@@ -147,6 +147,43 @@ func TestUIPreferencesOfficeSessionProjects(t *testing.T) {
 	}
 }
 
+func TestUIPreferencesStoresOfficeMode(t *testing.T) {
+	home := t.TempDir()
+	s := &Controller{home: home}
+
+	if got := callUIPreferences(t, s, http.MethodGet, nil); got.prefs.OfficeMode != nil {
+		t.Fatalf("missing file officeMode = %v", *got.prefs.OfficeMode)
+	}
+
+	saved := callUIPreferences(t, s, http.MethodPut, []byte(`{"officeMode":true}`))
+	if saved.StatusCode != http.StatusOK || saved.prefs.OfficeMode == nil || !*saved.prefs.OfficeMode {
+		t.Fatalf("save = %d %+v", saved.StatusCode, saved.prefs)
+	}
+	disk, err := os.ReadFile(filepath.Join(home, uiPreferencesFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(disk), `"officeMode": true`) {
+		t.Fatalf("ui-preferences.json = %s", disk)
+	}
+
+	kept := callUIPreferences(t, s, http.MethodPut, []byte(`{"theme":"light"}`))
+	if kept.prefs.OfficeMode == nil || !*kept.prefs.OfficeMode {
+		t.Fatalf("partial update dropped officeMode: %+v", kept.prefs)
+	}
+	coding := callUIPreferences(t, s, http.MethodPut, []byte(`{"officeMode":false}`))
+	if coding.prefs.OfficeMode == nil || *coding.prefs.OfficeMode {
+		t.Fatalf("coding mode = %+v", coding.prefs)
+	}
+	rejected := callUIPreferences(t, s, http.MethodPut, []byte(`{"officeMode":"office"}`))
+	if rejected.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid officeMode status = %d", rejected.StatusCode)
+	}
+	if got := callUIPreferences(t, s, http.MethodGet, nil); got.prefs.OfficeMode == nil || *got.prefs.OfficeMode {
+		t.Fatalf("rejected write changed officeMode: %+v", got.prefs)
+	}
+}
+
 func TestUIPreferencesStoresLastWorkspace(t *testing.T) {
 	home := t.TempDir()
 	s := &Controller{home: home}

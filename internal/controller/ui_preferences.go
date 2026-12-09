@@ -22,7 +22,7 @@ const uiPreferencesFile = "ui-preferences.json"
 var uiPreferencesMu sync.Mutex
 
 // uiPreferences 是还没有单独接口的工作台设置。主题用 light、dark、system，
-// 语言用 zh、en。个人资料和宠物开关缺省时不写出，便于区分
+// 语言用 zh、en。个人资料、宠物开关和工作模式缺省时不写出，便于区分
 // 「还没保存过」和「保存成空」。lastWorkspace 存上次打开的项目 hash，
 // 换浏览器或换设备后仍能回到同一个项目；persisted 只出现在响应里，表示文件是否已经写过。
 type uiPreferences struct {
@@ -36,6 +36,7 @@ type uiPreferences struct {
 	AutoContext           bool                  `json:"autoContext"`
 	Animations            bool                  `json:"animations"`
 	PetEnabled            *bool                 `json:"petEnabled,omitempty"`
+	OfficeMode            *bool                 `json:"officeMode,omitempty"`
 	LastWorkspace         string                `json:"lastWorkspace,omitempty"`
 	Profile               *uiProfile            `json:"profile,omitempty"`
 	OfficeSessionProjects officeSessionProjects `json:"officeSessionProjects,omitzero"`
@@ -245,6 +246,13 @@ func (p *uiPreferences) apply(patch map[string]json.RawMessage) error {
 			return errors.New("配置格式不正确")
 		}
 		p.PetEnabled = &value
+	}
+	if raw, ok := patch["officeMode"]; ok {
+		var value bool
+		if json.Unmarshal(raw, &value) != nil {
+			return errors.New("配置格式不正确")
+		}
+		p.OfficeMode = &value
 	}
 	if raw, ok := patch["lastWorkspace"]; ok {
 		var value string
