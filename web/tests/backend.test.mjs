@@ -15,6 +15,50 @@ const { runningBackgroundTools } = await import(chatUrl);
 const webSource = await readFile(new URL('../src/web-sources.ts', import.meta.url), 'utf8');
 const webSourceUrl = 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(webSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText).toString('base64');
 const { messageWebSources } = await import(webSourceUrl);
+const knowledgeSource = await readFile(new URL('../src/knowledge.ts', import.meta.url), 'utf8');
+const knowledgeUrl = 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(knowledgeSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText).toString('base64');
+const { messageKnowledgeSources } = await import(knowledgeUrl);
+
+test('knowledge sources use the same tool result in live chat and restored history', () => {
+  const source = { baseId: 'b1', base: '发布', documentId: 'd1', document: 'notes.md', chunk: 1, text: '截止日期为下周一。', score: 0.98 };
+  const result = JSON.stringify({ sources: [source, source, { ...source, chunk: 'invalid' }] });
+  const name = 'search_knowledge';
+  const live = applyEvent(applyEvent({ id: 'reply', role: 'assistant', text: '', blocks: [] },
+    { type: 'tool_call', toolCallId: 'knowledge', name }),
+    { type: 'tool_result', toolCallId: 'knowledge', name, result, status: 'completed' });
+  const restored = historyMessages([
+    { role: 'user', content: '截止日期是什么？' },
+    { role: 'assistant', tool_calls: [{ id: 'knowledge', name, arguments: { query: '截止日期' } }] },
+    { role: 'tool', tool_call_id: 'knowledge', content: result },
+  ]);
+  assert.deepEqual(messageKnowledgeSources(live.blocks), [source]);
+  assert.deepEqual(messageKnowledgeSources(restored.at(-1).blocks), [source]);
+});
+
+test('knowledge model downloads report progress and require a successful terminal event', async t => {
+  let events = 'event: progress\ndata: {"percent":50}\n\nevent: done\ndata: {}\n\n';
+  t.mock.method(globalThis, 'fetch', async (url, request) => {
+    assert.equal(new URL(url).pathname, '/api/knowledge/local-models/pull');
+    assert.deepEqual(JSON.parse(request.body), { model: 'bge-m3' });
+    const chunks = [events.slice(0, 31), events.slice(31)];
+    return new Response(new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+        controller.close();
+      },
+    }), { headers: { 'Content-Type': 'text/event-stream' } });
+  });
+  const api = new LoopraClient();
+  const observed = [];
+  const signal = new AbortController().signal;
+  await api.pullKnowledgeModel('bge-m3', percent => observed.push(percent), signal);
+  assert.deepEqual(observed, [50]);
+
+  events = 'event: error\ndata: {"error":"Ollama is offline"}\n\n';
+  await assert.rejects(api.pullKnowledgeModel('bge-m3', () => {}, signal), /Ollama is offline/);
+  events = 'event: progress\ndata: {"percent":99}\n\n';
+  await assert.rejects(api.pullKnowledgeModel('bge-m3', () => {}, signal), /连接已中断/);
+});
 
 test('tool output deltas append while snapshots and final results replace', () => {
   let message = { id: 'reply', role: 'assistant', text: '', blocks: [] };

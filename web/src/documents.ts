@@ -51,7 +51,7 @@ export function truncateText(text: string, max = MAX_EXTRACT_CHARS) {
   return `${text.slice(0, max)}\n...[内容过长，已截断，共 ${text.length} 字符]`;
 }
 
-async function extractPdf(file: File) {
+async function extractPdf(file: File, complete: boolean) {
   const pdfjs = await import('pdfjs-dist');
   if (!pdfjs.GlobalWorkerOptions.workerPort) {
     const { default: PdfWorker } = await import('pdfjs-dist/build/pdf.worker.min.mjs?worker');
@@ -59,13 +59,14 @@ async function extractPdf(file: File) {
   }
   const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
   try {
-    const maxPages = Math.min(doc.numPages, MAX_PDF_PAGES);
+    const maxPages = complete ? doc.numPages : Math.min(doc.numPages, MAX_PDF_PAGES);
+    const limit = complete ? MAX_EXTRACT_CHARS * 2 : MAX_EXTRACT_CHARS;
     let text = '';
     for (let pageNumber = 1; pageNumber <= maxPages; pageNumber++) {
       const page = await doc.getPage(pageNumber);
       const content = await page.getTextContent();
       text += content.items.map(item => ('str' in item ? item.str : '')).join(' ') + '\n';
-      if (text.length > MAX_EXTRACT_CHARS) break;
+      if (text.length > limit) break;
     }
     if (doc.numPages > maxPages) text += `\n...[仅提取前 ${maxPages} 页，共 ${doc.numPages} 页]`;
     return text;
@@ -90,11 +91,16 @@ async function extractXlsx(file: File) {
   return parts.join('\n\n');
 }
 
-export async function extractDocumentText(file: File): Promise<string> {
+export async function extractDocumentText(file: File, usage: 'composer' | 'knowledge' = 'composer'): Promise<string> {
   const kind = fileKind(file.name, file.type);
-  if (kind === 'text') return truncateText(await file.text());
-  if (kind === 'pdf') return truncateText(await extractPdf(file));
-  if (kind === 'docx') return truncateText(await extractDocx(file));
-  if (kind === 'xlsx') return truncateText(await extractXlsx(file));
-  throw new Error('不支持的文件类型');
+  const complete = usage === 'knowledge';
+  let text: string;
+  switch (kind) {
+    case 'text': text = await file.text(); break;
+    case 'pdf': text = await extractPdf(file, complete); break;
+    case 'docx': text = await extractDocx(file); break;
+    case 'xlsx': text = await extractXlsx(file); break;
+    default: throw new Error('不支持的文件类型');
+  }
+  return complete ? text : truncateText(text);
 }

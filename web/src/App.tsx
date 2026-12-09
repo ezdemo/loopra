@@ -16,6 +16,7 @@ import Header from './layout/Header';
 import HomeView from './layout/HomeView';
 import { OfficeHome, OfficeSidebar, officeExpertName } from './layout/OfficeWorkbench';
 import OfficeExpertsPage from './components/OfficeExpertsPage';
+import KnowledgeBasePage from './components/KnowledgeBasePage';
 import IsolationSwitch from './layout/IsolationSwitch';
 import ChatDock from './layout/ChatDock';
 import { Messages } from './components/Conversation';
@@ -172,6 +173,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   const [gitBranch, setGitBranch] = useState('工作区');
   const [searchOpen, setSearchOpen] = useState(false);
   const [expertsOpen, setExpertsOpen] = useState(false);
+  const [knowledgeOpen, setKnowledgeOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [capabilitiesTab, setCapabilitiesTab] = useState<CapabilitiesTab>('plugins');
   const [schedulesOpen, setSchedulesOpen] = useState(false);
@@ -305,7 +307,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   // 自定义智能体只支持内置引擎，绑定项目的也一样。
   const agentLocked = isAgentWorkspace(workspaceEntry) || isAgentWorkspace(sessionWorkspaceEntry);
   const [panelOpen, setChanges, changesTab, setChangesTab] = useProjectPanel(server, officeMode ? '::office' : session?.workspaceHash || workspace);
-  const surfaceOpen = expertsOpen || skillsOpen || schedulesOpen || botsOpen || !!pluginPage || settingsOpen;
+  const surfaceOpen = expertsOpen || skillsOpen || schedulesOpen || botsOpen || !!pluginPage || settingsOpen || knowledgeOpen;
   const changes = panelOpen && !surfaceOpen;
   const changesMounted = usePresence(changes);
   const requestedAgentId = session?.agentId || (session ? 'native' : newAgentId);
@@ -952,7 +954,11 @@ export default function App({ startupPending = false, initialServer }: { startup
     setMenu(current => next ? { composer: next } : typeof current === 'string' ? current : null);
   }
   function closeSurface() {
-    setExpertsOpen(false); setSkillsOpen(false); setSchedulesOpen(false); setBotsOpen(false); setPluginPage(''); setSettingsOpen(false); setMenu(null);
+    setExpertsOpen(false); setKnowledgeOpen(false); setSkillsOpen(false); setSchedulesOpen(false); setBotsOpen(false); setPluginPage(''); setSettingsOpen(false); setMenu(null);
+  }
+  function openKnowledge() {
+    closeSurface();
+    setKnowledgeOpen(true);
   }
   function openSettings(tab = '通用') {
     closeSurface();
@@ -1422,6 +1428,7 @@ export default function App({ startupPending = false, initialServer }: { startup
       ...withoutWorkspaceContext(sourceContext),
       skills: [...sourceContext.skills],
       connectors: sendWorkspace.agent?.connectors?.length ? sourceContext.connectors : undefined,
+      knowledgeBaseIds: sourceContext.knowledgeBaseIds,
     } : { ...sourceContext };
     let text = composeOutgoing(prompt, context, savedInput);
     const controller = new AbortController(); const requestId = crypto.randomUUID();
@@ -1521,7 +1528,8 @@ export default function App({ startupPending = false, initialServer }: { startup
         setShowScrollBtn(false);
       }
       const attachments = context.attachments || [];
-      await api.stream({ message: text, requestId, workspaceHash: target.workspaceHash!, sessionName: target.name!, agentId: sendAgentId, customAgentId: target.customAgentId || sendCustomAgentId || undefined, images: attachments.flatMap(file => file.image ? [file.image] : []), linkedProjectHashes: isChatScoped(workspaces.find(item => item.hash === target?.workspaceHash)) ? [] : projectWorkspaces.filter(project => context.projects.includes(project.name)).map(project => project.hash), connectors: sendAgentId === 'native' && context.connectors && Object.keys(context.connectors).length ? context.connectors : undefined }, event => {
+      await api.stream({ message: text, requestId, workspaceHash: target.workspaceHash!, sessionName: target.name!, agentId: sendAgentId, customAgentId: target.customAgentId || sendCustomAgentId || undefined, images: attachments.flatMap(file => file.image ? [file.image] : []), linkedProjectHashes: isChatScoped(workspaces.find(item => item.hash === target?.workspaceHash)) ? [] : projectWorkspaces.filter(project => context.projects.includes(project.name)).map(project => project.hash), connectors: sendAgentId === 'native' && context.connectors && Object.keys(context.connectors).length ? context.connectors : undefined,
+        knowledgeBaseIds: sendAgentId === 'native' ? context.knowledgeBaseIds : undefined }, event => {
         if (!runs.owns(request) || controller.signal.aborted || !sameServer()) return;
         if (event.type === 'complete') agentStopReason = event.stopReason;
         if (event.type === 'config_options' && event.configOptions) { setAgentConfigs(current => ({ ...current, [id]: event.configOptions! })); return; }
@@ -1750,6 +1758,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     // appending a user message.
     onSend={sendComposerDraft} onStop={() => void stopGeneration()} onContinue={() => sendMessage(externalAgent ? '请继续完成刚才的任务。' : '/continue')}
     onNew={() => newSession()} onClear={() => clearChat()} onTerminal={() => openShell()} onManage={() => openSettings('模型供应商')} onOpenConnectors={() => openSettings('连接器')} onInputResize={keepChatPinned}
+    onOpenKnowledge={openKnowledge} knowledgeOpen={knowledgeOpen}
     onExport={() => { if (!session) { notify('请先开始一个会话'); return; } downloadText(`chat-${new Date().toISOString().slice(0, 10)}.txt`, chatExportText(getSessionMessages(session))); notify('对话已导出'); }}
     onSessions={() => setSessionsOpen(true)}
     queue={session ? (queuedMessages[session.id] || []) : []} onRemoveQueued={removeQueuedMessage} onGuideQueued={guideQueuedMessage}
@@ -1773,6 +1782,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     <ActivityRail home={!surfaceOpen} utilityOpen={schedulesOpen || botsOpen || !!pluginPage} skillsOpen={skillsOpen} settingsOpen={settingsOpen} profile={profile} api={api} plugins={pluginNav}
       onHome={showHome} onSearch={openSearch}
       experts={officeMode ? { open: expertsOpen, onOpen: () => { closeSurface(); setExpertsOpen(true); } } : undefined}
+      knowledge={{ open: knowledgeOpen, onOpen: openKnowledge }}
       onSkills={() => openSettings('技能与插件')}
       onSchedules={() => { closeSurface(); setSchedulesOpen(true); }}
       onBots={() => { closeSurface(); setBotsOpen(true); }}
@@ -1811,6 +1821,7 @@ export default function App({ startupPending = false, initialServer }: { startup
           onExport={() => { if (!session) return; setMenu(null); downloadText(`chat-${new Date().toISOString().slice(0, 10)}.txt`, chatExportText(getSessionMessages(session))); notify('对话已导出'); }}
           onDelete={() => { if (!session) return; setDeleteSession(session); setMenu(null); }}
           onCopyTitle={() => { if (!session) return; void navigator.clipboard?.writeText(session.title); setMenu(null); notify('已复制会话标题'); }} />
+        {knowledgeOpen && <KnowledgeBasePage key={server} api={api} providers={providers} connected={backend.status === 'connected'} />}
         {expertsOpen && <OfficeExpertsPage key={server} api={api} experts={officeExperts}
           loading={startupPending || backend.status === 'connecting' || (!backend.agentsLoaded && !backend.agentsError && backend.status !== 'error')}
           connected={backend.status === 'connected'} error={backend.agentsError || backend.error}

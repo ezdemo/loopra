@@ -26,6 +26,7 @@ import (
 	"github.com/ezdemo/looprax/internal/service/agent"
 	"github.com/ezdemo/looprax/internal/service/almarelay"
 	"github.com/ezdemo/looprax/internal/service/bot"
+	"github.com/ezdemo/looprax/internal/service/knowledge"
 	"github.com/ezdemo/looprax/internal/service/memory"
 	"github.com/ezdemo/looprax/internal/service/tools"
 	"github.com/ezdemo/looprax/internal/spring"
@@ -44,6 +45,7 @@ func Run(ctx context.Context, options config.Options) error {
 			newConfigService,    // @Service
 			newMemoryRepository,
 			memory.NewService,
+			newKnowledgeService,
 			service.NewFileService,
 			newToolRegistry,
 			newAgent,
@@ -62,6 +64,10 @@ func newConfigRepository(settings *config.Server) *repository.ConfigRepository {
 
 func newMemoryRepository(settings *config.Server) *repository.MemoryRepository {
 	return repository.NewMemoryRepository(settings.Home)
+}
+
+func newKnowledgeService(settings *config.Server, configuration *service.ConfigService) *knowledge.Service {
+	return knowledge.New(repository.NewKnowledgeStore(settings.Home), configuration.Snapshot)
 }
 
 func newConfigService(settings *config.Server, repository *repository.ConfigRepository) (*service.ConfigService, error) {
@@ -107,7 +113,7 @@ func newBots(settings *config.Server) (*bot.Service, error) {
 	return bot.New(repository.NewBotRepository(settings.Home), feishu.Provider{})
 }
 
-func newBackend(settings *config.Server, a *agent.Agent, registry *tools.Registry, configuration *service.ConfigService, files *service.FileService, memories *memory.Service, bots *bot.Service, remote *almarelay.Manager) (*backend, error) {
+func newBackend(settings *config.Server, a *agent.Agent, registry *tools.Registry, configuration *service.ConfigService, files *service.FileService, memories *memory.Service, library *knowledge.Service, bots *bot.Service, remote *almarelay.Manager) (*backend, error) {
 	dir, bundle, label := frontend.Resolve(settings.StaticDir, settings.Home, frontend.DistCandidates(), web.Bundle())
 	settings.StaticDir = dir
 	settings.StaticLabel = label
@@ -122,6 +128,7 @@ func newBackend(settings *config.Server, a *agent.Agent, registry *tools.Registr
 		Home: settings.Home, AccessKey: settings.AccessKey,
 		StaticDir: dir, StaticFS: bundle, PetsDir: settings.PetsDir,
 		Registry: registry, Configuration: configuration, Files: files, Memories: memories,
+		Knowledge:   library,
 		Bots:        bots,
 		RemoteRelay: remote,
 		OnUITheme:   settings.OnUITheme, PetDesktop: desk, OnDesktopQuit: settings.OnDesktopQuit,

@@ -84,6 +84,8 @@
 .composer-selection-list > button.is-danger:hover { background: color-mix(in srgb, var(--danger) 8%, transparent); }
 .rich-composer .composer-icon { width: 1.75rem; height: 1.75rem; min-width: 1.75rem; padding: 0; border-radius: var(--radius-md); color: var(--muted); background: transparent; }
 .rich-composer .composer-icon:hover { background: var(--hover); color: var(--text); }
+.composer-knowledge-button { position: relative; }
+.composer-knowledge-count { position: absolute; top: 0; inset-inline-end: 0; display: grid; place-items: center; min-width: .8125rem; height: .8125rem; padding: 0 .125rem; border-radius: 999px; background: var(--text); color: var(--surface); box-shadow: 0 0 0 1px var(--surface); font-size: .625rem; line-height: 1; font-variant-numeric: tabular-nums; }
 .composer-toolbar-loading { min-height: 2rem; }
 .composer-skeleton { display: block; flex: 0 0 auto; height: .875rem; border-radius: .375rem; background: color-mix(in srgb, var(--secondary) 12%, var(--surface)); }
 .composer-skeleton.skeleton-icon { width: 1.125rem; height: 1.125rem; margin: .3125rem; border-radius: .375rem; }

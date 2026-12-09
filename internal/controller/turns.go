@@ -32,7 +32,8 @@ func (s *Controller) appendUserMessage(ctx context.Context, sessionName, text st
 // 暂停的轮次会等待权限端点完成裁决；
 // 需求审批路径驱动同一个注册表。
 func (s *Controller) runTurnQuiet(ctx context.Context, sessionName, message string) (string, error) {
-	req := &chatRequest{SessionName: sessionName, Message: message}
+	// Bot and unattended turns do not have the workbench's knowledge selection.
+	req := &chatRequest{SessionName: sessionName, Message: message, KnowledgeBaseIDs: []string{}}
 	job, err := s.admitChat(req)
 	if err != nil {
 		return "", err

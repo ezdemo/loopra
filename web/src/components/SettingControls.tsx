@@ -48,8 +48,8 @@ function useSelectPopover() {
 export function SettingRow({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return <div className="setting-row" data-setting-title={title} tabIndex={-1}><div><div className="setting-label">{title}</div>{description && <p>{description}</p>}</div><div className="setting-control">{children}</div></div>;
 }
-export function SettingSwitch({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
-  return <Switch aria-label={label} isSelected={value} onValueChange={onChange} size="sm" color="primary" className="settings-next-switch" />;
+export function SettingSwitch({ label, value, onChange, disabled }: { label: string; value: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
+  return <Switch aria-label={label} isSelected={value} isDisabled={disabled} onValueChange={onChange} size="sm" color="primary" className="settings-next-switch" />;
 }
 type FieldProps = Omit<InputProps, 'label' | 'value' | 'onChange' | 'onValueChange'> & { label: string; value: string | number; onChange: (value: string) => void; readOnly?: boolean; required?: boolean; disabled?: boolean };
 export function Field({ label, value, onChange, placeholder, readOnly, required, disabled, className = '', ...props }: FieldProps) {

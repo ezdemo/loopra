@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ezdemo/looprax/internal/repository"
 )
@@ -165,6 +167,13 @@ func (s *Controller) tunnelController(w http.ResponseWriter, r *http.Request, ac
 func (s *Controller) Close() error {
 	s.state.stopSessionTitleJobs()
 	var errs []error
+	if s.knowledge != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := s.knowledge.Destroy(ctx); err != nil {
+			errs = append(errs, err)
+		}
+		cancel()
+	}
 	if s.connectors != nil {
 		s.connectors.Close()
 	}

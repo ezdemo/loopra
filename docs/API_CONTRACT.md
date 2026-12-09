@@ -368,6 +368,27 @@ GET `/sources`；GET `/search`（keyword* 空格 AND）；POST `/sources`（`{do
 
 - 上游传输配置按来源事实收录（`sources` 提供出处链接），不代表已做线上连通性验证；本地可配置不等于端点当前可用。dsh-mcp-center 原始数据以 MIT License 发布（https://github.com/Bai-2008/dsh-mcp-center）。
 
+### 3.20 Knowledge（/api/knowledge）
+
+| 方法与路径（相对 `/api/knowledge`） | 请求 | 响应 data |
+| --- | --- | --- |
+| GET / HEAD `/` | — | `{settings, usable, bases}`，每个库包含 `id,name,description,defaultOpen,documents,ready` |
+| PUT `/settings` | `{enabled,backend,channelId,model,chunkSize,chunkOverlap,topK,contextBudget}` | `true`；`backend` 为 `local` 或 `remote` |
+| POST `/test-model` | 与设置相同 | 向量维度 |
+| GET / HEAD `/local-models` | — | `{supported,models:[{id,bytes,installed}]}` |
+| POST `/local-models/pull` | `{model}`，限目录中的模型 | SSE `progress` 携带 `{percent}`（`-1` 表示准备本地运行环境），安装完成发出 `done`，失败发出 `error` |
+| POST `/bases`，PUT `/bases/{baseId}` | `{name,description,defaultOpen}` | 知识库 |
+| DELETE `/bases/{baseId}` | — | `true` |
+| GET / HEAD `/bases/{baseId}/documents` | — | `[{id,name,size,status,chunkCount,error?}]` |
+| POST `/bases/{baseId}/documents` | multipart `file`，PDF / DOCX / XLSX 须携带提取的 `text` | 已保存的待索引文档，HTTP 201 |
+| DELETE `/bases/{baseId}/documents/{docId}` | — | `true` |
+| GET / HEAD `/bases/{baseId}/documents/{docId}/preview` | — | 提取的纯文本 |
+| GET / HEAD `/bases/{baseId}/documents/{docId}/original` | — | 二进制附件 |
+| POST `/bases/{baseId}/documents/{docId}/reindex` | — | 文档索引状态，向量服务失败时文档包含 `error` |
+| POST `/bases/{baseId}/search` | `{query}` | `[{baseId,base,documentId,document,chunk,text,score}]` |
+
+Native 的 `POST /api/chat/stream` 接收可选的 `knowledgeBaseIds`。省略时使用有可检索文档的默认启用库。传空数组时跳过本轮检索。传非空数组时将检索范围限定为所选库。知识库、原文、提取文本和索引存储在 Loopra 数据目录的 `knowledge/` 下，调整向量模型或分块会使旧索引失效。
+
 ## 4. 静态资源与 /config.json
 
 - 前端产物在 classpath `/static/`（GET/HEAD 免鉴权由 §2 规则判定）。
