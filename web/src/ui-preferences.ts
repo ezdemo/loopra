@@ -17,6 +17,7 @@ export type StoredUIPreferences = {
   autoContext: boolean;
   animations: boolean;
   petEnabled?: boolean;
+  officeMode?: boolean;
   profile?: { nickname: string; avatar: string; color: string };
   /** The project last opened on the service, so another browser resumes the same one. */
   lastWorkspace?: string;
@@ -27,6 +28,7 @@ export type ClientSettings = {
   preferences: Preferences;
   profile: LocalProfile;
   petEnabled: boolean;
+  officeMode: boolean;
 };
 
 export function toStoredPreferences(prefs: Preferences): Omit<StoredUIPreferences, 'persisted'> {
@@ -62,6 +64,7 @@ export function toStoredSettings(settings: ClientSettings): Omit<StoredUIPrefere
   return {
     ...toStoredPreferences(settings.preferences),
     petEnabled: settings.petEnabled,
+    officeMode: settings.officeMode,
     profile: { nickname: settings.profile.nickname, avatar: settings.profile.avatar, color: settings.profile.color },
   };
 }
@@ -70,10 +73,12 @@ export function toStoredSettings(settings: ClientSettings): Omit<StoredUIPrefere
 export function mergeStoredSettings(saved: Partial<StoredUIPreferences>, local: ClientSettings): { settings: ClientSettings; complete: boolean } {
   const profilePresent = !!saved.profile && typeof saved.profile === 'object';
   const petPresent = typeof saved.petEnabled === 'boolean';
+  const officeModePresent = typeof saved.officeMode === 'boolean';
   return {
-    complete: profilePresent && petPresent,
+    complete: profilePresent && petPresent && officeModePresent,
     settings: {
       preferences: fromStoredPreferences(saved, local.preferences),
+      officeMode: officeModePresent ? saved.officeMode as boolean : local.officeMode,
       profile: profilePresent ? {
         nickname: typeof saved.profile?.nickname === 'string' ? Array.from(saved.profile.nickname.trim()).slice(0, 32).join('') : '',
         avatar: typeof saved.profile?.avatar === 'string' && saved.profile.avatar.length <= 400_000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(saved.profile.avatar) ? saved.profile.avatar : '',
