@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom';
 import ts from 'typescript';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true });
-const globals = { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true };
+const globals = { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, DOMParser: dom.window.DOMParser, IS_REACT_ACT_ENVIRONMENT: true };
 const previous = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
 for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 dom.window.HTMLElement.prototype.scrollIntoView = () => {};
@@ -30,6 +30,8 @@ export default ({ subSessionId, label }) => createElement('div', { className: 's
 `);
 const mediaUrl = await compile('../src/markdown-media.ts');
 const filePreviewModel = await compile('../src/file-preview.ts', { './markdown-media': mediaUrl });
+const documentPathModel = await compile('../src/document-path.ts');
+const htmlPreviewModel = await compile('../src/html-preview.ts', { './document-path': documentPathModel });
 const xgPlayerStub = dataUrl(`const { createElement } = await import(${JSON.stringify(import.meta.resolve('react'))});
 export const downloadMedia = () => {};
 export default ({ src, kind }) => createElement('div', { className: 'xg-player-stub', 'data-src': src, 'data-kind': kind });`);
@@ -40,7 +42,7 @@ const imagePreviewStub = dataUrl(`export const ImagePreviewProvider = ({ childre
 const mediaProviderStub = dataUrl(`export const MediaSourceProvider = ({ children }) => children;`);
 const filePreviewStub = dataUrl(`const { createElement } = await import(${JSON.stringify(import.meta.resolve('react'))});
 export default ({ src, kind }) => createElement('div', { className: 'file-preview-stub', 'data-src': src, 'data-kind': kind });`);
-const { default: WorkspaceTabs } = await import(await compile('../src/components/WorkspaceTabs.tsx', { './RemoteControls': controls, './CodeViewer': codeViewerStub, './SubAgentView': subAgentView, './XgMediaPlayer': xgPlayerStub, './Markdown': markdownStub, './ChatImage': contextProviderStub, './ImagePreview': imagePreviewStub, './MediaPreview': mediaProviderStub, './FilePreview': filePreviewStub, '../file-preview': filePreviewModel, '../markdown-media': mediaUrl, '../workspace-tabs': modelUrl, '../workspace-events': events }));
+const { default: WorkspaceTabs } = await import(await compile('../src/components/WorkspaceTabs.tsx', { './RemoteControls': controls, './CodeViewer': codeViewerStub, './SubAgentView': subAgentView, './XgMediaPlayer': xgPlayerStub, './Markdown': markdownStub, './ChatImage': contextProviderStub, './ImagePreview': imagePreviewStub, './MediaPreview': mediaProviderStub, './FilePreview': filePreviewStub, '../file-preview': filePreviewModel, '../document-path': documentPathModel, '../html-preview': htmlPreviewModel, '../markdown-media': mediaUrl, '../workspace-tabs': modelUrl, '../workspace-events': events }));
 const click = async element => act(async () => element.click());
 const tab = name => [...document.querySelectorAll('.workspace-tabs [role="tab"]')].find(element => element.textContent === name);
 
@@ -132,6 +134,23 @@ test('HTML files open in a sandboxed preview by default and can switch to source
     assert.match(document.querySelector('.workspace-code-editor').textContent, /HTML_PREVIEW_MARKER/);
     await click([...document.querySelectorAll('.workspace-view-modes button')].find(button => button.textContent === '预览'));
     assert.ok(document.querySelector('iframe.workspace-html-preview'));
+  } finally { await view.close(); }
+});
+
+test('HTML preview inlines relative stylesheets and authenticates relative media', async () => {
+  const view = await mount({ fileRead: path => {
+    const name = new URLSearchParams(path.split('?')[1]).get('path');
+    if (name === 'docs/style.css') return { exists: true, content: '.hero { background: url("../photos/red.png"); }' };
+    return { exists: true, content: '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><img src="../photos/red.png" alt="relative"></body></html>' };
+  } });
+  try {
+    await view.open({ path: 'docs/page.html', mode: 'content' });
+    const frame = document.querySelector('iframe.workspace-html-preview');
+    assert.ok(frame);
+    const html = frame.getAttribute('srcdoc');
+    assert.match(html, /<style>/);
+    assert.match(html, /path=photos%2Fred\.png/);
+    assert.match(html, /<img src="\/api\/files\/raw\?workspaceHash=project&amp;path=photos%2Fred\.png"/);
   } finally { await view.close(); }
 });
 

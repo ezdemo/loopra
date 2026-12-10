@@ -5,6 +5,8 @@ import { subAgentTabKey, type WorkspaceFile, type WorkspaceTabs as TabsState } f
 import { watchWorkspaceChanges } from '../workspace-events';
 import { mediaDisplayName } from '../markdown-media';
 import { filePreviewKind, isOfficeDocumentKind } from '../file-preview';
+import { resolveDocumentPath } from '../document-path';
+import { prepareHtmlPreview } from '../html-preview';
 import { errorText, query } from './RemoteControls';
 import CodeViewer from './CodeViewer';
 import SubAgentView from './SubAgentView';
@@ -78,7 +80,8 @@ export default function WorkspaceTabs({ api, workspaceHash, officeSessionName, s
 
 type FileData = { content?: string | null; exists?: boolean; message?: string; diff?: string };
 function WorkspaceFileView({ api, workspaceHash, officeSessionName, file, revision, active, notify, onOpen }: { api: LoopraClient; workspaceHash: string; officeSessionName?: string; file: WorkspaceFile; revision: number; active: boolean; notify: (message: string) => void; onOpen: (file: WorkspaceFile) => void }) {
-  const officeFile = officeSessionName ? `/sessions/${encodeURIComponent(officeSessionName)}/office-file?${query({ workspaceHash, path: file.path })}` : undefined;
+  const officeEndpoint = officeSessionName ? `/sessions/${encodeURIComponent(officeSessionName)}/office-file` : undefined;
+  const officeFile = officeEndpoint ? `${officeEndpoint}?${query({ workspaceHash, path: file.path })}` : undefined;
   const previewKind = filePreviewKind(file.path);
   const [state, setState] = useState<{ data?: FileData; loading: boolean; error: string }>({ loading: true, error: '' });
   const [reload, setReload] = useState(0);
@@ -108,6 +111,24 @@ function WorkspaceFileView({ api, workspaceHash, officeSessionName, file, revisi
     }
     return () => controller.abort();
   }, [api, workspaceHash, file.environment, file.path, revision, reload, previewKind, officeFile]);
+
+  const readTextFile = useCallback(async (targetPath: string) => {
+    const params = file.environment ? { workspaceHash, sessionName: file.environment, path: targetPath } : { workspaceHash, path: targetPath };
+    const endpoint = officeEndpoint
+      ? `${officeEndpoint}?${query({ workspaceHash, path: targetPath })}`
+      : `${file.environment ? '/git/environment/working-file-content' : '/git/working-file-content'}?${query(params)}`;
+    try {
+      const result = await api.request<FileData>(endpoint, 'GET');
+      return typeof result.content === 'string' ? result.content : null;
+    } catch {
+      return null;
+    }
+  }, [api, workspaceHash, file.environment, officeEndpoint]);
+  const previewAssetUrl = useCallback((targetPath: string) => {
+    const params = file.environment ? { workspaceHash, sessionName: file.environment, path: targetPath } : { workspaceHash, path: targetPath };
+    const path = officeEndpoint ? `${officeEndpoint}?${query({ workspaceHash, path: targetPath })}&raw=1` : `/files/raw?${query(params)}`;
+    return api.assetUrl(path);
+  }, [api, workspaceHash, file.environment, officeEndpoint]);
 
   if (previewKind) {
     const assetParams = file.environment
@@ -149,9 +170,27 @@ function WorkspaceFileView({ api, workspaceHash, officeSessionName, file, revisi
       </div> : null}
     </header>
     <div className={`workspace-file-body ${bodyMode}`}>
-      {state.error ? <p className="settings-error" role="alert">{state.error}<button type="button" onClick={() => setReload(value => value + 1)}>重试</button></p> : state.loading && !data ? <p className="panel-empty" role="status">正在读取文件…</p> : content !== null ? markdownPreview ? <MarkdownDocument api={api} workspaceHash={workspaceHash} sessionName={file.environment || ''} path={file.path} content={content} notify={notify} onOpen={onOpen} /> : htmlPreview ? <iframe className="workspace-html-preview" title={file.path} srcDoc={content} sandbox={HTML_PREVIEW_SANDBOX} referrerPolicy="no-referrer" /> : <CodeViewer path={file.path} content={content} gitDiff={gitDiff} active={active} /> : <p className="panel-empty">{officeFile ? '下载文件后查看' : data?.message || '当前项目中未找到此文件，可能已移动或删除。'}</p>}
+      {state.error ? <p className="settings-error" role="alert">{state.error}<button type="button" onClick={() => setReload(value => value + 1)}>重试</button></p> : state.loading && !data ? <p className="panel-empty" role="status">正在读取文件…</p> : content !== null ? markdownPreview ? <MarkdownDocument api={api} workspaceHash={workspaceHash} sessionName={file.environment || ''} path={file.path} content={content} notify={notify} onOpen={onOpen} /> : htmlPreview ? <HtmlPreviewDocument path={file.path} content={content} readText={readTextFile} assetUrl={previewAssetUrl} /> : <CodeViewer path={file.path} content={content} gitDiff={gitDiff} active={active} /> : <p className="panel-empty">{officeFile ? '下载文件后查看' : data?.message || '当前项目中未找到此文件，可能已移动或删除。'}</p>}
     </div>
   </>;
+}
+
+function HtmlPreviewDocument({ path, content, readText, assetUrl }: {
+  path: string; content: string;
+  readText: (path: string) => Promise<string | null>;
+  assetUrl: (path: string) => string;
+}) {
+  const [documentHtml, setDocumentHtml] = useState<string>();
+  useEffect(() => {
+    let cancelled = false;
+    setDocumentHtml(undefined);
+    void prepareHtmlPreview(content, path, { readText, assetUrl })
+      .then(prepared => { if (!cancelled) setDocumentHtml(prepared); })
+      .catch(() => { if (!cancelled) setDocumentHtml(content); });
+    return () => { cancelled = true; };
+  }, [content, path, readText, assetUrl]);
+  if (documentHtml === undefined) return <p className="panel-empty" role="status">正在准备预览…</p>;
+  return <iframe className="workspace-html-preview" title={path} srcDoc={documentHtml} sandbox={HTML_PREVIEW_SANDBOX} referrerPolicy="no-referrer" />;
 }
 
 function isMarkdownFile(path: string): boolean {
@@ -160,20 +199,6 @@ function isMarkdownFile(path: string): boolean {
 
 function isHtmlFile(path: string): boolean {
   return /\.(?:html?|xhtml)$/i.test(path);
-}
-
-/** Markdown documents resolve relative links and assets beside the document. */
-function resolveDocumentPath(documentPath: string, target: string): string {
-  const source = target.replace(/\\/g, '/');
-  if (/^(?:\/)?[A-Za-z]:\//.test(source)) return source.replace(/^\/(?=[A-Za-z]:\/)/, '');
-  if (source.startsWith('/')) return source;
-  const parts = documentPath.replace(/\\/g, '/').split('/').slice(0, -1);
-  for (const part of source.split('/')) {
-    if (!part || part === '.') continue;
-    if (part === '..') parts.pop();
-    else parts.push(part);
-  }
-  return parts.join('/');
 }
 
 function MarkdownDocument({ api, workspaceHash, sessionName, path, content, notify, onOpen }: {
