@@ -46,6 +46,8 @@
    the body must not scroll it and the editor takes the remaining height. */
 .workspace-file-body.is-code { display: flex; flex-direction: column; overflow: hidden; }
 .workspace-file-body.is-markdown { overflow: auto; }
+.workspace-file-body.is-html { display: flex; flex-direction: column; overflow: hidden; background: var(--soft); }
+.workspace-html-preview { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
 .workspace-markdown-preview { width: min(52rem, 100%); margin: 0 auto; padding: 1rem 1.5rem 2.5rem; box-sizing: border-box; }
 .workspace-file-body.is-media { display: flex; align-items: center; justify-content: center; padding: 1.5rem; background: var(--soft); overflow: auto; }
 .workspace-file-media-stage { width: min(56rem, 100%); aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--line); background: #0d0d0e; }
