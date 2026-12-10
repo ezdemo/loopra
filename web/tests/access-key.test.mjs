@@ -66,6 +66,10 @@ test('API and SSE fetches carry the key; static and other servers do not receive
   const image = new URL(auth.authenticatedAssetUrl('/api/pets/test/spritesheet?v=1'));
   assert.equal(image.searchParams.get('rk'), 'saved');
   assert.equal(image.searchParams.get('v'), '1');
+  const raw = new URL(auth.authenticatedAssetUrl('/api/files/raw?path=report.docx'));
+  assert.equal(raw.searchParams.get('rk'), 'saved');
+  const office = new URL(auth.authenticatedAssetUrl('/api/sessions/office-one/office-file?path=report.docx&raw=1'));
+  assert.equal(office.searchParams.get('rk'), 'saved');
   assert.equal(auth.authenticatedAssetUrl('/api/config'), '/api/config');
   auth.dom.window.close();
 });

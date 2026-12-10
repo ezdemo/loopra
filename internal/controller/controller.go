@@ -60,6 +60,7 @@ type FileService interface {
 	Delete(root, relative string) error
 	Image(root, path string) ([]byte, string, error)
 	Media(root, path string) (*os.File, os.FileInfo, string, error)
+	Raw(root, path string) (*os.File, os.FileInfo, string, error)
 }
 
 type Controller struct {

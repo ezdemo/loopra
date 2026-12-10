@@ -13,6 +13,7 @@ import (
 
 	"github.com/ezdemo/looprax/adk/session/jsonl"
 	"github.com/ezdemo/looprax/internal/model"
+	"github.com/ezdemo/looprax/internal/service"
 	"github.com/ezdemo/looprax/internal/service/session"
 )
 
@@ -73,8 +74,20 @@ func (s *Controller) officeFile(w http.ResponseWriter, r *http.Request) {
 		writeFail(w, http.StatusNotFound, "文件不可读取")
 		return
 	}
+	name := path[strings.LastIndex(path, "/")+1:]
+	if query.Get("raw") == "1" {
+		mimeType := service.PreviewMimeType(name)
+		if mimeType == "" {
+			writeFail(w, http.StatusBadRequest, "不支持预览的文件格式")
+			return
+		}
+		w.Header().Set("Content-Type", mimeType)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "private, no-store")
+		http.ServeContent(w, r, name, info.ModTime(), file)
+		return
+	}
 	if query.Get("download") == "1" {
-		name := path[strings.LastIndex(path, "/")+1:]
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "private, no-store")

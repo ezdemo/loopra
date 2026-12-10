@@ -29,6 +29,7 @@ const { createElement } = await import(${JSON.stringify(import.meta.resolve('rea
 export default ({ subSessionId, label }) => createElement('div', { className: 'subagent-view-stub' }, label + ':' + subSessionId);
 `);
 const mediaUrl = await compile('../src/markdown-media.ts');
+const filePreviewModel = await compile('../src/file-preview.ts', { './markdown-media': mediaUrl });
 const xgPlayerStub = dataUrl(`const { createElement } = await import(${JSON.stringify(import.meta.resolve('react'))});
 export const downloadMedia = () => {};
 export default ({ src, kind }) => createElement('div', { className: 'xg-player-stub', 'data-src': src, 'data-kind': kind });`);
@@ -37,7 +38,9 @@ export default ({ text }) => createElement('div', { className: 'markdown-preview
 const contextProviderStub = dataUrl(`export const ImageSourceProvider = ({ children }) => children;`);
 const imagePreviewStub = dataUrl(`export const ImagePreviewProvider = ({ children }) => children;`);
 const mediaProviderStub = dataUrl(`export const MediaSourceProvider = ({ children }) => children;`);
-const { default: WorkspaceTabs } = await import(await compile('../src/components/WorkspaceTabs.tsx', { './RemoteControls': controls, './CodeViewer': codeViewerStub, './SubAgentView': subAgentView, './XgMediaPlayer': xgPlayerStub, './Markdown': markdownStub, './ChatImage': contextProviderStub, './ImagePreview': imagePreviewStub, './MediaPreview': mediaProviderStub, '../markdown-media': mediaUrl, '../workspace-tabs': modelUrl, '../workspace-events': events }));
+const filePreviewStub = dataUrl(`const { createElement } = await import(${JSON.stringify(import.meta.resolve('react'))});
+export default ({ src, kind }) => createElement('div', { className: 'file-preview-stub', 'data-src': src, 'data-kind': kind });`);
+const { default: WorkspaceTabs } = await import(await compile('../src/components/WorkspaceTabs.tsx', { './RemoteControls': controls, './CodeViewer': codeViewerStub, './SubAgentView': subAgentView, './XgMediaPlayer': xgPlayerStub, './Markdown': markdownStub, './ChatImage': contextProviderStub, './ImagePreview': imagePreviewStub, './MediaPreview': mediaProviderStub, './FilePreview': filePreviewStub, '../file-preview': filePreviewModel, '../markdown-media': mediaUrl, '../workspace-tabs': modelUrl, '../workspace-events': events }));
 const click = async element => act(async () => element.click());
 const tab = name => [...document.querySelectorAll('.workspace-tabs [role="tab"]')].find(element => element.textContent === name);
 
@@ -122,6 +125,37 @@ test('an office file opens a session-scoped preview and downloads the original',
     assert.deepEqual(view.calls, [endpoint]);
     assert.match(document.querySelector('.workspace-code-editor').textContent, /content report.txt/);
     assert.equal(document.querySelector('a[download]').getAttribute('href'), '/api' + endpoint + '&download=1');
+  } finally { await view.close(); }
+});
+
+test('office documents use the session raw preview without reading them as text', async () => {
+  const view = await mount({ officeSessionName: 'office-one' });
+  try {
+    await view.open({ path: 'report.docx', mode: 'content' });
+    assert.deepEqual(view.calls, []);
+    const preview = document.querySelector('.file-preview-stub');
+    assert.equal(preview.getAttribute('data-kind'), 'docx');
+    assert.equal(preview.getAttribute('data-src'), '/api/sessions/office-one/office-file?workspaceHash=project&path=report.docx&raw=1');
+    assert.equal(document.querySelector('a[download]').getAttribute('href'), '/api/sessions/office-one/office-file?workspaceHash=project&path=report.docx&download=1');
+  } finally { await view.close(); }
+});
+
+test('project images and videos stream through the raw preview endpoint', async () => {
+  const view = await mount();
+  try {
+    await view.open({ path: 'media/demo.mp4', mode: 'content' });
+    let preview = document.querySelector('.file-preview-stub');
+    assert.equal(preview.getAttribute('data-kind'), 'video');
+    let url = new URL(preview.getAttribute('data-src'), 'http://loopra.test');
+    assert.equal(url.pathname, '/api/files/raw');
+    assert.equal(url.searchParams.get('path'), 'media/demo.mp4');
+    assert.deepEqual(view.calls, []);
+    await view.open({ path: 'photos/cover.png', mode: 'content' });
+    preview = [...document.querySelectorAll('.file-preview-stub')].at(-1);
+    assert.equal(preview.getAttribute('data-kind'), 'image');
+    url = new URL(preview.getAttribute('data-src'), 'http://loopra.test');
+    assert.equal(url.searchParams.get('path'), 'photos/cover.png');
+    assert.deepEqual(view.calls, []);
   } finally { await view.close(); }
 });
 
