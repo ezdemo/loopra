@@ -39,7 +39,7 @@
 .office-expert-viewport { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .office-expert-viewport::-webkit-scrollbar { display: none; }
 [data-motion="on"] .office-expert-viewport { scroll-behavior: smooth; }
-.office-expert-options { display: flex; justify-content: center; gap: .5rem; width: max-content; min-width: 100%; padding: .25rem 1.25rem; }
+.office-expert-options { display: flex; justify-content: center; gap: .5rem; width: max-content; min-width: 100%; padding: .25rem; }
 .office-expert-option, .office-expert-scroll {
   display: inline-flex;
   flex: none;
@@ -52,18 +52,8 @@
   background: var(--surface);
   color: var(--secondary);
 }
-.office-expert-option { --office-expert-image-size: 1.25rem; padding: 0 .875rem; font-size: .875rem; font-weight: 500; overflow: visible; }
+.office-expert-option { padding: 0 .875rem; font-size: .875rem; font-weight: 500; }
 .office-expert-option > .persona-icon { flex: none; }
-.office-expert-option[aria-pressed="true"] { --office-expert-image-size: 2.375rem; }
-.office-expert-option[aria-pressed="true"] > .persona-icon-image {
-  position: relative;
-  z-index: 1;
-  order: 2;
-  margin: -.1875rem -1.25rem -.1875rem -.125rem;
-  filter: drop-shadow(0 .25rem .5rem rgb(0 0 0 / .22));
-}
-.office-expert-option[aria-pressed="true"] > span { order: 1; }
-[data-motion="on"] .office-expert-option > .persona-icon-image { transition: width .16s var(--panel-slide-ease), height .16s var(--panel-slide-ease), margin .16s var(--panel-slide-ease); }
 .office-expert-option > span {
   max-width: min(12rem, 39cqw);
   overflow: hidden;
