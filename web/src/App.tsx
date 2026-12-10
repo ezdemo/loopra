@@ -78,7 +78,8 @@ import type { InteractionDraftCache } from './useInteractionDraft';
 import { chatExportText, downloadText } from './chat-export';
 import ChatLogs, { useChatLogs } from './components/ChatLogs';
 import DesktopTitleBar from './components/DesktopTitleBar';
-import ActivityRail from './layout/ActivityRail';
+import ActivityRail, { type ActivityRailMode } from './layout/ActivityRail';
+import { DEFAULT_RAIL_WIDTH } from './panel-resize';
 import { desktopPlatform, isDesktopWindow, syncDesktopTheme, usesNativeWindowControls } from './desktop-shell';
 import { fetchAvailableApplications, launchWorkspace, visibleApplications } from './workspace-launcher';
 import { notifyWorkspaceChanged, watchWorkspaceChanges } from './workspace-events';
@@ -163,6 +164,8 @@ export default function App({ startupPending = false, initialServer }: { startup
     else selectCodingWorkspace(hash);
   }
   const [sidebar, setSidebar] = useState(() => window.innerWidth > 760);
+  const [railMode, setRailMode] = useLocalState<ActivityRailMode>('activity-rail-mode', 'icons');
+  const [railWidth, setRailWidth] = useLocalState<number>('activity-rail-width', DEFAULT_RAIL_WIDTH);
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 760px)').matches);
   const [expandedWorkspaces, setExpandedWorkspaces] = useState<string[]>([]);
   const openedSelectedWorkspace = useRef(false);
@@ -1840,7 +1843,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   return <AppMotion enabled={preferences.animations}><MediaPreviewProvider><div className={`desktop-app${desktopShell ? ' is-desktop-shell' : ''}${nativeWindowControls ? ' is-native-controls' : ''}${officeMode ? ' office-workbench' : ''}`} data-sidebar={sidebar && !surfaceOpen ? 'open' : 'closed'} data-panel={changes ? 'open' : 'closed'}>
     {desktopShell && <DesktopTitleBar />}
     <div className="workbench-shell">
-    <ActivityRail home={!surfaceOpen} utilityOpen={schedulesOpen || botsOpen || !!pluginPage} skillsOpen={skillsOpen} settingsOpen={settingsOpen} profile={profile} api={api} plugins={pluginNav}
+    <ActivityRail mode={railMode} onModeChange={setRailMode} width={railWidth} onWidthChange={setRailWidth} narrow={narrow} home={!surfaceOpen} utilityOpen={schedulesOpen || botsOpen || !!pluginPage} skillsOpen={skillsOpen} settingsOpen={settingsOpen} profile={profile} api={api} plugins={pluginNav}
       onHome={showHome} onSearch={openSearch}
       experts={officeMode ? { open: expertsOpen, onOpen: () => { closeSurface(); setExpertsOpen(true); } } : undefined}
       diary={officeMode ? { open: diaryOpen, onOpen: () => { closeSurface(); setDiaryOpen(true); } } : undefined}

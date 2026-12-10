@@ -1,19 +1,46 @@
-.workbench-shell { display: flex; flex: 1; min-height: 0; --activity-rail-width: 2.625rem; }
+.workbench-shell { display: flex; flex: 1; min-height: 0; --activity-rail-width: 2.625rem; --activity-rail-ease: var(--panel-slide-ease, cubic-bezier(.32, .72, 0, 1)); }
 /* Keep the sliding session sidebar from painting over the activity rail. */
 .workbench-shell > .app-body { min-width: 0; overflow-x: clip; }
 .app-body[data-surface="utility"] > :is(.sidebar, .sidebar-backdrop, .changes-panel, .workbench-backdrop) { display: none; }
 .surface-header-brand { font-weight: 600; letter-spacing: -.01em; }
 
-.activity-rail { position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: .75rem; flex: 0 0 var(--activity-rail-width); min-height: 0; overflow-y: auto; scrollbar-width: none; padding: .25rem 0; border-inline-end: 1px solid var(--line); background: var(--sidebar); }
+/* The icon column never moves. Rows are stretched in both modes and the icon
+   offset is one mode-independent margin, so the width animation cannot drag
+   the icons along: label mode only grows the rail to the right of the icons
+   and fades the text in. A drag sets `resizing`, which removes the transition
+   so the column tracks the pointer. */
+.activity-rail { --activity-rail-icon-width: 2.625rem; position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: stretch; gap: .75rem; flex: 0 0 var(--activity-rail-width); width: var(--activity-rail-width); min-height: 0; overflow: hidden auto; scrollbar-width: none; padding: .25rem 0; border-inline-end: 1px solid var(--line); background: var(--sidebar); transition: flex-basis var(--panel-slide-duration, 300ms) var(--activity-rail-ease), width var(--panel-slide-duration, 300ms) var(--activity-rail-ease); }
+.activity-rail.resizing { transition: none; user-select: none; }
+.activity-rail .activity-item { width: 100%; min-width: 0 !important; height: 1.75rem; justify-content: flex-start; gap: 0; padding: 0; border-radius: var(--radius-sm); background: transparent; color: var(--secondary); font-size: .8125rem; font-weight: 400; transition: background .12s, color .12s; }
+.activity-rail .activity-item-icon { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; margin-left: calc((var(--activity-rail-icon-width) - 1px - 1.75rem) / 2); flex-shrink: 0; }
+.activity-rail .activity-item:hover, .activity-rail .activity-item[data-hover="true"] { background: var(--hover); color: var(--text); }
+.activity-rail .activity-item.active { background: var(--accent-soft); color: var(--accent); }
+.activity-rail .activity-item-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0; transition: opacity var(--panel-slide-duration, 300ms) var(--activity-rail-ease); }
+.activity-rail .activity-mode-toggle { color: var(--muted); }
 .activity-rail .loopra-mark-small { width: 1.375rem; height: 1.375rem; }
-.activity-group { display: flex; flex-direction: column; align-items: center; gap: .1875rem; flex-shrink: 0; }
-.activity-group:first-child::after { content: ''; width: 1rem; height: 1px; background: var(--line); margin: .375rem 0; }
+.activity-group { display: flex; flex-direction: column; align-items: stretch; gap: .1875rem; flex-shrink: 0; }
+.activity-group:first-child::after { content: ''; height: 1px; background: var(--line); margin: .375rem calc((var(--activity-rail-icon-width) - 1px - 1rem) / 2); }
 
-/* The native macOS traffic lights stay at the window's top-left edge. */
+/* Label mode only adds room on the right of the icon and fades the text in. */
+.activity-rail[data-mode="labels"] .activity-item { gap: .25rem; padding-right: .5rem; }
+.activity-rail[data-mode="labels"] .activity-item-label { opacity: 1; }
+
+/* Dragging the right edge resizes the column; it also folds to icons when
+   released below the collapse threshold. */
+.activity-rail-resize-handle { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; z-index: 3; border-radius: var(--radius-sm); cursor: col-resize; touch-action: none; }
+.activity-rail-resize-handle:hover, .activity-rail-resize-handle.resizing { background: color-mix(in srgb, var(--accent, #2563eb) 30%, transparent); }
+
+/* The native macOS traffic lights stay at the window's top-left edge. Only the
+   icon column is narrow enough for them to reach the conversation header, so
+   the offset applies while the rail is collapsed. */
 .desktop-app.is-native-controls .activity-rail { padding-top: calc(36px + .25rem); }
 .desktop-app.is-native-controls .activity-rail::before { content: ''; position: absolute; inset: 0 0 auto; height: 36px; -webkit-app-region: drag; --app-region: drag; }
-.desktop-app.is-desktop-shell.is-native-controls[data-sidebar="closed"] .conversation-header { padding-left: max(0px, calc(80px - var(--activity-rail-width))); }
+.desktop-app.is-desktop-shell.is-native-controls[data-sidebar="closed"] .workbench-shell:not(:has(> .activity-rail[data-mode="labels"])) .conversation-header { padding-left: max(0px, calc(80px - var(--activity-rail-width))); }
 
 @media (max-width: 760px) {
-  .workbench-shell { --activity-rail-width: 2.375rem; }
+  /* A narrow window has no room for a text column or for dragging, so the
+     rail stays the icon column and the mode toggle goes away. */
+  .activity-rail { --activity-rail-icon-width: 2.375rem; }
+  .activity-rail .activity-mode-toggle { display: none; }
+  .activity-rail-resize-handle { display: none; }
 }

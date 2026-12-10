@@ -13,7 +13,9 @@ const panels = await readFile(new URL('../src/components/Panels.tsx', import.met
 const workbenchCss = await readFile(new URL('../src/workbench.css', import.meta.url), 'utf8');
 const panelResizeSource = await readFile(new URL('../src/panel-resize.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(panelResizeSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } });
-const { clampPanelWidth, clampSidebarWidth, resizePanelWidth, resizeSidebarWidth } = await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
+const { clampPanelWidth, clampSidebarWidth, clampRailWidth, railModeAfterDrag, resizePanelWidth, resizeRailWidth, resizeSidebarWidth } = await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
+const rail = await readFile(new URL('../src/layout/ActivityRail.tsx', import.meta.url), 'utf8');
+const railCss = await readFile(new URL('../src/activity-rail.css', import.meta.url), 'utf8');
 
 test('skills and plugins open in the main area from one rail entry', async () => {
   const settings = await readFile(new URL('../src/components/Settings.tsx', import.meta.url), 'utf8');
@@ -103,4 +105,32 @@ test('the sidebar resize handle persists the same width in both workbench modes'
   assert.match(styles, /\.sidebar-resize-handle \{/);
   assert.match(styles, /cursor: col-resize;/);
   assert.match(styles, /margin-left: calc\(-1 \* var\(--sidebar-width, 15rem\)\)/);
+});
+
+test('the rail drags between the icon column and the label column', () => {
+  // A drag may run all the way down to the icon column and stops at the cap.
+  assert.equal(resizeRailWidth(152, -200, 1600), 42);
+  assert.equal(resizeRailWidth(152, 400, 1600), 208);
+  // Releasing below the threshold folds to icons; the stored width keeps its floor.
+  assert.equal(railModeAfterDrag(42), 'icons');
+  assert.equal(railModeAfterDrag(68), 'labels');
+  assert.equal(clampRailWidth(42, 1600), 104);
+  assert.equal(clampRailWidth(900, 1600), 208);
+});
+
+test('the rail mode animates and keeps the icon strip where it is', () => {
+  // One button serves both modes, so the width transition carries the change.
+  assert.match(rail, /startContent=\{<span className="activity-item-icon">/);
+  assert.doesNotMatch(rail, /<IconButton/);
+  assert.match(railCss, /\.activity-rail \{[^}]*transition: flex-basis/);
+  // Dragging removes the transition so the column tracks the pointer.
+  assert.match(railCss, /\.activity-rail\.resizing \{ transition: none;/);
+  // Labels only fade; the row height and spacing are the same in both modes.
+  assert.match(railCss, /\.activity-rail \.activity-item-label \{[^}]*opacity: 0;[^}]*transition: opacity/);
+  assert.doesNotMatch(railCss, /\[data-mode="labels"\] \.activity-item \{[^}]*height:/);
+  // The icon offset is one mode-independent margin, so the collapsing width
+  // cannot re-centre the strip; label mode only adds room on the right.
+  assert.match(railCss, /\.activity-rail \.activity-item-icon \{[^}]*margin-left: calc\(\(var\(--activity-rail-icon-width\)/);
+  assert.match(railCss, /\[data-mode="labels"\] \.activity-item \{[^}]*padding-right: \.5rem;/);
+  assert.doesNotMatch(railCss, /\[data-mode="labels"\] \.activity-item \{[^}]*(margin-left|padding-left)/);
 });
