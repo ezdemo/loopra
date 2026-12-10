@@ -180,7 +180,8 @@ test('office experts are directly selectable and show their own prompts without 
     const panel = container.querySelector('.office-home-panel');
     const scroll = panel.closest('.office-home-scroll');
     const composerArea = input().closest('.chat-composer-area');
-    assert.equal(scroll.nextElementSibling, composerArea);
+    assert.ok(scroll.contains(composerArea));
+    assert.equal(panel.nextElementSibling, composerArea);
     const promptArea = panel.querySelector('.office-home-prompts');
     const loadingPrompts = '[role="status"][aria-label="正在加载预制提示词"]';
     assert.equal(promptArea.querySelectorAll(`${loadingPrompts} li`).length, 4);

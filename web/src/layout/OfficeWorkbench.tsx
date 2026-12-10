@@ -170,8 +170,8 @@ export function OfficeHome({ api, connected, selected, experts, loading, prompts
         </div>}
     </div>
   </div>;
-  return <>
-    <div className="office-home-scroll"><WelcomeShell switchers={panel} /></div>
-    <div className="chat-composer-area">{children}</div>
-  </>;
+  return <div className="office-home-scroll"><WelcomeShell>
+    {panel}
+    <div className="chat-composer-area office-home-composer">{children}</div>
+  </WelcomeShell></div>;
 }
