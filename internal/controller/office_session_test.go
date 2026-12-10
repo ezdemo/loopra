@@ -19,7 +19,6 @@ import (
 
 	"github.com/ezdemo/looprax/adk/model/echo"
 	"github.com/ezdemo/looprax/adk/session/jsonl"
-	"github.com/ezdemo/looprax/internal/infrastructure/shellenv"
 	"github.com/ezdemo/looprax/internal/model/config"
 	agentpkg "github.com/ezdemo/looprax/internal/service/agent"
 )
@@ -31,7 +30,7 @@ func TestOfficeSessionFolder(t *testing.T) {
 	cfg.Hitl = "free"
 	cfg.WorkspaceDir = t.TempDir()
 	model := echo.New("office", echo.Script{ToolCalls: []*genai.FunctionCall{{
-		Name: shellenv.Current.Name, Args: map[string]any{"command": "echo report > report.txt"},
+		Name: "write", Args: map[string]any{"path": "report.txt", "content": "report\n"},
 	}}}, echo.Script{Text: "report.txt"})
 	a, err := agentpkg.New(home, "project", &cfg, agentpkg.Options{Model: model})
 	if err != nil {
@@ -128,6 +127,16 @@ func TestOfficeSessionFolder(t *testing.T) {
 	}
 	if report, err := os.ReadFile(filepath.Join(dir, "report.txt")); err != nil || len(report) == 0 {
 		t.Fatalf("tool did not write to this office session (%v), stream: %s", err, stream)
+	}
+	turn, err := runtime.prepareTurn(&chatRequest{SessionName: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := toolNames(turn.registry)
+	for _, toolName := range []string{"read", "rg", "read_image", "write", "edit"} {
+		if !names[toolName] {
+			t.Fatalf("office session missing %s; tools = %v", toolName, names)
+		}
 	}
 	filesURL := "/api/sessions/" + name + "/office-files" + query
 	fileURL := "/api/sessions/" + name + "/office-file" + query

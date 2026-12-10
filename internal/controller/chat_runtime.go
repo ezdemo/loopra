@@ -246,7 +246,7 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 		}
 		view.registry.SetChatScope(chat)
 		if officeDir != "" {
-			for _, entry := range tools.ShellTools(officeDir) {
+			for _, entry := range append(tools.FileTools(officeDir), tools.BashTools(officeDir)...) {
 				view.registry.Add(entry)
 			}
 		}
