@@ -213,6 +213,50 @@ func TestFilesMediaStreamingAndDownload(t *testing.T) {
 	}
 }
 
+func TestFilesRawPreviewStreamingAndDownload(t *testing.T) {
+	ts, key, _, ws := newGitServer(t)
+	if err := os.MkdirAll(filepath.Join(ws, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("preview bytes")
+	if err := os.WriteFile(filepath.Join(ws, "docs", "report.docx"), payload, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "docs", "page.html"), []byte("<script>alert(1)</script>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/files/raw?path=docs/report.docx&rk="+url.QueryEscape(key), nil)
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	wantType := "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	if resp.StatusCode != http.StatusOK || string(raw) != string(payload) || resp.Header.Get("Content-Type") != wantType {
+		t.Fatalf("raw preview = %d %q %s", resp.StatusCode, raw, resp.Header.Get("Content-Type"))
+	}
+
+	req, _ = http.NewRequest(http.MethodGet, ts.URL+"/api/files/raw?path=docs/report.docx&download=1", nil)
+	req.Header.Set("X-Loopra-Key", key)
+	resp, err = ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Disposition"), "attachment") {
+		t.Fatalf("raw download = %d %q", resp.StatusCode, resp.Header.Get("Content-Disposition"))
+	}
+
+	for _, path := range []string{"docs/page.html", "../secret.docx"} {
+		code, _ := call(t, ts, http.MethodGet, "/api/files/raw?path="+url.QueryEscape(path), key, nil)
+		if code != http.StatusBadRequest {
+			t.Fatalf("raw %s = %d", path, code)
+		}
+	}
+}
+
 func TestFilesImageThumbnailDownloadAndRKAuth(t *testing.T) {
 	ts, key, _, ws := newGitServer(t)
 	if err := os.MkdirAll(filepath.Join(ws, "photos"), 0o755); err != nil {

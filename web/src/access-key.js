@@ -92,8 +92,8 @@ export async function getAccessHeaders(server) {
 
 export function authenticatedAssetUrl(value) {
   const url = new URL(value, window.location.href)
-  const officeDownload = /^\/api\/sessions\/[^/]+\/office-file$/.test(url.pathname) && url.searchParams.get('download') === '1'
-  if (!officeDownload && !/^\/api\/(?:pets\/[^/]+\/spritesheet|files\/media)$/.test(url.pathname)) return value
+  const officeAsset = /^\/api\/sessions\/[^/]+\/office-file$/.test(url.pathname) && ['download', 'raw'].some(key => url.searchParams.get(key) === '1')
+  if (!officeAsset && !/^\/api\/(?:pets\/[^/]+\/spritesheet|files\/(?:media|image|raw))$/.test(url.pathname)) return value
   const key = getAccessKey(url.origin)
   if (key) url.searchParams.set('rk', key)
   return url.href

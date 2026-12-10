@@ -178,6 +178,16 @@ func TestOfficeSessionFolder(t *testing.T) {
 	if code, _ := call(t, ts, "GET", strings.Replace(fileURL, app, "agent_office_reviewer", 1)+"&path=report.txt", key, nil); code != http.StatusNotFound {
 		t.Fatalf("incorrect expert: %d", code)
 	}
+	rawPreview, err := ts.Client().Get(ts.URL + fileURL + "&path=" + url.QueryEscape(path) + "&raw=1&rk=" + url.QueryEscape(key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawBytes, err := io.ReadAll(rawPreview.Body)
+	rawPreview.Body.Close()
+	wantType := "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	if err != nil || rawPreview.StatusCode != http.StatusOK || !bytes.Equal(rawBytes, original) || rawPreview.Header.Get("Content-Type") != wantType || rawPreview.Header.Get("Content-Disposition") != "" {
+		t.Fatalf("raw preview = %d %s %v", rawPreview.StatusCode, rawPreview.Header.Get("Content-Type"), err)
+	}
 	download, err := ts.Client().Get(ts.URL + fileURL + "&path=" + url.QueryEscape(path) + "&download=1&rk=" + url.QueryEscape(key))
 	if err != nil {
 		t.Fatal(err)

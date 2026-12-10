@@ -3,11 +3,12 @@ import { Bot, Download, FileCode2, MessageSquare, RefreshCw, X } from 'lucide-re
 import type { LoopraClient } from '../backend';
 import { subAgentTabKey, type WorkspaceFile, type WorkspaceTabs as TabsState } from '../workspace-tabs';
 import { watchWorkspaceChanges } from '../workspace-events';
-import { mediaDisplayName, mediaKindFromSource } from '../markdown-media';
+import { mediaDisplayName } from '../markdown-media';
+import { filePreviewKind, isOfficeDocumentKind } from '../file-preview';
 import { errorText, query } from './RemoteControls';
 import CodeViewer from './CodeViewer';
 import SubAgentView from './SubAgentView';
-import XgMediaPlayer, { downloadMedia } from './XgMediaPlayer';
+import FilePreview from './FilePreview';
 import Markdown from './Markdown';
 import { ImageSourceProvider } from './ChatImage';
 import { ImagePreviewProvider } from './ImagePreview';
@@ -74,14 +75,14 @@ export default function WorkspaceTabs({ api, workspaceHash, officeSessionName, s
 type FileData = { content?: string | null; exists?: boolean; message?: string; diff?: string };
 function WorkspaceFileView({ api, workspaceHash, officeSessionName, file, revision, active, notify, onOpen }: { api: LoopraClient; workspaceHash: string; officeSessionName?: string; file: WorkspaceFile; revision: number; active: boolean; notify: (message: string) => void; onOpen: (file: WorkspaceFile) => void }) {
   const officeFile = officeSessionName ? `/sessions/${encodeURIComponent(officeSessionName)}/office-file?${query({ workspaceHash, path: file.path })}` : undefined;
-  const mediaKind = officeFile ? undefined : mediaKindFromSource(file.path);
+  const previewKind = filePreviewKind(file.path);
   const [state, setState] = useState<{ data?: FileData; loading: boolean; error: string }>({ loading: true, error: '' });
   const [reload, setReload] = useState(0);
   const [gitDiff, setGitDiff] = useState<string>();
   const [viewMode, setViewMode] = useState<'preview' | 'source'>('preview');
   const loadedKey = useRef('');
   useEffect(() => {
-    if (mediaKind) return;
+    if (previewKind) return;
     setGitDiff(undefined);
     const key = officeFile || `${workspaceHash}/${file.environment || ''}/${file.path}`;
     const sameFile = loadedKey.current === key; loadedKey.current = key;
@@ -102,25 +103,24 @@ function WorkspaceFileView({ api, workspaceHash, officeSessionName, file, revisi
         .catch(() => {});
     }
     return () => controller.abort();
-  }, [api, workspaceHash, file.environment, file.path, revision, reload, mediaKind, officeFile]);
+  }, [api, workspaceHash, file.environment, file.path, revision, reload, previewKind, officeFile]);
 
-  if (mediaKind) {
-    const mediaParams = file.environment
+  if (previewKind) {
+    const assetParams = file.environment
       ? { workspaceHash, sessionName: file.environment, path: file.path }
       : { workspaceHash, path: file.path };
-    const mediaUrl = api.assetUrl(`/files/media?${query(mediaParams)}`);
+    const assetPath = officeFile ? `${officeFile}&raw=1` : `/files/raw?${query(assetParams)}`;
+    const downloadPath = officeFile ? `${officeFile}&download=1` : `${assetPath}&download=1`;
     const displayName = mediaDisplayName(file.path);
     return <>
       <header className="workspace-file-toolbar">
         <span className="workspace-file-path" title={file.path}>{file.path}</span>
         <div className="workspace-file-actions">
-          <button type="button" onClick={() => void downloadMedia(mediaUrl, displayName)}><Download size={13} style={{ display: 'inline', verticalAlign: '-2px', marginInlineEnd: '4px' }} />下载</button>
+          <a href={api.assetUrl(downloadPath)} download={displayName} referrerPolicy="no-referrer"><Download size={13} aria-hidden="true" />下载</a>
         </div>
       </header>
-      <div className="workspace-file-body is-media">
-        <div className={`workspace-file-media-stage is-${mediaKind}`}>
-          <XgMediaPlayer key={`${mediaUrl}:${revision}`} src={mediaUrl} kind={mediaKind} fileName={displayName} />
-        </div>
+      <div className={`workspace-file-body ${isOfficeDocumentKind(previewKind) ? 'is-document' : 'is-media'}`}>
+        <FilePreview key={`${assetPath}:${revision}`} kind={previewKind} src={api.assetUrl(assetPath)} fileName={displayName} revision={revision} />
       </div>
     </>;
   }

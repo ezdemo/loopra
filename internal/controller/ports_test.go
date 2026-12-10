@@ -38,6 +38,9 @@ func (*fakeFileService) Image(string, string) ([]byte, string, error)    { retur
 func (*fakeFileService) Media(string, string) (*os.File, os.FileInfo, string, error) {
 	return nil, nil, "", nil
 }
+func (*fakeFileService) Raw(string, string) (*os.File, os.FileInfo, string, error) {
+	return nil, nil, "", nil
+}
 
 // TestInjectedApplicationPorts keeps HTTP adapters dependent on contracts,
 // matching the composition style used by Spring controllers and services.

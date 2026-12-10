@@ -122,8 +122,8 @@ func (k AccessKey) auth(next http.Handler) http.Handler {
 			w.Header().Set("Cache-Control", "no-store")
 			presented := r.Header.Get("X-Loopra-Key")
 			if presented == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
-				(path == "/api/files/media" || path == "/api/files/image" ||
-					strings.HasPrefix(path, "/api/sessions/") && strings.HasSuffix(path, "/office-file") && r.URL.Query().Get("download") == "1" ||
+				(path == "/api/files/media" || path == "/api/files/image" || path == "/api/files/raw" ||
+					strings.HasPrefix(path, "/api/sessions/") && strings.HasSuffix(path, "/office-file") && (r.URL.Query().Get("download") == "1" || r.URL.Query().Get("raw") == "1") ||
 					r.Method == http.MethodGet && (strings.HasPrefix(path, "/api/pets/") && strings.HasSuffix(path, "/spritesheet") ||
 						strings.HasSuffix(path, "/stream") && strings.Contains(path, "/shell-terminal/"))) {
 				presented = r.URL.Query().Get("rk")

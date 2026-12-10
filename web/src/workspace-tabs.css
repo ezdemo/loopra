@@ -50,6 +50,23 @@
 .workspace-file-body.is-media { display: flex; align-items: center; justify-content: center; padding: 1.5rem; background: var(--soft); overflow: auto; }
 .workspace-file-media-stage { width: min(56rem, 100%); aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--line); background: #0d0d0e; }
 .workspace-file-media-stage.is-audio { width: min(34rem, 100%); aspect-ratio: auto; padding: 1rem; background: var(--surface); }
+.workspace-file-media-stage.is-image { display: flex; align-items: center; justify-content: center; width: fit-content; max-width: 100%; aspect-ratio: auto; background: var(--surface); }
+.workspace-file-media-stage.is-image img { display: block; max-width: 100%; max-height: calc(100dvh - 12rem); object-fit: contain; }
+.workspace-file-body.is-document { display: flex; flex-direction: column; overflow: hidden; background: var(--soft); }
+.file-preview-pdf { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--surface); }
+.file-preview-document { flex: 1; min-height: 0; overflow: auto; padding: 1.5rem; scrollbar-width: thin; }
+.file-preview-document > :not(.file-preview-slide), .file-preview-document section.file-preview-sheet { width: min(52rem, 100%); margin-inline: auto; box-sizing: border-box; }
+.file-preview-document.is-docx, .file-preview-document.is-xlsx { color: var(--text); font-size: .875rem; line-height: 1.75; }
+.file-preview-document.is-docx > *, .file-preview-document.is-xlsx > * { width: min(52rem, 100%); margin-inline: auto; }
+.file-preview-document img { max-width: 100%; height: auto; }
+.file-preview-document table { width: 100%; margin: 1rem 0; border-collapse: collapse; background: var(--surface); font-size: .8125rem; }
+.file-preview-document th, .file-preview-document td { max-width: 18rem; padding: .375rem .5rem; border: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; }
+.file-preview-document th { background: var(--soft); font-weight: 600; }
+.file-preview-sheet > h2, .file-preview-slide > h2 { margin: 0 0 .75rem; color: var(--text); font-size: 1rem; }
+.file-preview-document.is-pptx { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 1rem; align-content: start; }
+.file-preview-slide { min-height: 10rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--text); box-shadow: var(--shadow-soft, none); }
+.file-preview-slide p { margin: .375rem 0; font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; }
+.file-preview-empty-slide { color: var(--muted); }
 .workspace-code-editor { flex: 1 1 0; min-width: 0; min-height: 0; }
 .workspace-code-editor .workspace-dirty-glyph { margin-left: 4px; cursor: pointer; }
 .workspace-dirty-glyph::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: #66afe0; transition: width 120ms; }

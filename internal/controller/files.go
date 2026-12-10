@@ -19,6 +19,8 @@ func (s *Controller) filesDeepController(w http.ResponseWriter, r *http.Request)
 		s.filesImage(w, r)
 	case strings.HasSuffix(r.URL.Path, "/media"):
 		s.filesMedia(w, r)
+	case strings.HasSuffix(r.URL.Path, "/raw"):
+		s.filesRaw(w, r)
 	case strings.HasSuffix(r.URL.Path, "/search"):
 		s.filesSearch(w, r)
 	case strings.HasSuffix(r.URL.Path, "/delete") && r.Method == http.MethodDelete:
@@ -96,6 +98,34 @@ func (s *Controller) filesMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	file, info, mimeType, err := s.files.Media(root, path)
+	if err != nil {
+		writeFail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	defer file.Close()
+	w.Header().Set("Content-Type", mimeType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.Query().Get("download") == "1" {
+		if disposition := mime.FormatMediaType("attachment", map[string]string{"filename": info.Name()}); disposition != "" {
+			w.Header().Set("Content-Disposition", disposition)
+		}
+	}
+	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
+}
+
+func (s *Controller) filesRaw(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Query().Get("path")
+	if path == "" {
+		writeFail(w, http.StatusBadRequest, "path 参数必填")
+		return
+	}
+	root, errMsg := s.resolveAssetRoot(r, path)
+	if errMsg != "" {
+		writeFail(w, http.StatusBadRequest, errMsg)
+		return
+	}
+	file, info, mimeType, err := s.files.Raw(root, path)
 	if err != nil {
 		writeFail(w, http.StatusBadRequest, err.Error())
 		return

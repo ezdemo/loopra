@@ -150,7 +150,37 @@ var mediaExtensions = map[string]string{
 	".weba": "audio/webm",
 }
 
-func (s *FileService) Media(root, path string) (*os.File, os.FileInfo, string, error) {
+var previewImageExtensions = map[string]string{
+	".png":  "image/png",
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".gif":  "image/gif",
+	".webp": "image/webp",
+	".bmp":  "image/bmp",
+	".avif": "image/avif",
+}
+
+var documentExtensions = map[string]string{
+	".pdf":  "application/pdf",
+	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+}
+
+// PreviewMimeType returns the inline browser type for formats the workbench can
+// preview directly. HTML-like formats are intentionally excluded.
+func PreviewMimeType(path string) string {
+	ext := strings.ToLower(filepath.Ext(path))
+	if mimeType := mediaExtensions[ext]; mimeType != "" {
+		return mimeType
+	}
+	if mimeType := previewImageExtensions[ext]; mimeType != "" {
+		return mimeType
+	}
+	return documentExtensions[ext]
+}
+
+func openPreviewFile(root, path string, extensions map[string]string, missing, unsupported string) (*os.File, os.FileInfo, string, error) {
 	abs := path
 	if !filepath.IsAbs(path) {
 		var err error
@@ -160,18 +190,47 @@ func (s *FileService) Media(root, path string) (*os.File, os.FileInfo, string, e
 		}
 	}
 	ext := strings.ToLower(filepath.Ext(abs))
-	mimeType, ok := mediaExtensions[ext]
+	mimeType, ok := extensions[ext]
 	if !ok {
-		return nil, nil, "", errors.New("不支持的音视频格式")
+		return nil, nil, "", errors.New(unsupported)
 	}
 	file, err := os.Open(abs)
 	if err != nil {
-		return nil, nil, "", errors.New("音视频文件不存在或不可读取")
+		return nil, nil, "", errors.New(missing)
 	}
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		file.Close()
-		return nil, nil, "", errors.New("音视频路径必须是普通文件")
+		return nil, nil, "", errors.New("文件路径必须是普通文件")
+	}
+	return file, info, mimeType, nil
+}
+
+func (s *FileService) Media(root, path string) (*os.File, os.FileInfo, string, error) {
+	return openPreviewFile(root, path, mediaExtensions, "音视频文件不存在或不可读取", "不支持的音视频格式")
+}
+
+func (s *FileService) Raw(root, path string) (*os.File, os.FileInfo, string, error) {
+	abs := path
+	if !filepath.IsAbs(path) {
+		var err error
+		abs, err = fsutil.SafeJoin(root, path)
+		if err != nil {
+			return nil, nil, "", errors.New("Invalid path")
+		}
+	}
+	mimeType := PreviewMimeType(abs)
+	if mimeType == "" {
+		return nil, nil, "", errors.New("不支持预览的文件格式")
+	}
+	file, err := os.Open(abs)
+	if err != nil {
+		return nil, nil, "", errors.New("文件不存在或不可读取")
+	}
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		file.Close()
+		return nil, nil, "", errors.New("文件路径必须是普通文件")
 	}
 	return file, info, mimeType, nil
 }
