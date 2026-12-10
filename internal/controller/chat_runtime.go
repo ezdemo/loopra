@@ -251,6 +251,9 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 			for _, entry := range append(tools.FileTools(officeDir), tools.BashTools(officeDir)...) {
 				view.registry.Add(entry)
 			}
+			for _, entry := range tools.SessionSearchTools(s.home) {
+				view.registry.Add(entry)
+			}
 			view.attachPluginTools(view.registry)
 		}
 		if knowledgeTool.Tool != nil {
@@ -260,9 +263,14 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 			view.registry.Add(entry)
 		}
 		view.applyToolConfig()
-		if len(expertKnowledgeTools) > 0 && view.profile != nil && view.profile.Tools != nil {
+		if view.profile != nil && view.profile.Tools != nil && (officeProjectTools || len(expertKnowledgeTools) > 0) {
 			allowed := append([]string(nil), view.profile.Tools...)
-			allowed = append(allowed, expertKnowledgeReadTool, expertKnowledgeSearchTool)
+			if officeProjectTools {
+				allowed = append(allowed, "session_search")
+			}
+			if len(expertKnowledgeTools) > 0 {
+				allowed = append(allowed, expertKnowledgeReadTool, expertKnowledgeSearchTool)
+			}
 			view.registry.SetAllowed(allowed)
 		}
 		sets = []tool.Toolset{view.registry}
