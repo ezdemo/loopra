@@ -4,15 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@nextui-org/react';
 import { PersonaIcon } from '../components/AgentIcon';
 import { LoadingSkeleton } from '../components/ui';
-import { isAgentIconImage, officeExpertName } from '../custom-agents';
+import { officeExpertName } from '../custom-agents';
 import { useRemote } from '../components/RemoteControls';
 import type { CustomAgent, LoopraClient, OfficePrompt } from '../backend';
 import { diaryPaths, type DiaryOverview } from '../office-diary';
 import WelcomeShell from './WelcomeShell';
 import './office-workbench.css';
 
-
-const expertImageScrollAllowanceRem = .5;
 
 function OfficeExpertPicker({ selectedId, experts, onSelect }: {
   selectedId?: string;
@@ -55,11 +53,7 @@ function OfficeExpertPicker({ selectedId, experts, onSelect }: {
     if (!track || !selected) return;
     const bounds = track.getBoundingClientRect();
     const button = selected.getBoundingClientRect();
-    const view = selected.ownerDocument.defaultView;
-    const rootFontSize = parseFloat(view?.getComputedStyle(selected.ownerDocument.documentElement).fontSize || '') || 16;
-    const imageAllowance = selected.querySelector('.persona-icon-image') ? rootFontSize * expertImageScrollAllowanceRem : 0;
-    const visualRight = button.right + imageAllowance;
-    if (visualRight > bounds.right) track.scrollLeft += visualRight - bounds.right;
+    if (button.right > bounds.right) track.scrollLeft += button.right - bounds.right;
     else if (button.left < bounds.left) track.scrollLeft += button.left - bounds.left;
   }, [selectedId, scroll.overflowing]);
 
@@ -75,11 +69,10 @@ function OfficeExpertPicker({ selectedId, experts, onSelect }: {
       <div className="office-expert-options" role="group" aria-label={t('office.chooseExpert')} ref={options}>
         {experts.map(expert => {
           const name = officeExpertName(expert, t);
-          const imageIcon = expert.icon && isAgentIconImage(expert.icon);
           return <button key={expert.id} type="button" className="office-expert-option" aria-pressed={selectedId === expert.id}
             title={expert.officePreset ? t(`office.expert.${expert.officePreset}.description`) : name}
             onClick={() => onSelect(expert.id)}>
-            <PersonaIcon icon={expert.icon} size={imageIcon ? 'var(--office-expert-image-size, 1rem)' : '1rem'} /><span>{name}</span>
+            <PersonaIcon icon={expert.icon} /><span>{name}</span>
           </button>;
         })}
       </div>
