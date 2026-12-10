@@ -69,6 +69,13 @@ svg { flex-shrink: 0; }
 
 .desktop-app { isolation: isolate; height: 100dvh; width: 100%; display: flex; flex-direction: column; overflow: hidden; background: var(--surface); color: var(--text); font-size: .875rem; line-height: 1.5; }
 
+.app-startup { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; padding: 2rem; text-align: center; -webkit-app-region: drag; --app-region: drag; }
+.app-startup button { -webkit-app-region: no-drag; --app-region: no-drag; }
+.app-startup-brand { display: flex; align-items: center; gap: .625rem; font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; user-select: none; }
+.app-startup-brand .loopra-mark { width: 2rem; height: 2rem; }
+.app-startup-status, .app-startup-error { display: flex; align-items: center; justify-content: center; gap: .625rem; max-width: 30rem; color: var(--secondary); font-size: .8125rem; overflow-wrap: anywhere; }
+.app-startup-error { flex-direction: column; gap: .75rem; }
+
 .app-body { position: relative; flex: 1; display: flex; min-height: 0; }
 
 /* Controls */
