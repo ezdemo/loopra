@@ -2,7 +2,7 @@ import { SessionImageSourceProvider } from './components/ChatImage';
 import { MediaPreviewProvider, SessionMediaSourceProvider } from './components/MediaPreview';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@nextui-org/react';
+import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Spinner } from '@nextui-org/react';
 import { Check } from 'lucide-react';
 import { applyDocumentAccent, applyDocumentTheme, bootTheme, documentThemeIsDark } from './document-theme';
 import { getSessionMessages, useLocalState } from './lib';
@@ -89,6 +89,19 @@ import { orderWithNewSessionFirst } from './session-order';
 import { useWorkspaceSelection } from './useWorkspaceSelection';
 import { initialOpenWorkspace } from './workspace-open';
 import { languageFromPreference, setAppLanguage } from './i18n';
+import { LoopraMark } from './components/ui';
+
+type ClientSettingsLoad = { key: string; status: 'loading' | 'ready' | 'error'; error?: string };
+
+function StartupLoading({ error, onRetry }: { error: string; onRetry: () => void }) {
+  const { t } = useTranslation();
+  return <main className="app-startup">
+    <div className="app-startup-brand"><LoopraMark /><span>Loopra</span></div>
+    {error
+      ? <div className="app-startup-error" role="alert"><span>{error}</span><Button size="sm" variant="flat" onPress={onRetry}>{t('common.retry')}</Button></div>
+      : <div className="app-startup-status" role="status" aria-live="polite" aria-atomic="true"><Spinner size="sm" color="primary" aria-label={t('common.loading')} /><span>{t('app.startupLoading')}</span></div>}
+  </main>;
+}
 
 export default function App({ startupPending = false, initialServer }: { startupPending?: boolean; initialServer?: string } = {}) {
   const { t } = useTranslation();
@@ -98,6 +111,8 @@ export default function App({ startupPending = false, initialServer }: { startup
   useEffect(() => { if (initialServer) { setServer(initialServer); setAppliedInitialServer(initialServer); } }, [initialServer, setServer]);
   const workspaceLoading = startupPending || (backend.status === 'connecting' && !backend.config);
   const { api, sessions, setSessions, providers, workspaces } = backend;
+  const [clientSettingsLoad, setClientSettingsLoad] = useState<ClientSettingsLoad>({ key: '', status: 'loading' });
+  const [clientSettingsRetry, setClientSettingsRetry] = useState(0);
   const [officeMode, setOfficeMode] = useLocalState('office-mode', false);
   const officeModeRef = useRef(officeMode);
   officeModeRef.current = officeMode;
@@ -504,27 +519,32 @@ export default function App({ startupPending = false, initialServer }: { startup
   }
   useEffect(() => {
     if (backend.status !== 'connected' || !profileReady) return;
+    const key = api.base;
+    setClientSettingsLoad(current => current.key === key ? current : { key, status: 'loading' });
     const controller = new AbortController();
     const readSeq = uiPreferenceSave.current;
     void api.request<StoredUIPreferences>('/ui-preferences', 'GET', undefined, controller.signal)
       .then(saved => {
         if (controller.signal.aborted) return;
         receiveLastWorkspace(typeof saved.lastWorkspace === 'string' ? saved.lastWorkspace : '');
-        if (readSeq !== uiPreferenceSave.current) return;
-        if (!saved.persisted || uiPreferenceDirty.current) {
-          persistClientSettings(currentClientSettings(), false);
-          return;
+        if (readSeq === uiPreferenceSave.current) {
+          if (!saved.persisted || uiPreferenceDirty.current) {
+            persistClientSettings(currentClientSettings(), false);
+          } else {
+            const merged = mergeStoredSettings(saved, currentClientSettings());
+            applyClientSettings(merged.settings);
+            if (!merged.complete) persistClientSettings(merged.settings, false);
+          }
         }
-        const merged = mergeStoredSettings(saved, currentClientSettings());
-        applyClientSettings(merged.settings);
-        if (!merged.complete) persistClientSettings(merged.settings, false);
+        setClientSettingsLoad({ key, status: 'ready' });
       })
-      .catch(() => {
+      .catch(cause => {
         if (controller.signal.aborted) return;
         failLastWorkspace();
+        setClientSettingsLoad(current => current.key === key && current.status === 'ready' ? current : { key, status: 'error', error: cause instanceof Error ? cause.message : String(cause) });
       });
     return () => controller.abort();
-  }, [api, backend.status, profileReady, setPreferences, setAgentSettings, receiveLastWorkspace, failLastWorkspace]);
+  }, [api, backend.status, profileReady, clientSettingsRetry, setPreferences, setAgentSettings, receiveLastWorkspace, failLastWorkspace]);
   const coreUpdate = useCoreServiceUpdate(api, notify, () => { setSettingsOpen(false); setMenu(null); }, settingsOpen && !isDesktopWindow());
   const desktopUpdate = useDesktopUpdate(anyGenerating || remoteRun ? '任务正在运行，请在任务结束后重启安装。'
     : coreUpdate.update?.running || coreUpdate.startingUpdate ? '核心服务正在更新，请在完成后重启安装。' : '',
@@ -1790,6 +1810,24 @@ export default function App({ startupPending = false, initialServer }: { startup
   const openSearch = () => { setSearchOpen(true); setMenu(null); if (narrow && !surfaceOpen) setSidebar(false); };
   const desktopShell = isDesktopWindow();
   const nativeWindowControls = desktopShell && usesNativeWindowControls(desktopPlatform());
+  const clientSettingsReady = clientSettingsLoad.key === api.base && clientSettingsLoad.status === 'ready';
+  const startupLoading = startupPending || !clientSettingsReady;
+  const startupError = startupPending ? ''
+    : backend.status === 'error' ? t('app.backendError', { error: backend.error })
+    : clientSettingsLoad.key === api.base && clientSettingsLoad.status === 'error'
+      ? t('app.startupSettingsError', { error: clientSettingsLoad.error || '' })
+      : '';
+  const retryStartup = () => {
+    setClientSettingsLoad({ key: api.base, status: 'loading' });
+    if (backend.status === 'error') void backend.refresh();
+    else setClientSettingsRetry(value => value + 1);
+  };
+  if (startupLoading) {
+    return <AppMotion enabled={preferences.animations}><div className={`desktop-app${desktopShell ? ' is-desktop-shell' : ''}${nativeWindowControls ? ' is-native-controls' : ''}`}>
+      {desktopShell && <DesktopTitleBar />}
+      <StartupLoading error={startupError} onRetry={retryStartup} />
+    </div></AppMotion>;
+  }
   return <AppMotion enabled={preferences.animations}><MediaPreviewProvider><div className={`desktop-app${desktopShell ? ' is-desktop-shell' : ''}${nativeWindowControls ? ' is-native-controls' : ''}${officeMode ? ' office-workbench' : ''}`} data-sidebar={sidebar && !surfaceOpen ? 'open' : 'closed'} data-panel={changes ? 'open' : 'closed'}>
     {desktopShell && <DesktopTitleBar />}
     <div className="workbench-shell">

@@ -77,3 +77,13 @@ test('the workbench loads and writes settings on the service', async () => {
   assert.match(app, /onPreferences=\{savePreferences\}/);
   assert.match(app, /onSave=\{saveProfile\}/);
 });
+
+test('startup stays on a neutral loading screen until service settings arrive', async () => {
+  const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /const startupLoading = startupPending \|\| !clientSettingsReady/);
+  assert.match(app, /setClientSettingsLoad\(\{ key, status: 'ready' \}\)/);
+  const startupReturn = app.indexOf('if (startupLoading)');
+  const workbench = app.indexOf('<div className="workbench-shell">');
+  assert.ok(startupReturn >= 0, 'startup loading return is missing');
+  assert.ok(workbench > startupReturn, 'the workbench must not render before the startup gate');
+});
