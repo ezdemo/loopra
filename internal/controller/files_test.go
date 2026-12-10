@@ -225,6 +225,16 @@ func TestFilesRawPreviewStreamingAndDownload(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(ws, "docs", "page.html"), []byte("<script>alert(1)</script>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	staticAssets := map[string]string{
+		"vector.svg":    "image/svg+xml",
+		"captions.vtt":  "text/vtt",
+		"preview.woff2": "font/woff2",
+	}
+	for name := range staticAssets {
+		if err := os.WriteFile(filepath.Join(ws, "docs", name), []byte("asset"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/files/raw?path=docs/report.docx&rk="+url.QueryEscape(key), nil)
 	resp, err := ts.Client().Do(req)
@@ -247,6 +257,27 @@ func TestFilesRawPreviewStreamingAndDownload(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Content-Disposition"), "attachment") {
 		t.Fatalf("raw download = %d %q", resp.StatusCode, resp.Header.Get("Content-Disposition"))
+	}
+
+	for name, wantType := range staticAssets {
+		req, _ = http.NewRequest(http.MethodGet, ts.URL+"/api/files/raw?path=docs/"+name+"&rk="+url.QueryEscape(key), nil)
+		if name == "preview.woff2" {
+			req.Header.Set("Origin", "null")
+		}
+		resp, err = ts.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != wantType {
+			t.Fatalf("raw %s = %d %q", name, resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+		if name == "vector.svg" && !strings.Contains(resp.Header.Get("Content-Security-Policy"), "script-src 'none'") {
+			t.Fatalf("svg csp = %q", resp.Header.Get("Content-Security-Policy"))
+		}
+		if name == "preview.woff2" && resp.Header.Get("Access-Control-Allow-Origin") != "null" {
+			t.Fatalf("font cors = %q", resp.Header.Get("Access-Control-Allow-Origin"))
+		}
 	}
 
 	for _, path := range []string{"docs/page.html", "../secret.docx"} {

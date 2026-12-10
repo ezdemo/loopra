@@ -114,6 +114,15 @@ func (s *Controller) filesMedia(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 }
 
+func setRawPreviewHeaders(w http.ResponseWriter, mimeType, cacheControl string) {
+	w.Header().Set("Content-Type", mimeType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", cacheControl)
+	if mimeType == "image/svg+xml" {
+		w.Header().Set("Content-Security-Policy", "script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
+	}
+}
+
 func (s *Controller) filesRaw(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Query().Get("path")
 	if path == "" {
@@ -131,9 +140,7 @@ func (s *Controller) filesRaw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
-	w.Header().Set("Content-Type", mimeType)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "no-store")
+	setRawPreviewHeaders(w, mimeType, "no-store")
 	if r.URL.Query().Get("download") == "1" {
 		if disposition := mime.FormatMediaType("attachment", map[string]string{"filename": info.Name()}); disposition != "" {
 			w.Header().Set("Content-Disposition", disposition)

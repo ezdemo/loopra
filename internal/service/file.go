@@ -167,8 +167,18 @@ var documentExtensions = map[string]string{
 	".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 }
 
+var staticAssetExtensions = map[string]string{
+	".svg":   "image/svg+xml",
+	".vtt":   "text/vtt",
+	".woff":  "font/woff",
+	".woff2": "font/woff2",
+	".ttf":   "font/ttf",
+	".otf":   "font/otf",
+}
+
 // PreviewMimeType returns the inline browser type for formats the workbench can
-// preview directly. HTML-like formats are intentionally excluded.
+// preview directly or reference from a sandboxed HTML preview. HTML itself is
+// intentionally excluded.
 func PreviewMimeType(path string) string {
 	ext := strings.ToLower(filepath.Ext(path))
 	if mimeType := mediaExtensions[ext]; mimeType != "" {
@@ -177,7 +187,10 @@ func PreviewMimeType(path string) string {
 	if mimeType := previewImageExtensions[ext]; mimeType != "" {
 		return mimeType
 	}
-	return documentExtensions[ext]
+	if mimeType := documentExtensions[ext]; mimeType != "" {
+		return mimeType
+	}
+	return staticAssetExtensions[ext]
 }
 
 func openPreviewFile(root, path string, extensions map[string]string, missing, unsupported string) (*os.File, os.FileInfo, string, error) {

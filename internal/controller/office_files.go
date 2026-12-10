@@ -81,9 +81,7 @@ func (s *Controller) officeFile(w http.ResponseWriter, r *http.Request) {
 			writeFail(w, http.StatusBadRequest, "不支持预览的文件格式")
 			return
 		}
-		w.Header().Set("Content-Type", mimeType)
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Cache-Control", "private, no-store")
+		setRawPreviewHeaders(w, mimeType, "private, no-store")
 		http.ServeContent(w, r, name, info.ModTime(), file)
 		return
 	}
