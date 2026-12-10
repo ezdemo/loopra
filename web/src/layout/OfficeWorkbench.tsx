@@ -86,8 +86,12 @@ const promptsPerPage = 4;
 
 function OfficePromptList({ prompts, onPrompt }: { prompts: OfficePrompt[]; onPrompt: (text: string) => void }) {
   const { t, i18n } = useTranslation();
-  const [page, setPage] = useState(0);
-  const pages = Math.ceil(prompts.length / promptsPerPage);
+  // The list stays mounted across expert switches: another expert's prompts reset
+  // the page during render, so the cards update in place instead of remounting.
+  const [state, setState] = useState({ prompts, page: 0 });
+  if (state.prompts !== prompts) setState({ prompts, page: 0 });
+  const page = state.prompts === prompts ? state.page : 0;
+  const pages = Math.max(1, Math.ceil(prompts.length / promptsPerPage));
   const start = (page % pages) * promptsPerPage;
   const english = i18n.language === 'en';
   return <section className="office-prompts" aria-label={t('office.prompts')}>
@@ -103,9 +107,11 @@ function OfficePromptList({ prompts, onPrompt }: { prompts: OfficePrompt[]; onPr
         </li>;
       })}
     </ul>
-    {pages > 1 && <button type="button" className="office-prompt-more" onClick={() => setPage(current => (current + 1) % pages)}>
+    {/* The row is always laid out, even for a single page, so an expert with
+        fewer prompts cannot shrink the panel and move the intro above it. */}
+    {pages > 1 ? <button type="button" className="office-prompt-more" onClick={() => setState(current => ({ ...current, page: (current.page + 1) % pages }))}>
       <RefreshCw size=".875rem" aria-hidden="true" />{t('office.morePrompts')}
-    </button>}
+    </button> : <span className="office-prompt-more office-prompt-more-idle" aria-hidden="true" />}
   </section>;
 }
 
@@ -163,15 +169,17 @@ export function OfficeHome({ api, connected, selected, experts, loading, prompts
       </div> : connected && error ? <div className="office-prompt-state">
         <span role="alert">{t('office.promptLoadFailed', { error })}</span>
         <button type="button" className="office-prompt-more" onClick={() => setRevision(current => current + 1)}>{t('common.retry')}</button>
-      </div> : connected && selected && prompts?.length ? <OfficePromptList key={`office-prompts:${selected.id}`} prompts={prompts} onPrompt={onPrompt} />
+      </div> : connected && selected && prompts?.length ? <OfficePromptList prompts={prompts} onPrompt={onPrompt} />
         : connected ? null : <div className="office-prompt-state">
           <FileText size="1.375rem" aria-hidden="true" />
           <strong>{t('office.promptsUnavailable')}</strong>
         </div>}
     </div>
   </div>;
-  return <div className="office-home-scroll"><WelcomeShell>
-    {panel}
-    <div className="chat-composer-area office-home-composer">{children}</div>
-  </WelcomeShell></div>;
+  // The composer is pinned below the scrolling intro so it sits where a session
+  // with messages keeps it, instead of trailing the prompt panel.
+  return <div className="office-home-scroll">
+    <div className="office-home-body"><WelcomeShell>{panel}</WelcomeShell></div>
+    <div className="chat-composer-area">{children}</div>
+  </div>;
 }

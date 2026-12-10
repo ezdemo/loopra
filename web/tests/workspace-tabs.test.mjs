@@ -59,9 +59,10 @@ test('absolute workspace links select the same file tab as the file tree', () =>
   assert.equal(outside.active, 'C:/repo-other/src/app.ts');
 });
 
-async function mount({ failRead = false, gitRead, fileRead, officeSessionName } = {}) {
+async function mount({ failRead = false, gitRead, fileRead, officeSessionName, workspaceHash = 'project' } = {}) {
   const calls = [];
   let update;
+  let switchWorkspace;
   const api = { async request(path) {
     calls.push(path);
     if (failRead) { failRead = false; throw new Error('读取失败'); }
@@ -71,7 +72,8 @@ async function mount({ failRead = false, gitRead, fileRead, officeSessionName } 
   }, assetUrl: path => `/api${path}` };
   function Wrapper() {
     const [state, setState] = useState(emptyWorkspaceTabs); update = setState;
-    return createElement(WorkspaceTabs, { api, workspaceHash: 'project', officeSessionName, state, notify: () => {},
+    const [hash, setHash] = useState(workspaceHash); switchWorkspace = setHash;
+    return createElement(WorkspaceTabs, { api, workspaceHash: hash, officeSessionName, state, notify: () => {},
       onSelect: active => setState(current => ({ ...current, active })),
       onClose: path => setState(current => closeWorkspaceFile(current, path)),
       onCloseSubAgent: id => setState(current => closeSubAgentTab(current, id)),
@@ -83,6 +85,7 @@ async function mount({ failRead = false, gitRead, fileRead, officeSessionName } 
   return { calls,
     async open(file) { await act(async () => update(current => openWorkspaceFile(current, file))); },
     async openAgent(tab, select = false) { await act(async () => update(current => select ? openSubAgentTab(current, tab) : ensureSubAgentTab(current, tab))); },
+    async workspace(hash) { await act(async () => switchWorkspace(hash)); },
     async close() { await act(async () => root.unmount()); container.remove(); } };
 }
 
@@ -209,6 +212,25 @@ test('reopening a file selects its existing tab and preserves mounted file and c
     await click(tab('会话'));
     assert.equal(document.querySelector('.workspace-chat-view').hidden, false);
     assert.equal(document.querySelectorAll('.workspace-file-tab').length, 2);
+  } finally { await view.close(); }
+});
+
+test('switching workspace keeps the conversation mounted and reloads the file view', async () => {
+  const view = await mount();
+  try {
+    const draft = document.querySelector('textarea');
+    await view.open({ path: 'src/a.ts', mode: 'content' });
+    const fileView = document.querySelector('.workspace-file-view');
+    assert.match(fileView.querySelector('.workspace-file-body').textContent, /content src\/a\.ts/);
+    view.calls.length = 0;
+    await view.workspace('other-project');
+    // The pane is not torn down, so the draft keeps its node and value.
+    assert.equal(document.querySelector('textarea'), draft);
+    // The same path in another workspace is another file, so it is read again.
+    assert.notEqual(document.querySelector('.workspace-file-view'), fileView);
+    assert.match(document.querySelector('.workspace-file-body').textContent, /content src\/a\.ts/);
+    assert.ok(view.calls.some(path => path.includes('workspaceHash=other-project')), 'the new workspace is the one that is read');
+    assert.ok(!view.calls.some(path => path.includes('workspaceHash=project')), 'the previous workspace is not read again');
   } finally { await view.close(); }
 });
 

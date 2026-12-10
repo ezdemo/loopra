@@ -180,8 +180,10 @@ test('office experts are directly selectable and show their own prompts without 
     const panel = container.querySelector('.office-home-panel');
     const scroll = panel.closest('.office-home-scroll');
     const composerArea = input().closest('.chat-composer-area');
-    assert.ok(scroll.contains(composerArea));
-    assert.equal(panel.nextElementSibling, composerArea);
+    // The composer is pinned below the scrolling intro, after the prompt panel.
+    // Compared with `ok` so a mismatch does not make assert diff two DOM trees.
+    assert.ok(composerArea.parentElement === scroll, 'the composer is pinned under the home pane');
+    assert.ok(panel.closest('.welcome-shell').parentElement.nextElementSibling === composerArea, 'the composer follows the scrolling intro');
     const promptArea = panel.querySelector('.office-home-prompts');
     const loadingPrompts = '[role="status"][aria-label="正在加载预制提示词"]';
     assert.equal(promptArea.querySelectorAll(`${loadingPrompts} li`).length, 4);
@@ -210,7 +212,12 @@ test('office experts are directly selectable and show their own prompts without 
     assert.equal(input().closest('.chat-composer-area'), composerArea);
     assert.equal(input().value, 'Draft\n\nDraft 5');
     assert.deepEqual(promptLabels(), ['Proofread']);
-    assert.equal(container.querySelector('.office-prompt-more'), null);
+    // A single page keeps the pager row's height through an inert placeholder, so
+    // the intro above the cards does not move when the expert changes.
+    const idle = container.querySelector('.office-prompt-more');
+    assert.equal(idle.tagName, 'SPAN');
+    assert.ok(idle.classList.contains('office-prompt-more-idle'));
+    assert.equal(idle.getAttribute('aria-hidden'), 'true');
     await act(async () => promptButtons()[0].click());
     assert.equal(input().value, 'Draft\n\nDraft 5\n\nCheck my draft');
     await act(async () => custom.click());

@@ -48,6 +48,11 @@ export default function WorkspaceTabs({ api, workspaceHash, officeSessionName, s
     if (event.type === 'auxclick') close?.();
   }
   const hasTabs = state.files.length + state.agents.length > 0;
+  // File paths are project-relative, so the same path in another workspace is
+  // another file. Keying the file views by their owner resets them there, which
+  // keeps the conversation subtree mounted: a workspace switch must not remount
+  // the chat pane, its composer or the home view below it.
+  const owner = `${workspaceHash}/${officeSessionName || ''}`;
   return <div className="workspace-center">
     {hasTabs && <nav className="workspace-tabs" ref={bar} role="tablist" aria-label="主页面标签" onKeyDown={navigate}>
       <button type="button" className="workspace-chat-tab" role="tab" id="workspace-chat-tab" aria-controls="workspace-chat-view" aria-selected={state.active === null} tabIndex={state.active === null ? 0 : -1} onClick={() => onSelect(null)} onMouseDown={middleClose} onAuxClick={middleClose}><MessageSquare size={15} />会话</button>
@@ -66,7 +71,7 @@ export default function WorkspaceTabs({ api, workspaceHash, officeSessionName, s
       </div>
     </nav>}
     <div className="workspace-chat-view" id="workspace-chat-view" role={hasTabs ? 'tabpanel' : undefined} aria-labelledby={hasTabs ? 'workspace-chat-tab' : undefined} hidden={state.active !== null}>{children}</div>
-    {state.files.map((file, index) => <div className="workspace-file-view" id={`workspace-file-view-${index}`} role="tabpanel" aria-labelledby={`workspace-file-tab-${index}`} hidden={state.active !== file.path} key={file.path}>
+    {state.files.map((file, index) => <div className="workspace-file-view" id={`workspace-file-view-${index}`} role="tabpanel" aria-labelledby={`workspace-file-tab-${index}`} hidden={state.active !== file.path} key={`${owner}/${file.path}`}>
       <WorkspaceFileView api={api} workspaceHash={workspaceHash} officeSessionName={officeSessionName} file={file} revision={revision + (fileRevisions.get(file.path) || 0)} active={state.active === file.path} notify={notify} onOpen={onOpen} />
     </div>)}
     {state.agents.map((agent, index) => {
