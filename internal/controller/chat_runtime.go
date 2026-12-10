@@ -185,6 +185,7 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 		scope = s.fusionScope(req.SessionName, fusion.model, fusion.epoch, fusion.channel, linkedRoots)
 	}
 	officeDir := jsonl.OfficeDir(s.home, s.agent.App(), req.SessionName)
+	officeProjectTools := officeDir != ""
 	instruction := s.systemInstructionFor(s.workspaceRoot(), s.agent.App(), defaults)
 	if officeDir != "" {
 		cfg.WorkspaceDir = officeDir
@@ -236,6 +237,7 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 	view.cfg = cfg
 	view.linkedProjectRoots = linkedRoots
 	view.temporaryProjectContext = temporaryProjectContext(projects[defaultCount:])
+	view.officeProjectTools = officeProjectTools
 	view.turnClosers = closers
 	view.turnSet = turnSet
 	var sets []tool.Toolset
@@ -244,11 +246,12 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 		if s.registry != nil {
 			view.registry = tools.NewRegistry(s.registry.Entries()...)
 		}
-		view.registry.SetChatScope(chat)
+		view.registry.SetChatScope(chat && !officeProjectTools)
 		if officeDir != "" {
-			for _, entry := range tools.ShellTools(officeDir) {
+			for _, entry := range append(tools.FileTools(officeDir), tools.BashTools(officeDir)...) {
 				view.registry.Add(entry)
 			}
+			view.attachPluginTools(view.registry)
 		}
 		if knowledgeTool.Tool != nil {
 			view.registry.Add(knowledgeTool)
@@ -274,7 +277,7 @@ func (s *Controller) turnRuntime(req *chatRequest) (*Controller, error) {
 	}
 	view.agent = a
 	view.installApprovalPolicy()
-	if !chat {
+	if !chat || officeProjectTools {
 		view.installTurnSubRunner(fusion.model, fusion.effort, scope, defaults)
 		if fusion.model != "" {
 			// 自定义智能体限定工具清单时，允许 sub_agent 的角色

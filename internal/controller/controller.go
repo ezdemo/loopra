@@ -107,6 +107,7 @@ type Controller struct {
 	scheduleScope      string             // 非空表示这是虚拟定时任务域的运行时视图
 
 	temporaryProjectContext string // 只在派生的轮次视图使用。
+	officeProjectTools      bool   // 办公会话按项目域装配完整工具表。
 }
 
 // Options 配置服务端。
@@ -462,8 +463,8 @@ func (s *Controller) installTurnSubRunner(sidekick, sidekickEffort, scope string
 		gate = &fusionDelegationState{}
 	}
 	// checklist_update 是只读的轮内待办快照，纯聊天作用域无意义；
-	// Fusion 轮次共享同一个委派门卫，普通轮次传入 nil 仅落历史。
-	if !s.chatScoped() {
+	// 办公会话按项目域装配。Fusion 轮次共享同一个委派门卫，普通轮次传入 nil 仅落历史。
+	if !s.chatScoped() || s.officeProjectTools {
 		s.registry.Add(tools.Tool{
 			Tool: newChecklistUpdateTool(gate),
 			Meta: tools.Metadata{Name: checklistUpdateName, Description: checklistUpdateDescription, ReadOnly: true},
