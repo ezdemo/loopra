@@ -88,7 +88,7 @@ const { OfficeHome } = await import(await sourceUrl('layout/OfficeWorkbench.tsx'
   '../components/RemoteControls': await sourceUrl('components/RemoteControls.tsx', { '@nextui-org/react': nextUIStub }),
   '../office-diary': await sourceUrl('office-diary.ts'),
   './office-workbench.css': dataUrl(''),
-  '../custom-agents': dataUrl('export const officeExpertName = agent => agent.name;'),
+  '../custom-agents': dataUrl(`export const officeExpertName = agent => agent.name; export const isAgentIconImage = icon => icon.startsWith('data:image/');`),
 }));
 const { appendPreset } = await import(await sourceUrl('composer.ts'));
 const styles = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
@@ -154,7 +154,7 @@ test('office experts are directly selectable and show their own prompts without 
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
-  const experts = [{ id: 'writer', name: 'Writer' }, { id: 'reviewer', name: 'Reviewer' }, { id: 'custom', name: 'Custom' }];
+  const experts = [{ id: 'writer', name: 'Writer', icon: 'data:image/webp;base64,AAAA' }, { id: 'reviewer', name: 'Reviewer' }, { id: 'custom', name: 'Custom' }];
   const prompts = {
     writer: Array.from({ length: 5 }, (_, index) => ({ label: `Writing task ${index + 1}`, text: `Draft ${index + 1}` })),
     reviewer: [{ label: 'Proofread', text: 'Check my draft' }],
@@ -192,6 +192,11 @@ test('office experts are directly selectable and show their own prompts without 
     assert.deepEqual(options.map(option => option.textContent), ['Writer', 'Reviewer', 'Custom']);
     const [writer, reviewer, custom] = options;
     assert.equal(writer.getAttribute('aria-pressed'), 'true');
+    assert.equal(writer.querySelector('.persona-icon-image')?.style.width, 'var(--office-expert-image-size, 1rem)');
+    assert.equal(reviewer.querySelector('.persona-icon-image'), null);
+    const pickerCss = await readFile(new URL('../src/layout/office-workbench.css', import.meta.url), 'utf8');
+    assert.match(ruleBody(pickerCss, '.office-expert-option[aria-pressed="true"]'), /--office-expert-image-size:\s*2\.375rem/);
+    assert.match(ruleBody(pickerCss, '.office-expert-option[aria-pressed="true"] > .persona-icon-image'), /order:\s*2/);
     const promptButtons = () => [...container.querySelectorAll('button.office-prompt')];
     const promptLabels = () => promptButtons().map(button => button.querySelector('strong').textContent);
     const more = container.querySelector('.office-prompt-more');
