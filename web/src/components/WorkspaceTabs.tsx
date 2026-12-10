@@ -172,5 +172,5 @@ function MarkdownDocument({ api, workspaceHash, sessionName, path, content, noti
   const imageSource = useCallback((target: string) => api.assetUrl(`/files/image?${new URLSearchParams({ path: resolvePath(target), workspaceHash, sessionName })}`), [api, workspaceHash, sessionName, resolvePath]);
   const mediaSource = useCallback((target: string) => api.assetUrl(`/files/media?${new URLSearchParams({ path: resolvePath(target), workspaceHash, sessionName })}`), [api, workspaceHash, sessionName, resolvePath]);
   const openLinkedFile = useCallback((target: string) => onOpen({ path: resolvePath(target), mode: 'content' }), [onOpen, resolvePath]);
-  return <ImageSourceProvider value={imageSource}><MediaSourceProvider value={mediaSource}><ImagePreviewProvider><div className="workspace-markdown-preview loopra-conversation"><Markdown text={content} notify={notify} onOpenFile={openLinkedFile} /></div></ImagePreviewProvider></MediaSourceProvider></ImageSourceProvider>;
+  return <ImageSourceProvider value={imageSource}><MediaSourceProvider value={mediaSource}><ImagePreviewProvider><div className="workspace-markdown-preview loopra-conversation"><Markdown text={content} notify={notify} onOpenFile={openLinkedFile} includeBareFileLinks /></div></ImagePreviewProvider></MediaSourceProvider></ImageSourceProvider>;
 }

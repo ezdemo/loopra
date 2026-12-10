@@ -412,6 +412,19 @@ test('workspace file links are intercepted rather than opened in a tab', async (
   await view.unmount();
 });
 
+test('document markdown can opt into bare same-directory file links', async () => {
+  const opened = [];
+  const view = await mount('[指南](USER_GUIDE.md)', { includeBareFileLinks: true, onOpenFile: path => opened.push(path) });
+  const link = view.container.querySelector('a.ai-file-link');
+  assert.ok(link, 'a bare file name becomes a file chip only when document links opt in');
+  await act(async () => { link.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true })); });
+  assert.deepEqual(opened, ['USER_GUIDE.md']);
+  await view.unmount();
+
+  const chatDefault = await render('[指南](USER_GUIDE.md)', { onOpenFile: () => {} });
+  assert.ok(!chatDefault.includes('ai-file-link'), 'chat markdown keeps the legacy bare-name behavior');
+});
+
 test('local file path detection matches the legacy highlight rule', () => {
   assert.equal(isLocalFilePath('src/app.ts'), true);
   assert.equal(isLocalFilePath('a/b/c.ts:12'), true);

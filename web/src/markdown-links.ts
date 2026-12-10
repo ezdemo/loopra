@@ -2,6 +2,7 @@
 // point at a workspace file path (e.g. `src/app.ts:12`) are opened in the local
 // file preview instead of a browser tab.
 const LOCAL_FILE_PATH = /^(?:\/?[A-Za-z]:\/|\/)?(?:[\w@.-]+\/)+[\w@.-]+\.[\w-]+(?::\d+(?:-\d+)?)?$/;
+const BARE_FILE_PATH = /^[\w@.-]+\.[\w-]+(?::\d+(?:-\d+)?)?$/;
 
 // `C:\repo\a.ts` never reaches the component as a href: react-markdown blanks
 // unknown "protocols" and the sanitize schema drops them. Links matching a local
@@ -33,10 +34,14 @@ export function localFilePath(href?: string): string | null {
 type HastNode = { type?: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[] };
 
 // Runs between rehype-raw and rehype-sanitize so local paths survive sanitizing.
-export function rehypeLocalFileLinks() {
+export function rehypeLocalFileLinks(options: { includeBareFileLinks?: boolean } = {}) {
+  const localLink = (href: string) => {
+    const normalized = href.replace(/\\/g, '/');
+    return LOCAL_FILE_PATH.test(normalized) || (options.includeBareFileLinks === true && BARE_FILE_PATH.test(normalized));
+  };
   const visit = (node: HastNode) => {
     const href = node.properties?.href;
-    if (node.type === 'element' && node.tagName === 'a' && typeof href === 'string' && LOCAL_FILE_PATH.test(href.replace(/\\/g, '/'))) {
+    if (node.type === 'element' && node.tagName === 'a' && typeof href === 'string' && localLink(href)) {
       // The line suffix rides along inside the scheme value so the chip can still
       // render `(line 12)` after sanitizing dropped it from a plain href.
       const line = fileLineFromHref(href);
