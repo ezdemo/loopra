@@ -141,10 +141,9 @@ export function OfficeHome({ api, connected, selected, experts, loading, prompts
         <span role="alert">{t('office.promptLoadFailed', { error })}</span>
         <button type="button" className="office-prompt-more" onClick={() => setRevision(current => current + 1)}>{t('common.retry')}</button>
       </div> : connected && selected && prompts?.length ? <OfficePromptList key={`office-prompts:${selected.id}`} prompts={prompts} onPrompt={onPrompt} />
-        : <div className="office-prompt-state">
+        : connected ? null : <div className="office-prompt-state">
           <FileText size="1.375rem" aria-hidden="true" />
-          <strong>{t(connected ? 'office.noPrompts' : 'office.promptsUnavailable')}</strong>
-          {connected && selected && <p>{t('office.promptEmptyHint')}</p>}
+          <strong>{t('office.promptsUnavailable')}</strong>
         </div>}
     </div>
   </div>;
