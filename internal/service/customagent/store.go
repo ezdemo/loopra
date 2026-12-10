@@ -203,6 +203,16 @@ func (s *Store) ensureOfficePresetsLocked() error {
 	for _, role := range officeRoles {
 		id := role.id()
 		if _, err := os.Stat(filepath.Join(s.Dir(id), manifestFileName)); err == nil {
+			agent, err := s.loadAgentDirLocked(id)
+			if err != nil {
+				return err
+			}
+			if agent.Icon != "" && agent.Icon == officeLegacyIcons[role.key] {
+				agent.Icon = role.icon
+				if err := s.writeAgentDirLocked(agent, nil, false); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		prompts := defaults[id]

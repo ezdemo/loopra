@@ -2,6 +2,7 @@ package customagent
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -249,6 +250,57 @@ func TestDirectoryLayoutMigrationKnowledgeAndPrompts(t *testing.T) {
 	}, 99, nil)
 	if err != nil || updated.Instruction != "新版指令" || len(updated.SkillPaths) != 1 || len(updated.Prompts) != 1 {
 		t.Fatalf("updated preset = %+v %v", updated, err)
+	}
+}
+
+func TestOfficePresetIconMigration(t *testing.T) {
+	store, home := newStore(t)
+	presets, err := store.ListOfficePresets()
+	if err != nil || len(presets) != 5 {
+		t.Fatalf("presets = %d %v", len(presets), err)
+	}
+	for _, preset := range presets {
+		if !strings.HasPrefix(preset.Icon, "data:image/webp;base64,") {
+			t.Fatalf("preset %s icon = %.40q", preset.ID, preset.Icon)
+		}
+	}
+
+	writeIcon := func(id, icon string) {
+		t.Helper()
+		path := filepath.Join(home, "experts", id, manifestFileName)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var manifest map[string]any
+		if err := json.Unmarshal(data, &manifest); err != nil {
+			t.Fatal(err)
+		}
+		manifest["icon"] = icon
+		data, err = json.Marshal(manifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeIcon("agent_office_writer", "pen")
+	writeIcon("agent_office_general", "🤖")
+
+	presets, err = store.ListOfficePresets()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]*Agent{}
+	for _, preset := range presets {
+		byID[preset.ID] = preset
+	}
+	if !strings.HasPrefix(byID["agent_office_writer"].Icon, "data:image/webp;base64,") {
+		t.Fatalf("legacy writer icon not migrated: %.40q", byID["agent_office_writer"].Icon)
+	}
+	if byID["agent_office_general"].Icon != "🤖" {
+		t.Fatalf("custom general icon overwritten: %.40q", byID["agent_office_general"].Icon)
 	}
 }
 
