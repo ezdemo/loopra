@@ -207,7 +207,7 @@ func (s *Store) ensureOfficePresetsLocked() error {
 			if err != nil {
 				return err
 			}
-			if agent.Icon != "" && agent.Icon == officeLegacyIcons[role.key] {
+			if agent.Icon != "" && (agent.Icon == officeLegacyIcons[role.key] || isReplacedOfficeIcon(role.key, agent.Icon)) {
 				agent.Icon = role.icon
 				if err := s.writeAgentDirLocked(agent, nil, false); err != nil {
 					return err
