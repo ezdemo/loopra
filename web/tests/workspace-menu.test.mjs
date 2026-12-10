@@ -213,7 +213,8 @@ test('office experts are directly selectable and show their own prompts without 
     await act(async () => custom.click());
     assert.equal(container.querySelector('.office-home-panel'), panel);
     assert.equal(panel.querySelector('.office-home-prompts'), promptArea);
-    assert.equal(promptArea.querySelector('.office-prompt-state strong')?.textContent, '暂无预制提示词');
+    assert.equal(promptArea.querySelector('.office-prompt-state'), null);
+    assert.equal(promptArea.childElementCount, 0);
     assert.deepEqual(promptLabels(), []);
     assert.equal(input().value, 'Draft\n\nDraft 5\n\nCheck my draft');
     await act(async () => writer.click());
