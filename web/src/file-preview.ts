@@ -2,7 +2,7 @@ import { mediaKindFromSource, type MediaKind } from './markdown-media';
 
 export type FilePreviewKind = 'image' | MediaKind | 'pdf' | 'docx' | 'xlsx' | 'pptx';
 
-const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif']);
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'svg']);
 const DOCUMENT_EXTENSIONS = new Set(['pdf', 'docx', 'xlsx', 'pptx']);
 
 function extensionOf(path: string): string {

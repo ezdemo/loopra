@@ -23,6 +23,7 @@ const preview = await import(await compile('../src/components/FilePreview.tsx', 
 
 test('filePreviewKind recognizes media, images and office documents', () => {
   assert.equal(kinds.filePreviewKind('photos/cover.PNG'), 'image');
+  assert.equal(kinds.filePreviewKind('icons/logo.svg'), 'image');
   assert.equal(kinds.filePreviewKind('media/demo.mp4'), 'video');
   assert.equal(kinds.filePreviewKind('media/note.mp3'), 'audio');
   assert.equal(kinds.filePreviewKind('材料/稿件.docx'), 'docx');

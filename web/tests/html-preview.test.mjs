@@ -20,7 +20,7 @@ const documentPathUrl = await compile('../src/document-path.ts');
 const { prepareHtmlPreview } = await import(await compile('../src/html-preview.ts', { './document-path': documentPathUrl }));
 
 function assetUrl(path) {
-  return `/api/files/raw?path=${encodeURIComponent(path)}`;
+  return `https://loopra.test/api/files/raw?path=${encodeURIComponent(path)}`;
 }
 
 test('prepareHtmlPreview inline relative stylesheets and rewrites relative media', async () => {
@@ -45,13 +45,34 @@ test('prepareHtmlPreview inline relative stylesheets and rewrites relative media
   const style = preview.querySelector('style');
   assert.equal(style.getAttribute('media'), 'screen');
   assert.match(style.textContent, /color:green/);
-  assert.match(style.textContent, /url\("\/api\/files\/raw\?path=img%2Fbg\.png"\)/);
+  assert.match(style.textContent, /path=img%2Fbg\.png/);
   assert.equal(preview.querySelector('link[href="style.css?v=1"]'), null);
   assert.ok(preview.querySelector('link[href="https://cdn.example.com/external.css"]'));
-  assert.equal(preview.querySelector('img[alt="red"]').getAttribute('src'), '/api/files/raw?path=img%2Fred.png');
-  assert.equal(preview.querySelector('video').getAttribute('src'), '/api/files/raw?path=media%2Fdemo.mp4');
-  assert.equal(preview.querySelector('video').getAttribute('poster'), '/api/files/raw?path=img%2Fcover.png');
+  assert.equal(preview.querySelector('img[alt="red"]').getAttribute('src'), 'https://loopra.test/api/files/raw?path=img%2Fred.png');
+  assert.equal(preview.querySelector('video').getAttribute('src'), 'https://loopra.test/api/files/raw?path=media%2Fdemo.mp4');
+  assert.equal(preview.querySelector('video').getAttribute('poster'), 'https://loopra.test/api/files/raw?path=img%2Fcover.png');
   assert.equal(preview.querySelector('img[alt="remote"]').getAttribute('src'), 'https://example.com/remote.png');
+});
+
+test('prepareHtmlPreview resolves nested CSS imports and srcset candidates', async () => {
+  const files = new Map([
+    ['docs/style.css', '@import url("nested/base.css"); .hero{color:green}'],
+    ['docs/nested/base.css', '@import "deeper.css"; .nested{background:url("../img/nested.png")}'],
+    ['docs/nested/deeper.css', '.deep{background:url("/root.png")}'],
+  ]);
+  const reads = [];
+  const prepared = await prepareHtmlPreview('<html><head><link rel="stylesheet" href="style.css"></head><body><img srcset="../img/small.png 1x, ../img/large.png 2x"><source srcset="data:image/png;base64,aaaa 1x, ../img/red.png 2x"></body></html>', 'docs/page.html', {
+    async readText(path) { reads.push(path); return files.get(path) || null; },
+    assetUrl,
+  });
+  const preview = new JSDOM(prepared).window.document;
+  const css = preview.querySelector('style').textContent;
+  assert.deepEqual(reads, ['docs/style.css', 'docs/nested/base.css', 'docs/nested/deeper.css']);
+  assert.doesNotMatch(css, /@import/);
+  assert.match(css, /path=docs%2Fimg%2Fnested\.png/);
+  assert.match(css, /path=root\.png/);
+  assert.equal(preview.querySelector('img').getAttribute('srcset'), 'https://loopra.test/api/files/raw?path=img%2Fsmall.png 1x, https://loopra.test/api/files/raw?path=img%2Flarge.png 2x');
+  assert.equal(preview.querySelector('source').getAttribute('srcset'), 'data:image/png;base64,aaaa 1x, https://loopra.test/api/files/raw?path=img%2Fred.png 2x');
 });
 
 test('prepareHtmlPreview leaves missing and remote resources unchanged', async () => {
@@ -62,6 +83,6 @@ test('prepareHtmlPreview leaves missing and remote resources unchanged', async (
   const preview = new JSDOM(prepared).window.document;
   assert.ok(preview.querySelector('link[href="missing.css"]'));
   assert.equal(preview.querySelector('img').getAttribute('src'), 'data:image/png;base64,aaaa');
-  assert.equal(preview.querySelector('img[alt="absolute"]').getAttribute('src'), '/api/files/raw?path=absolute.png');
+  assert.equal(preview.querySelector('img[alt="absolute"]').getAttribute('src'), 'https://loopra.test/api/files/raw?path=absolute.png');
   assert.equal(preview.querySelector('img[src="//cdn.example.com/x.png"]').getAttribute('src'), '//cdn.example.com/x.png');
 });
