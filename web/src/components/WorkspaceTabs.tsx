@@ -14,6 +14,10 @@ import { ImageSourceProvider } from './ChatImage';
 import { ImagePreviewProvider } from './ImagePreview';
 import { MediaSourceProvider } from './MediaPreview';
 
+// Keep every sandbox restriction enabled: previewed HTML must not run script,
+// access the workbench origin, submit forms, or navigate the parent.
+const HTML_PREVIEW_SANDBOX = '';
+
 type Props = {
   api: LoopraClient; workspaceHash: string; officeSessionName?: string; state: TabsState; children: ReactNode;
   onSelect: (path: string | null) => void; onClose: (path: string) => void;
@@ -129,25 +133,33 @@ function WorkspaceFileView({ api, workspaceHash, officeSessionName, file, revisi
   const deletedFile = !data?.exists && /^@@ -\d+(?:,\d+)? \+0,0 @@/m.test(gitDiff || '');
   const content = data?.exists && typeof data.content === 'string' ? data.content : deletedFile ? '' : null;
   const markdownFile = isMarkdownFile(file.path);
+  const htmlFile = isHtmlFile(file.path);
+  const previewableFile = markdownFile || htmlFile;
   const markdownPreview = markdownFile && content !== null && viewMode === 'preview';
+  const htmlPreview = htmlFile && content !== null && viewMode === 'preview';
+  const bodyMode = markdownPreview ? 'is-markdown' : htmlPreview ? 'is-html' : 'is-code';
   return <>
     <header className="workspace-file-toolbar"><span className="workspace-file-path" title={file.path}>{file.path}</span>
-      {(markdownFile && content !== null) || (officeFile && data?.exists) ? <div className="workspace-file-actions">
-        {markdownFile && content !== null && <div className="workspace-view-modes" role="group" aria-label="Markdown 显示方式">
+      {(previewableFile && content !== null) || (officeFile && data?.exists) ? <div className="workspace-file-actions">
+        {previewableFile && content !== null && <div className="workspace-view-modes" role="group" aria-label="文件显示方式">
           <button type="button" aria-pressed={viewMode === 'preview'} onClick={() => setViewMode('preview')}>预览</button>
           <button type="button" aria-pressed={viewMode === 'source'} onClick={() => setViewMode('source')}>源码</button>
         </div>}
         {officeFile && data?.exists && <a href={api.assetUrl(`${officeFile}&download=1`)} download referrerPolicy="no-referrer"><Download size={13} aria-hidden="true" />下载</a>}
       </div> : null}
     </header>
-    <div className={`workspace-file-body ${markdownPreview ? 'is-markdown' : 'is-code'}`}>
-      {state.error ? <p className="settings-error" role="alert">{state.error}<button type="button" onClick={() => setReload(value => value + 1)}>重试</button></p> : state.loading && !data ? <p className="panel-empty" role="status">正在读取文件…</p> : content !== null ? markdownPreview ? <MarkdownDocument api={api} workspaceHash={workspaceHash} sessionName={file.environment || ''} path={file.path} content={content} notify={notify} onOpen={onOpen} /> : <CodeViewer path={file.path} content={content} gitDiff={gitDiff} active={active} /> : <p className="panel-empty">{officeFile ? '下载文件后查看' : data?.message || '当前项目中未找到此文件，可能已移动或删除。'}</p>}
+    <div className={`workspace-file-body ${bodyMode}`}>
+      {state.error ? <p className="settings-error" role="alert">{state.error}<button type="button" onClick={() => setReload(value => value + 1)}>重试</button></p> : state.loading && !data ? <p className="panel-empty" role="status">正在读取文件…</p> : content !== null ? markdownPreview ? <MarkdownDocument api={api} workspaceHash={workspaceHash} sessionName={file.environment || ''} path={file.path} content={content} notify={notify} onOpen={onOpen} /> : htmlPreview ? <iframe className="workspace-html-preview" title={file.path} srcDoc={content} sandbox={HTML_PREVIEW_SANDBOX} referrerPolicy="no-referrer" /> : <CodeViewer path={file.path} content={content} gitDiff={gitDiff} active={active} /> : <p className="panel-empty">{officeFile ? '下载文件后查看' : data?.message || '当前项目中未找到此文件，可能已移动或删除。'}</p>}
     </div>
   </>;
 }
 
 function isMarkdownFile(path: string): boolean {
   return /\.(?:md|markdown)$/i.test(path);
+}
+
+function isHtmlFile(path: string): boolean {
+  return /\.(?:html?|xhtml)$/i.test(path);
 }
 
 /** Markdown documents resolve relative links and assets beside the document. */

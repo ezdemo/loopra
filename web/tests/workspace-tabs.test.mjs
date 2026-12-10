@@ -117,6 +117,24 @@ test('markdown files open the rendered preview by default and can switch to sour
   } finally { await view.close(); }
 });
 
+test('HTML files open in a sandboxed preview by default and can switch to source', async () => {
+  const view = await mount({ fileRead: () => ({ exists: true, content: '<!doctype html><html><body><h1>HTML_PREVIEW_MARKER</h1><script>alert(1)</script></body></html>' }) });
+  try {
+    await view.open({ path: 'docs/page.html', mode: 'content' });
+    assert.equal(document.querySelector('.workspace-code-editor'), null);
+    const frame = document.querySelector('iframe.workspace-html-preview');
+    assert.ok(frame);
+    assert.match(frame.getAttribute('srcdoc'), /HTML_PREVIEW_MARKER/);
+    assert.equal(frame.getAttribute('sandbox'), '');
+    assert.equal(document.querySelector('[aria-pressed="true"]').textContent, '预览');
+    await click([...document.querySelectorAll('.workspace-view-modes button')].find(button => button.textContent === '源码'));
+    assert.equal(document.querySelector('iframe.workspace-html-preview'), null);
+    assert.match(document.querySelector('.workspace-code-editor').textContent, /HTML_PREVIEW_MARKER/);
+    await click([...document.querySelectorAll('.workspace-view-modes button')].find(button => button.textContent === '预览'));
+    assert.ok(document.querySelector('iframe.workspace-html-preview'));
+  } finally { await view.close(); }
+});
+
 test('an office file opens a session-scoped preview and downloads the original', async () => {
   const view = await mount({ officeSessionName: 'office-one' });
   try {
