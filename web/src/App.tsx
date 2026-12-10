@@ -17,6 +17,7 @@ import HomeView from './layout/HomeView';
 import { OfficeHome } from './layout/OfficeWorkbench';
 import OfficeSidebar from './layout/OfficeSidebar';
 import OfficeExpertsPage from './components/OfficeExpertsPage';
+import OfficeDiaryPage from './components/OfficeDiaryPage';
 import KnowledgeBasePage from './components/KnowledgeBasePage';
 import IsolationSwitch from './layout/IsolationSwitch';
 import ChatDock from './layout/ChatDock';
@@ -192,6 +193,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   const [gitBranch, setGitBranch] = useState('工作区');
   const [searchOpen, setSearchOpen] = useState(false);
   const [expertsOpen, setExpertsOpen] = useState(false);
+  const [diaryOpen, setDiaryOpen] = useState(false);
   const [knowledgeOpen, setKnowledgeOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [capabilitiesTab, setCapabilitiesTab] = useState<CapabilitiesTab>('plugins');
@@ -327,7 +329,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   // 自定义智能体只支持内置引擎，绑定项目的也一样。
   const agentLocked = isAgentWorkspace(workspaceEntry) || isAgentWorkspace(sessionWorkspaceEntry);
   const [panelOpen, setChanges, changesTab, setChangesTab] = useProjectPanel(server, officeMode ? '::office' : session?.workspaceHash || workspace);
-  const surfaceOpen = expertsOpen || skillsOpen || schedulesOpen || botsOpen || !!pluginPage || settingsOpen || knowledgeOpen;
+  const surfaceOpen = expertsOpen || diaryOpen || skillsOpen || schedulesOpen || botsOpen || !!pluginPage || settingsOpen || knowledgeOpen;
   const changes = panelOpen && !surfaceOpen;
   const changesMounted = usePresence(changes);
   const requestedAgentId = session?.agentId || (session ? 'native' : newAgentId);
@@ -838,6 +840,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     const saved = previous?.server === server && previous.workspace === nextWorkspace ? previous : undefined;
     const previousSession = saved && sessions.find(item => item.id === saved.activeId);
     updateOfficeMode(nextOffice);
+    if (!nextOffice) { setDiaryOpen(false); setExpertsOpen(false); }
     setShellOpen(false);
     setTerminal(false);
     const navigation = { preserveSidebar: true, preserveSurface: true };
@@ -988,7 +991,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     setMenu(current => next ? { composer: next } : typeof current === 'string' ? current : null);
   }
   function closeSurface() {
-    setExpertsOpen(false); setKnowledgeOpen(false); setSkillsOpen(false); setSchedulesOpen(false); setBotsOpen(false); setPluginPage(''); setSettingsOpen(false); setMenu(null);
+    setExpertsOpen(false); setDiaryOpen(false); setKnowledgeOpen(false); setSkillsOpen(false); setSchedulesOpen(false); setBotsOpen(false); setPluginPage(''); setSettingsOpen(false); setMenu(null);
   }
   function openKnowledge() {
     closeSurface();
@@ -1834,6 +1837,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     <ActivityRail home={!surfaceOpen} utilityOpen={schedulesOpen || botsOpen || !!pluginPage} skillsOpen={skillsOpen} settingsOpen={settingsOpen} profile={profile} api={api} plugins={pluginNav}
       onHome={showHome} onSearch={openSearch}
       experts={officeMode ? { open: expertsOpen, onOpen: () => { closeSurface(); setExpertsOpen(true); } } : undefined}
+      diary={officeMode ? { open: diaryOpen, onOpen: () => { closeSurface(); setDiaryOpen(true); } } : undefined}
       knowledge={{ open: knowledgeOpen, onOpen: openKnowledge }}
       onSkills={() => openSettings('技能与插件')}
       onSchedules={() => { closeSurface(); setSchedulesOpen(true); }}
@@ -1874,6 +1878,9 @@ export default function App({ startupPending = false, initialServer }: { startup
           onDelete={() => { if (!session) return; setDeleteSession(session); setMenu(null); }}
           onCopyTitle={() => { if (!session) return; void navigator.clipboard?.writeText(session.title); setMenu(null); notify('已复制会话标题'); }} />
         {knowledgeOpen && <KnowledgeBasePage key={server} api={api} providers={providers} connected={backend.status === 'connected'} />}
+        {diaryOpen && <OfficeDiaryPage key={server} api={api} connected={backend.status === 'connected'} providers={providers} notify={notify}
+          onOpenSession={(hash, name) => { closeSurface(); void openScheduledSession(hash, name).catch(cause => notify(`打开会话失败：${cause instanceof Error ? cause.message : String(cause)}`)); }}
+          onStartCareChat={prompt => { closeSurface(); applyOfficePrompt(prompt); }} />}
         {expertsOpen && <OfficeExpertsPage key={server} api={api} experts={officeExperts}
           loading={startupPending || backend.status === 'connecting' || (!backend.agentsLoaded && !backend.agentsError && backend.status !== 'error')}
           connected={backend.status === 'connected'} error={backend.agentsError || backend.error}
@@ -1929,7 +1936,7 @@ export default function App({ startupPending = false, initialServer }: { startup
             ? <OfficeHome key={api.base} api={api} connected={backend.status === 'connected'}
               selected={selectedExpert} experts={officeExperts} loading={workspaceLoading || backend.status === 'connecting' || (!backend.agentsLoaded && !backend.agentsError && backend.status !== 'error')}
               promptsRevision={officePromptsRevision}
-              onSelect={selectWorkspace} onPrompt={applyOfficePrompt}>{composer}</OfficeHome>
+              onSelect={selectWorkspace} onPrompt={applyOfficePrompt} onOpenDiary={() => { closeSurface(); setDiaryOpen(true); }}>{composer}</OfficeHome>
             : <HomeView workspacesLoading={workspaceLoading} enginesLoading={workspaceLoading || (enginesLoading && !engines.length)} workspaces={codingWorkspaces} workspace={workspace} workspaceName={workspaceName} chatMode={chatMode} menuOpen={menu === 'workspace'} onToggleMenu={() => toggleMenu('workspace')}
             onSelect={selectWorkspace} onManage={() => { setMenu(null); setProjectsOpen(true); }}
             engines={chatMode || agentLocked ? engines.filter(engine => engine.id === 'native') : engines} agentId={agentId} agentDisabled={!!generatingId || !!remoteRun || !agentPreferencesReady || agentSelectionBusy || chatMode || agentLocked} disabledReason={agentLocked ? '自定义智能体仅支持 Loopra Native' : undefined} onAgent={switchAgent}

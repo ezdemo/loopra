@@ -271,6 +271,7 @@ func (s *Controller) runTurn(ctx context.Context, sse *sseWriter, req *chatReque
 			// 轮次完整结束才确认恢复要点：中断、失败或再次取消都
 			// 保留文件，让下一次主代理请求继续拿到交接概要。
 			s.clearFusionRecovery(req.SessionName)
+			s.captureOfficeDiaryTurn(req.SessionName, req.Message)
 		}
 		sse.done()
 	}()

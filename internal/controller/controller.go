@@ -30,6 +30,7 @@ import (
 	"github.com/ezdemo/looprax/internal/service/bot"
 	"github.com/ezdemo/looprax/internal/service/connector"
 	"github.com/ezdemo/looprax/internal/service/customagent"
+	"github.com/ezdemo/looprax/internal/service/diary"
 	"github.com/ezdemo/looprax/internal/service/hitl"
 	"github.com/ezdemo/looprax/internal/service/knowledge"
 	"github.com/ezdemo/looprax/internal/service/memory"
@@ -91,6 +92,7 @@ type Controller struct {
 	configuration      ConfigService
 	files              FileService
 	memories           *memory.Service
+	diary              *diary.Service
 	knowledge          *knowledge.Service
 	acp                *acp.Manager
 	plugins            *plugin.Host
@@ -121,6 +123,7 @@ type Options struct {
 	Configuration ConfigService
 	Files         FileService
 	Memories      *memory.Service
+	Diary         *diary.Service
 	Knowledge     *knowledge.Service
 	Bots          *bot.Service
 	RemoteRelay   *almarelay.Manager
@@ -195,6 +198,10 @@ func New(a *agentpkg.Agent, opts Options) (*Controller, string, error) {
 	s.memories = opts.Memories
 	if s.memories == nil {
 		s.memories = memory.NewService(repository.NewMemoryRepository(s.home))
+	}
+	s.diary = opts.Diary
+	if s.diary == nil && s.home != "" {
+		s.diary = diary.NewService(repository.NewDiaryRepository(s.home), s.memories, s.configuration.Snapshot)
 	}
 	if s.home != "" {
 		s.agentStore = customagent.New(s.home)

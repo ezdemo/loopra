@@ -1,6 +1,6 @@
 import { Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger } from '@nextui-org/react';
 import { useTranslation } from 'react-i18next';
-import { BookOpen, Bot, CalendarClock, CircleHelp, MoreHorizontal, Search, Settings, Sparkles, UsersRound } from 'lucide-react';
+import { BookOpen, Bot, CalendarClock, CircleHelp, MoreHorizontal, NotebookPen, Search, Settings, Sparkles, UsersRound } from 'lucide-react';
 import { ProfileAvatar } from '../components/LocalProfile';
 import { PluginGlyph, type PluginIconRef } from '../components/plugin-icons';
 import { IconButton, LoopraMark } from '../components/ui';
@@ -13,6 +13,7 @@ type ActivityRailProps = {
   onHome: () => void; onSearch: () => void; onSkills: () => void; onSchedules: () => void; onBots: () => void;
   onPlugin: (id: string) => void; onHelp: () => void; onSettings: () => void; onProfile: () => void;
   experts?: { open: boolean; onOpen: () => void };
+  diary?: { open: boolean; onOpen: () => void };
   knowledge: { open: boolean; onOpen: () => void };
 };
 
@@ -30,6 +31,8 @@ export default function ActivityRail(p: ActivityRailProps) {
       <IconButton label={t('nav.search')} onClick={p.onSearch}><Search size="1rem" /></IconButton>
       {p.experts && <IconButton label={t('office.manageExperts')} active={p.experts.open} ariaCurrent={p.experts.open ? 'page' : undefined}
         onClick={p.experts.onOpen}><UsersRound size="1rem" /></IconButton>}
+      {p.diary && <IconButton label={t('office.diary')} active={p.diary.open} ariaCurrent={p.diary.open ? 'page' : undefined}
+        onClick={p.diary.onOpen}><NotebookPen size="1rem" /></IconButton>}
       <IconButton label={t('knowledge.title')} active={p.knowledge.open} ariaCurrent={p.knowledge.open ? 'page' : undefined}
         onClick={p.knowledge.onOpen}><BookOpen size="1rem" /></IconButton>
       <Dropdown placement="right-start">

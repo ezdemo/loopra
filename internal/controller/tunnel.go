@@ -166,6 +166,9 @@ func (s *Controller) tunnelController(w http.ResponseWriter, r *http.Request, ac
 
 func (s *Controller) Close() error {
 	s.state.stopSessionTitleJobs()
+	if s.diary != nil {
+		s.diary.Close()
+	}
 	var errs []error
 	if s.knowledge != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
