@@ -30,9 +30,8 @@
 .office-home-panel .office-care-banner {
   margin-bottom: 0;
   padding: .625rem .75rem .625rem .875rem;
-  border-color: color-mix(in srgb, var(--blue) 18%, var(--line));
-  background: linear-gradient(135deg, color-mix(in srgb, var(--blue) 7%, var(--surface)), var(--soft));
-  box-shadow: inset .1875rem 0 0 color-mix(in srgb, var(--blue) 68%, var(--accent));
+  border-color: var(--line);
+  background: var(--soft);
 }
 .office-home-experts { display: flex; align-items: center; justify-content: center; min-width: 0; }
 .office-home-prompts { min-width: 0; }
