@@ -1,7 +1,9 @@
 package customagent
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -287,6 +289,14 @@ func TestOfficePresetIconMigration(t *testing.T) {
 	}
 	writeIcon("agent_office_writer", "pen")
 	writeIcon("agent_office_general", "🤖")
+	replacedPayload := []byte("previously shipped generated icon")
+	replacedDigest := sha256.Sum256(replacedPayload)
+	originalDigests := append([]string(nil), officeReplacedIconSHA256["reviewer"]...)
+	officeReplacedIconSHA256["reviewer"] = append(officeReplacedIconSHA256["reviewer"], hex.EncodeToString(replacedDigest[:]))
+	t.Cleanup(func() { officeReplacedIconSHA256["reviewer"] = originalDigests })
+	writeIcon("agent_office_reviewer", "data:image/webp;base64,"+base64.StdEncoding.EncodeToString(replacedPayload))
+	customImageIcon := "data:image/webp;base64," + base64.StdEncoding.EncodeToString([]byte("user customized image"))
+	writeIcon("agent_office_spreadsheet", customImageIcon)
 
 	presets, err = store.ListOfficePresets()
 	if err != nil {
@@ -296,11 +306,27 @@ func TestOfficePresetIconMigration(t *testing.T) {
 	for _, preset := range presets {
 		byID[preset.ID] = preset
 	}
-	if !strings.HasPrefix(byID["agent_office_writer"].Icon, "data:image/webp;base64,") {
+	roleIcon := func(key string) string {
+		t.Helper()
+		for _, role := range officeRoles {
+			if role.key == key {
+				return role.icon
+			}
+		}
+		t.Fatalf("missing role %s", key)
+		return ""
+	}
+	if byID["agent_office_writer"].Icon != roleIcon("writer") {
 		t.Fatalf("legacy writer icon not migrated: %.40q", byID["agent_office_writer"].Icon)
+	}
+	if byID["agent_office_reviewer"].Icon != roleIcon("reviewer") {
+		t.Fatalf("replaced generated reviewer icon not migrated: %.40q", byID["agent_office_reviewer"].Icon)
 	}
 	if byID["agent_office_general"].Icon != "🤖" {
 		t.Fatalf("custom general icon overwritten: %.40q", byID["agent_office_general"].Icon)
+	}
+	if byID["agent_office_spreadsheet"].Icon != customImageIcon {
+		t.Fatalf("custom spreadsheet image overwritten: %.40q", byID["agent_office_spreadsheet"].Icon)
 	}
 }
 

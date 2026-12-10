@@ -1,8 +1,11 @@
 package customagent
 
 import (
+	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
+	"encoding/hex"
+	"strings"
 )
 
 //go:embed office-icons/general.webp
@@ -42,6 +45,35 @@ var officeLegacyIcons = map[string]string{
 	"reviewer":    "search",
 	"meeting":     "calendar",
 	"spreadsheet": "database",
+}
+
+// officeReplacedIconSHA256 tracks generated default icons that shipped on main
+// and should be upgraded without overwriting user-customized icons.
+var officeReplacedIconSHA256 = map[string][]string{
+	"general":     {"8c7671f3413e7bbaf8d8a855c29fa83996eb55d596bd4d2455752b3718cf35e1"},
+	"writer":      {"61b0fd15c9e84e04c8b2e343b69b5246e0f5593e6b1ffcedeb2851bdeefb3eac"},
+	"reviewer":    {"87e276b3224d5dd89da02396270877cbff82a831527d7ab01fe7ff2b2e26bba7"},
+	"meeting":     {"a6685a0e2de265e9d7487a6f8af3b33be80b58ecf042cf7e929edf90b0696dc2"},
+	"spreadsheet": {"162af6ddddc0ace662d7c9d7294752828e1e54bc99be8ecf38d367172352ed18"},
+}
+
+func isReplacedOfficeIcon(role, icon string) bool {
+	const prefix = "data:image/webp;base64,"
+	if !strings.HasPrefix(icon, prefix) {
+		return false
+	}
+	data, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(icon, prefix))
+	if err != nil {
+		return false
+	}
+	digest := sha256.Sum256(data)
+	actual := hex.EncodeToString(digest[:])
+	for _, replaced := range officeReplacedIconSHA256[role] {
+		if actual == replaced {
+			return true
+		}
+	}
+	return false
 }
 
 func (r officeRole) id() string { return "agent_office_" + r.key }
