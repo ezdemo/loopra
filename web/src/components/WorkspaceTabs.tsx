@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Bot, Download, FileCode2, MessageSquare, RefreshCw, X } from 'lucide-react';
 import type { LoopraClient } from '../backend';
 import { subAgentTabKey, type WorkspaceFile, type WorkspaceTabs as TabsState } from '../workspace-tabs';
@@ -8,6 +8,10 @@ import { errorText, query } from './RemoteControls';
 import CodeViewer from './CodeViewer';
 import SubAgentView from './SubAgentView';
 import XgMediaPlayer, { downloadMedia } from './XgMediaPlayer';
+import Markdown from './Markdown';
+import { ImageSourceProvider } from './ChatImage';
+import { ImagePreviewProvider } from './ImagePreview';
+import { MediaSourceProvider } from './MediaPreview';
 
 type Props = {
   api: LoopraClient; workspaceHash: string; officeSessionName?: string; state: TabsState; children: ReactNode;
@@ -56,7 +60,7 @@ export default function WorkspaceTabs({ api, workspaceHash, officeSessionName, s
     </nav>}
     <div className="workspace-chat-view" id="workspace-chat-view" role={hasTabs ? 'tabpanel' : undefined} aria-labelledby={hasTabs ? 'workspace-chat-tab' : undefined} hidden={state.active !== null}>{children}</div>
     {state.files.map((file, index) => <div className="workspace-file-view" id={`workspace-file-view-${index}`} role="tabpanel" aria-labelledby={`workspace-file-tab-${index}`} hidden={state.active !== file.path} key={file.path}>
-      <WorkspaceFileView api={api} workspaceHash={workspaceHash} officeSessionName={officeSessionName} file={file} revision={revision + (fileRevisions.get(file.path) || 0)} active={state.active === file.path} />
+      <WorkspaceFileView api={api} workspaceHash={workspaceHash} officeSessionName={officeSessionName} file={file} revision={revision + (fileRevisions.get(file.path) || 0)} active={state.active === file.path} notify={notify} onOpen={onOpen} />
     </div>)}
     {state.agents.map((agent, index) => {
       const key = subAgentTabKey(agent.subSessionId);
@@ -68,12 +72,13 @@ export default function WorkspaceTabs({ api, workspaceHash, officeSessionName, s
 }
 
 type FileData = { content?: string | null; exists?: boolean; message?: string; diff?: string };
-function WorkspaceFileView({ api, workspaceHash, officeSessionName, file, revision, active }: { api: LoopraClient; workspaceHash: string; officeSessionName?: string; file: WorkspaceFile; revision: number; active: boolean }) {
+function WorkspaceFileView({ api, workspaceHash, officeSessionName, file, revision, active, notify, onOpen }: { api: LoopraClient; workspaceHash: string; officeSessionName?: string; file: WorkspaceFile; revision: number; active: boolean; notify: (message: string) => void; onOpen: (file: WorkspaceFile) => void }) {
   const officeFile = officeSessionName ? `/sessions/${encodeURIComponent(officeSessionName)}/office-file?${query({ workspaceHash, path: file.path })}` : undefined;
   const mediaKind = officeFile ? undefined : mediaKindFromSource(file.path);
   const [state, setState] = useState<{ data?: FileData; loading: boolean; error: string }>({ loading: true, error: '' });
   const [reload, setReload] = useState(0);
   const [gitDiff, setGitDiff] = useState<string>();
+  const [viewMode, setViewMode] = useState<'preview' | 'source'>('preview');
   const loadedKey = useRef('');
   useEffect(() => {
     if (mediaKind) return;
@@ -123,12 +128,49 @@ function WorkspaceFileView({ api, workspaceHash, officeSessionName, file, revisi
   const data = state.data;
   const deletedFile = !data?.exists && /^@@ -\d+(?:,\d+)? \+0,0 @@/m.test(gitDiff || '');
   const content = data?.exists && typeof data.content === 'string' ? data.content : deletedFile ? '' : null;
+  const markdownFile = isMarkdownFile(file.path);
+  const markdownPreview = markdownFile && content !== null && viewMode === 'preview';
   return <>
     <header className="workspace-file-toolbar"><span className="workspace-file-path" title={file.path}>{file.path}</span>
-      {officeFile && data?.exists && <div className="workspace-file-actions"><a href={api.assetUrl(`${officeFile}&download=1`)} download referrerPolicy="no-referrer"><Download size={13} aria-hidden="true" />下载</a></div>}
+      {(markdownFile && content !== null) || (officeFile && data?.exists) ? <div className="workspace-file-actions">
+        {markdownFile && content !== null && <div className="workspace-view-modes" role="group" aria-label="Markdown 显示方式">
+          <button type="button" aria-pressed={viewMode === 'preview'} onClick={() => setViewMode('preview')}>预览</button>
+          <button type="button" aria-pressed={viewMode === 'source'} onClick={() => setViewMode('source')}>源码</button>
+        </div>}
+        {officeFile && data?.exists && <a href={api.assetUrl(`${officeFile}&download=1`)} download referrerPolicy="no-referrer"><Download size={13} aria-hidden="true" />下载</a>}
+      </div> : null}
     </header>
-    <div className="workspace-file-body is-code">
-      {state.error ? <p className="settings-error" role="alert">{state.error}<button type="button" onClick={() => setReload(value => value + 1)}>重试</button></p> : state.loading && !data ? <p className="panel-empty" role="status">正在读取文件…</p> : content !== null ? <CodeViewer path={file.path} content={content} gitDiff={gitDiff} active={active} /> : <p className="panel-empty">{officeFile ? '下载文件后查看' : data?.message || '当前项目中未找到此文件，可能已移动或删除。'}</p>}
+    <div className={`workspace-file-body ${markdownPreview ? 'is-markdown' : 'is-code'}`}>
+      {state.error ? <p className="settings-error" role="alert">{state.error}<button type="button" onClick={() => setReload(value => value + 1)}>重试</button></p> : state.loading && !data ? <p className="panel-empty" role="status">正在读取文件…</p> : content !== null ? markdownPreview ? <MarkdownDocument api={api} workspaceHash={workspaceHash} sessionName={file.environment || ''} path={file.path} content={content} notify={notify} onOpen={onOpen} /> : <CodeViewer path={file.path} content={content} gitDiff={gitDiff} active={active} /> : <p className="panel-empty">{officeFile ? '下载文件后查看' : data?.message || '当前项目中未找到此文件，可能已移动或删除。'}</p>}
     </div>
   </>;
+}
+
+function isMarkdownFile(path: string): boolean {
+  return /\.(?:md|markdown)$/i.test(path);
+}
+
+/** Markdown documents resolve relative links and assets beside the document. */
+function resolveDocumentPath(documentPath: string, target: string): string {
+  const source = target.replace(/\\/g, '/');
+  if (/^(?:\/)?[A-Za-z]:\//.test(source)) return source.replace(/^\/(?=[A-Za-z]:\/)/, '');
+  if (source.startsWith('/')) return source;
+  const parts = documentPath.replace(/\\/g, '/').split('/').slice(0, -1);
+  for (const part of source.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') parts.pop();
+    else parts.push(part);
+  }
+  return parts.join('/');
+}
+
+function MarkdownDocument({ api, workspaceHash, sessionName, path, content, notify, onOpen }: {
+  api: LoopraClient; workspaceHash: string; sessionName: string; path: string; content: string;
+  notify: (message: string) => void; onOpen: (file: WorkspaceFile) => void;
+}) {
+  const resolvePath = useCallback((target: string) => resolveDocumentPath(path, target), [path]);
+  const imageSource = useCallback((target: string) => api.assetUrl(`/files/image?${new URLSearchParams({ path: resolvePath(target), workspaceHash, sessionName })}`), [api, workspaceHash, sessionName, resolvePath]);
+  const mediaSource = useCallback((target: string) => api.assetUrl(`/files/media?${new URLSearchParams({ path: resolvePath(target), workspaceHash, sessionName })}`), [api, workspaceHash, sessionName, resolvePath]);
+  const openLinkedFile = useCallback((target: string) => onOpen({ path: resolvePath(target), mode: 'content' }), [onOpen, resolvePath]);
+  return <ImageSourceProvider value={imageSource}><MediaSourceProvider value={mediaSource}><ImagePreviewProvider><div className="workspace-markdown-preview loopra-conversation"><Markdown text={content} notify={notify} onOpenFile={openLinkedFile} /></div></ImagePreviewProvider></MediaSourceProvider></ImageSourceProvider>;
 }

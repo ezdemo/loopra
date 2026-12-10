@@ -29,8 +29,15 @@ const { createElement } = await import(${JSON.stringify(import.meta.resolve('rea
 export default ({ subSessionId, label }) => createElement('div', { className: 'subagent-view-stub' }, label + ':' + subSessionId);
 `);
 const mediaUrl = await compile('../src/markdown-media.ts');
-const xgPlayerStub = dataUrl(`const { createElement } = await import(${JSON.stringify(import.meta.resolve('react'))});\nexport const downloadMedia = () => {};\nexport default ({ src, kind }) => createElement('div', { className: 'xg-player-stub', 'data-src': src, 'data-kind': kind });`);
-const { default: WorkspaceTabs } = await import(await compile('../src/components/WorkspaceTabs.tsx', { './RemoteControls': controls, './CodeViewer': codeViewerStub, './SubAgentView': subAgentView, './XgMediaPlayer': xgPlayerStub, '../markdown-media': mediaUrl, '../workspace-tabs': modelUrl, '../workspace-events': events }));
+const xgPlayerStub = dataUrl(`const { createElement } = await import(${JSON.stringify(import.meta.resolve('react'))});
+export const downloadMedia = () => {};
+export default ({ src, kind }) => createElement('div', { className: 'xg-player-stub', 'data-src': src, 'data-kind': kind });`);
+const markdownStub = dataUrl(`const { createElement } = await import(${JSON.stringify(import.meta.resolve('react'))});
+export default ({ text }) => createElement('div', { className: 'markdown-preview-stub' }, text);`);
+const contextProviderStub = dataUrl(`export const ImageSourceProvider = ({ children }) => children;`);
+const imagePreviewStub = dataUrl(`export const ImagePreviewProvider = ({ children }) => children;`);
+const mediaProviderStub = dataUrl(`export const MediaSourceProvider = ({ children }) => children;`);
+const { default: WorkspaceTabs } = await import(await compile('../src/components/WorkspaceTabs.tsx', { './RemoteControls': controls, './CodeViewer': codeViewerStub, './SubAgentView': subAgentView, './XgMediaPlayer': xgPlayerStub, './Markdown': markdownStub, './ChatImage': contextProviderStub, './ImagePreview': imagePreviewStub, './MediaPreview': mediaProviderStub, '../markdown-media': mediaUrl, '../workspace-tabs': modelUrl, '../workspace-events': events }));
 const click = async element => act(async () => element.click());
 const tab = name => [...document.querySelectorAll('.workspace-tabs [role="tab"]')].find(element => element.textContent === name);
 
@@ -79,15 +86,31 @@ test('only the conversation has no tab bar; opening and closing the last file re
   try {
     assert.equal(document.querySelector('.workspace-tabs'), null);
     const draft = document.querySelector('textarea'); draft.value = 'unsent draft';
-    await view.open({ path: 'README.md', mode: 'content' });
+    await view.open({ path: 'README.txt', mode: 'content' });
     assert.equal(tab('会话').getAttribute('aria-selected'), 'false');
     assert.equal(document.querySelector('.workspace-chat-view').hidden, true);
-    assert.match(document.querySelector('.workspace-code-editor').textContent, /content README.md/);
-    await click(document.querySelector('[aria-label="关闭 README.md"]'));
+    assert.match(document.querySelector('.workspace-code-editor').textContent, /content README.txt/);
+    await click(document.querySelector('[aria-label="关闭 README.txt"]'));
     assert.equal(document.querySelector('.workspace-tabs'), null);
     assert.equal(document.querySelector('.workspace-chat-view').hidden, false);
     assert.equal(document.querySelector('textarea'), draft);
     assert.equal(draft.value, 'unsent draft');
+  } finally { await view.close(); }
+});
+
+test('markdown files open the rendered preview by default and can switch to source', async () => {
+  const view = await mount();
+  try {
+    await view.open({ path: 'docs/guide.md', mode: 'content' });
+    assert.equal(document.querySelector('.workspace-code-editor'), null);
+    assert.match(document.querySelector('.markdown-preview-stub').textContent, /content docs\/guide.md/);
+    assert.equal(document.querySelector('[aria-pressed="true"]').textContent, '预览');
+    await click([...document.querySelectorAll('.workspace-view-modes button')].find(button => button.textContent === '源码'));
+    assert.match(document.querySelector('.workspace-code-editor').textContent, /content docs\/guide.md/);
+    assert.equal(document.querySelector('.markdown-preview-stub'), null);
+    await click([...document.querySelectorAll('.workspace-view-modes button')].find(button => button.textContent === '预览'));
+    assert.equal(document.querySelector('.workspace-code-editor'), null);
+    assert.ok(document.querySelector('.markdown-preview-stub'));
   } finally { await view.close(); }
 });
 
@@ -121,16 +144,16 @@ test('reopening a file selects its existing tab and preserves mounted file and c
 test('file, Git and historical change links share the original file with inline Git changes', async () => {
   const view = await mount();
   try {
-    await view.open({ path: 'a.md', mode: 'diff', diff: '@@ -1 +1 @@\n-old saved\n+new saved' });
+    await view.open({ path: 'a.txt', mode: 'diff', diff: '@@ -1 +1 @@\n-old saved\n+new saved' });
     const editor = document.querySelector('.workspace-code-editor');
-    assert.match(editor.textContent, /content a.md/);
+    assert.match(editor.textContent, /content a.txt/);
     assert.match(editor.getAttribute('data-git-diff'), /old live/);
     assert.equal(document.querySelector('.unified-diff'), null);
     assert.equal(document.querySelector('.workspace-view-modes'), null);
     assert.equal(document.querySelectorAll('.workspace-file-toolbar button').length, 0);
     assert.equal(document.querySelector('.workspace-file-tab small'), null);
-    await view.open({ path: 'a.md', mode: 'content' });
-    await view.open({ path: 'a.md', mode: 'diff' });
+    await view.open({ path: 'a.txt', mode: 'content' });
+    await view.open({ path: 'a.txt', mode: 'diff' });
     assert.equal(document.querySelector('.workspace-code-editor'), editor);
     assert.match(editor.getAttribute('data-git-diff'), /old live/);
     assert.equal(document.querySelectorAll('.workspace-file-tab').length, 1);
@@ -217,10 +240,10 @@ test('files remain readable when Git is unavailable', async () => {
 test('file read failures can retry and the conversation draft stays mounted', async () => {
   const view = await mount({ failRead: true });
   try {
-    await view.open({ path: 'a.md', mode: 'content' });
+    await view.open({ path: 'a.txt', mode: 'content' });
     assert.match(document.querySelector('[role="alert"]').textContent, /读取失败/);
     await click(document.querySelector('[role="alert"] button'));
-    assert.match(document.querySelector('.workspace-code-editor').textContent, /content a.md/);
+    assert.match(document.querySelector('.workspace-code-editor').textContent, /content a.txt/);
     await click(tab('会话'));
     assert.equal(document.querySelector('.workspace-chat-view').hidden, false);
     assert.equal(document.querySelector('textarea').value, 'draft');
