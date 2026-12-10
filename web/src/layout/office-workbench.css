@@ -17,40 +17,44 @@
 .office-workbench .backend-error { z-index: 2; }
 
 .office-home-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; }
-.office-home-scroll > .welcome-shell { padding-block: 1.5rem; }
-.office-workbench .welcome-logo { margin-bottom: 1rem; }
+.office-home-scroll > .welcome-shell { padding-block: 1.25rem 2rem; }
+.office-workbench .welcome-logo { font-size: 2.625rem; margin-bottom: 1.375rem; }
 .office-workbench .welcome-switchers { justify-content: center; margin: 0; }
 .office-home-panel {
-  --office-prompt-row-height: 2.25rem;
-  --office-prompt-footer-height: 1.5rem;
-  --office-prompt-footer-gap: .625rem;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  /* Reserve space for four prompts and the paging button on every page. */
-  grid-template-rows: 3rem calc(4 * var(--office-prompt-row-height) + var(--office-prompt-footer-height) + var(--office-prompt-footer-gap));
-  gap: .625rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
   width: 100%;
   min-width: 0;
 }
+.office-home-panel .office-care-banner {
+  margin-bottom: 0;
+  padding: .625rem .75rem .625rem .875rem;
+  border-color: color-mix(in srgb, var(--blue) 18%, var(--line));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--blue) 7%, var(--surface)), var(--soft));
+  box-shadow: inset .1875rem 0 0 color-mix(in srgb, var(--blue) 68%, var(--accent));
+}
 .office-home-experts { display: flex; align-items: center; justify-content: center; min-width: 0; }
-.office-home-prompts { min-width: 0; overflow: auto; }
+.office-home-prompts { min-width: 0; }
+.office-workbench .office-home-composer { width: 100%; margin: 1rem 0 0; }
 
 .office-expert-picker { display: flex; align-items: center; gap: .5rem; width: 100%; min-width: 0; }
 .office-expert-viewport { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .office-expert-viewport::-webkit-scrollbar { display: none; }
 [data-motion="on"] .office-expert-viewport { scroll-behavior: smooth; }
-.office-expert-options { display: flex; justify-content: center; gap: .5rem; width: max-content; min-width: 100%; padding: .25rem 1.25rem; }
+.office-expert-options { display: flex; justify-content: center; gap: .4375rem; width: max-content; min-width: 100%; padding: .125rem 1.25rem; }
 .office-expert-option, .office-expert-scroll {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  min-height: 2.5rem;
+  min-height: 2.375rem;
   gap: .5rem;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 82%, var(--soft));
   color: var(--secondary);
+  box-shadow: 0 .0625rem .125rem rgb(0 0 0 / .035);
 }
 .office-expert-option { --office-expert-image-size: 1.25rem; padding: 0 .875rem; font-size: .875rem; font-weight: 500; overflow: visible; }
 .office-expert-option > .persona-icon { flex: none; }
@@ -70,57 +74,81 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.office-expert-scroll { width: 2.25rem; min-height: 2.25rem; }
+.office-expert-scroll { width: 2.25rem; min-height: 2.25rem; box-shadow: none; }
 .office-expert-scroll:disabled { opacity: .4; cursor: default; }
 .office-expert-option:hover, .office-expert-scroll:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); color: var(--text); }
-.office-expert-option[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--surface); }
+.office-expert-option[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--blue) 46%, var(--line));
+  background: color-mix(in srgb, var(--blue) 10%, var(--surface));
+  color: color-mix(in srgb, var(--blue) 82%, var(--text));
+  box-shadow: 0 .25rem .75rem color-mix(in srgb, var(--blue) 10%, transparent);
+}
 .office-expert-option:focus-visible, .office-expert-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .office-expert-loading { display: flex; justify-content: center; gap: .5rem; width: 100%; padding: .25rem; }
 .office-expert-loading .loading-skeleton { width: min(7rem, 24%); height: 2.5rem; border-radius: 999px; }
 .office-expert-empty { margin: .5rem 0; font-size: .875rem; color: var(--muted); }
 
-.office-prompts { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100%; }
-.office-prompts ul { display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); padding: 0; margin: 0; list-style: none; }
-.office-prompts li { border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent); }
+.office-prompts { display: flex; flex-direction: column; gap: .625rem; }
+.office-prompts ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; padding: 0; margin: 0; list-style: none; }
+.office-prompts li { min-width: 0; }
 .office-prompt {
   display: grid;
-  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
-  align-content: center;
-  align-items: center;
-  gap: .75rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: .75rem;
+  row-gap: .375rem;
+  align-items: start;
   width: 100%;
   height: 100%;
-  padding: 0 .5rem;
-  border-radius: .375rem;
+  min-height: 4.875rem;
+  padding: .8125rem .875rem .75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 .0625rem .125rem rgb(0 0 0 / .035);
   text-align: start;
   font-size: .875rem;
   line-height: 1.35;
   color: var(--secondary);
 }
-.office-prompt strong { color: var(--text); font-weight: 600; }
-.office-prompt > :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.office-prompt > svg { color: var(--muted); }
+.office-prompt strong { color: var(--text); font-size: .8125rem; font-weight: 600; }
+.office-prompt > span {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: .8125rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.office-prompt > svg { grid-column: 2; grid-row: 1; margin-top: .0625rem; color: var(--muted); }
 @media (hover: hover) {
   .office-prompt > svg { opacity: 0; }
   .office-prompt:is(:hover, :focus-visible) > svg { opacity: 1; }
 }
-button.office-prompt:hover, .office-prompt-more:hover { background: var(--hover); color: var(--text); }
-.office-prompt:focus-visible, .office-prompt-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+button.office-prompt:hover {
+  border-color: color-mix(in srgb, var(--blue) 28%, var(--line));
+  background: color-mix(in srgb, var(--blue) 3%, var(--surface));
+  color: var(--text);
+  box-shadow: 0 .375rem 1rem rgb(0 0 0 / .045);
+}
+.office-prompt:focus-visible, .office-prompt-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .office-prompt-more {
   display: flex;
   align-items: center;
   gap: .375rem;
   justify-content: center;
-  min-height: var(--office-prompt-footer-height);
-  padding: 0 .5rem;
-  border-radius: .375rem;
+  align-self: flex-end;
+  min-height: 1.75rem;
+  padding: 0 .625rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
   font-size: .8125rem;
   color: var(--muted);
 }
-.office-prompts > .office-prompt-more {
-  justify-self: start;
-  margin-block-start: var(--office-prompt-footer-gap);
-}
+.office-prompt-more:hover { border-color: var(--line-strong); background: var(--hover); color: var(--text); }
 .office-prompt-skeleton > :first-child { width: min(100%, 5rem); }
 .office-prompt-skeleton > :last-child { width: min(75%, 23rem); }
 .office-prompt-state {
@@ -143,10 +171,9 @@ button.office-prompt:hover, .office-prompt-more:hover { background: var(--hover)
 .office-prompt-state p { margin: 0; }
 
 @container main-pane (max-width: 32rem) {
-  .office-home-panel { --office-prompt-row-height: 2.75rem; }
-  .office-prompt { grid-template-columns: minmax(0, 1fr) auto; column-gap: .5rem; row-gap: .125rem; }
-  .office-prompt > :nth-child(2) { grid-row: 2; }
-  .office-prompt > svg { grid-column: 2; grid-row: 1 / span 2; }
+  .office-home-panel { gap: .75rem; }
+  .office-prompts ul { grid-template-columns: minmax(0, 1fr); }
+  .office-prompt { min-height: 0; }
 }
 
 .office-projects-label { margin-bottom: .125rem; }
