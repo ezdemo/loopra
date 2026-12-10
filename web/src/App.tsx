@@ -2,7 +2,7 @@ import { SessionImageSourceProvider } from './components/ChatImage';
 import { MediaPreviewProvider, SessionMediaSourceProvider } from './components/MediaPreview';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Spinner } from '@nextui-org/react';
+import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@nextui-org/react';
 import { Check } from 'lucide-react';
 import { applyDocumentAccent, applyDocumentTheme, bootTheme, documentThemeIsDark } from './document-theme';
 import { getSessionMessages, useLocalState } from './lib';
@@ -97,10 +97,12 @@ type ClientSettingsLoad = { key: string; status: 'loading' | 'ready' | 'error'; 
 function StartupLoading({ error, onRetry }: { error: string; onRetry: () => void }) {
   const { t } = useTranslation();
   return <main className="app-startup">
-    <div className="app-startup-brand"><LoopraMark /><span>Loopra</span></div>
-    {error
-      ? <div className="app-startup-error" role="alert"><span>{error}</span><Button size="sm" variant="flat" onPress={onRetry}>{t('common.retry')}</Button></div>
-      : <div className="app-startup-status" role="status" aria-live="polite" aria-atomic="true"><Spinner size="sm" color="primary" aria-label={t('common.loading')} /><span>{t('app.startupLoading')}</span></div>}
+    <div className="app-startup-center">
+      <div className="app-startup-brand"><span className="app-startup-mark"><LoopraMark /></span><span>Loopra</span></div>
+      {error
+        ? <div className="app-startup-error" role="alert"><span>{error}</span><Button size="sm" variant="flat" onPress={onRetry}>{t('common.retry')}</Button></div>
+        : <div className="app-startup-status" role="status" aria-live="polite" aria-atomic="true"><span>{t('app.startupLoading')}</span><span className="app-startup-bar" aria-hidden="true"><i /></span></div>}
+    </div>
   </main>;
 }
 

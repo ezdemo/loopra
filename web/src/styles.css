@@ -69,12 +69,23 @@ svg { flex-shrink: 0; }
 
 .desktop-app { isolation: isolate; height: 100dvh; width: 100%; display: flex; flex-direction: column; overflow: hidden; background: var(--surface); color: var(--text); font-size: .875rem; line-height: 1.5; }
 
-.app-startup { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; padding: 2rem; text-align: center; -webkit-app-region: drag; --app-region: drag; }
+/* Startup gate: one centered brand block on a soft accent glow. The logo draws
+   itself in (the SVG carries that), the label fades up after it, and a thin
+   indeterminate bar carries the "working" signal without a spinner. */
+.app-startup { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2rem; text-align: center; overflow: hidden; -webkit-app-region: drag; --app-region: drag; }
+.app-startup::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(42rem 26rem at 50% 42%, color-mix(in srgb, var(--blue) 10%, transparent), transparent 72%); }
 .app-startup button { -webkit-app-region: no-drag; --app-region: no-drag; }
-.app-startup-brand { display: flex; align-items: center; gap: .625rem; font-size: 1.75rem; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; user-select: none; }
-.app-startup-brand .loopra-mark { width: 2rem; height: 2rem; }
-.app-startup-status, .app-startup-error { display: flex; align-items: center; justify-content: center; gap: .625rem; max-width: 30rem; color: var(--secondary); font-size: .8125rem; overflow-wrap: anywhere; }
+.app-startup-center { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1.75rem; animation: app-startup-rise .5s cubic-bezier(.22, 1, .36, 1) both; }
+.app-startup-brand { display: flex; align-items: center; gap: .875rem; font-size: 2.125rem; font-weight: 600; line-height: 1.2; letter-spacing: -.025em; user-select: none; }
+.app-startup-mark { display: inline-flex; filter: drop-shadow(0 .5rem 1rem color-mix(in srgb, var(--blue) 22%, transparent)); }
+.app-startup-brand .loopra-mark { width: 2.75rem; height: 2.75rem; }
+.app-startup-status, .app-startup-error { display: flex; align-items: center; justify-content: center; max-width: 30rem; color: var(--secondary); font-size: .8125rem; overflow-wrap: anywhere; }
+.app-startup-status { flex-direction: column; gap: .875rem; }
 .app-startup-error { flex-direction: column; gap: .75rem; }
+.app-startup-bar { position: relative; width: 11rem; height: .1875rem; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; }
+.app-startup-bar > i { position: absolute; inset: 0 auto 0 0; width: 38%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--blue) 55%, transparent), var(--blue)); animation: app-startup-slide 1.5s cubic-bezier(.4, 0, .2, 1) infinite; }
+@keyframes app-startup-rise { from { opacity: 0; transform: translateY(.5rem); } to { opacity: 1; transform: none; } }
+@keyframes app-startup-slide { from { transform: translateX(-105%); } to { transform: translateX(270%); } }
 
 .app-body { position: relative; flex: 1; display: flex; min-height: 0; }
 
