@@ -133,9 +133,13 @@ func TestOfficeSessionFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := toolNames(turn.registry)
-	for _, toolName := range []string{"read", "rg", "read_image", "write", "edit"} {
+	baseline, err := ctrl.projectRuntime(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for toolName := range toolNames(baseline.registry) {
 		if !names[toolName] {
-			t.Fatalf("office session missing %s; tools = %v", toolName, names)
+			t.Fatalf("office session missing project tool %s; tools = %v", toolName, names)
 		}
 	}
 	filesURL := "/api/sessions/" + name + "/office-files" + query

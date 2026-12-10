@@ -300,7 +300,7 @@ GET `/sources`；GET `/search`（keyword* 空格 AND）；POST `/sources`（`{do
 行为：
 
 - 办公预置专家由程序提供，条目额外包含 `officePreset`，ID 为 `agent_office_<officePreset>`。定义不写入 `agents.json`，PUT 和 DELETE 返回 403。复制时用 POST 创建普通智能体。
-- `POST /api/agent-engines/prepare` 传 `office: true` 为未绑定项目的专家分配办公会话 ID。该请求使用原生引擎，且不传 `sessionName`。准备结果及之后的 `GET /api/sessions` 列表以 `office: true` 标记此类会话。历史、流式聊天和会话动作仍使用专家的 `workspaceHash` 与会话的 `sessionName`。办公会话轮次以会话目录为根注册 `read`、`rg`、`read_image`、`write`、`edit` 与 shell 工具；普通未绑定纯聊天仍不注册文件工具。
+- `POST /api/agent-engines/prepare` 传 `office: true` 为未绑定项目的专家分配办公会话 ID。该请求使用原生引擎，且不传 `sessionName`。准备结果及之后的 `GET /api/sessions` 列表以 `office: true` 标记此类会话。历史、流式聊天和会话动作仍使用专家的 `workspaceHash` 与会话的 `sessionName`。办公会话轮次以会话目录为工作区注册完整项目工具表（文件、shell、子代理、待办、技能、连接器与定时任务等工具）；普通未绑定纯聊天仍不注册文件工具。
 - `POST /api/sessions/{name}/office-attachments?workspaceHash=…&name=…` 接收原始文件的二进制请求体，单次最多 30 MiB，返回该文件在会话目录中的相对 `path`。相同会话、文件名和内容的重试复用已有原件。`POST /api/sessions/{name}/office-folder?workspaceHash=…` 在运行 Loopra 的电脑上打开已创建的会话目录。
 - `GET /api/sessions/{name}/office-files?workspaceHash=…` 列出当前办公会话的文件和目录。传 `path` 可展开目录，传 `query` 按文件名和相对路径筛选。用 `GET /api/sessions/{name}/office-file?workspaceHash=…&path=…` 预览 1 MiB 内的 UTF-8 文本，或追加 `download=1` 下载原文件。下载支持浏览器使用访问密钥参数 `rk`。文件接口仅接受会话目录相对路径，内部记录和符号链接不可浏览。
 - 未绑定（`projectHash=""`）：使用聊天作用域工具和全局记忆，无文件/Git/关联项目，工作目录为 `~/.loopra/chat-workspace`。提供非空的连接器允许列表后，可按会话开关使用清单内的服务。
