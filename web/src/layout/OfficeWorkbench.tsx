@@ -1,11 +1,13 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, CornerDownLeft, FileText, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CornerDownLeft, FileText, RefreshCw, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@nextui-org/react';
 import { PersonaIcon } from '../components/AgentIcon';
 import { LoadingSkeleton } from '../components/ui';
 import { officeExpertName } from '../custom-agents';
 import { useRemote } from '../components/RemoteControls';
 import type { CustomAgent, LoopraClient, OfficePrompt } from '../backend';
+import { diaryPaths, type DiaryOverview } from '../office-diary';
 import WelcomeShell from './WelcomeShell';
 import './office-workbench.css';
 
@@ -107,7 +109,7 @@ function OfficePromptList({ prompts, onPrompt }: { prompts: OfficePrompt[]; onPr
   </section>;
 }
 
-export function OfficeHome({ api, connected, selected, experts, loading, promptsRevision = 0, onSelect, onPrompt, children }: {
+export function OfficeHome({ api, connected, selected, experts, loading, promptsRevision = 0, onSelect, onPrompt, onOpenDiary, children }: {
   api: LoopraClient;
   connected: boolean;
   selected?: CustomAgent;
@@ -116,14 +118,35 @@ export function OfficeHome({ api, connected, selected, experts, loading, prompts
   promptsRevision?: number;
   onSelect: (id: string) => void;
   onPrompt: (text: string) => void;
+  onOpenDiary?: () => void;
   children: ReactNode;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const english = i18n.language === 'en';
   const [revision, setRevision] = useState(0);
+  const [careRevision, setCareRevision] = useState(0);
   const { data, error } = useRemote<Record<string, OfficePrompt[]>>(api, connected ? '/office-prompts' : null, revision + promptsRevision);
+  const diaryOverview = useRemote<DiaryOverview>(api, connected ? diaryPaths.overview : null, careRevision, true);
+  const careItem = diaryOverview.data?.recentCare?.[0];
   const prompts = selected && data?.[selected.id];
   const promptsLoading = loading || (connected && data === undefined && !error);
   const panel = <div className="office-home-panel">
+    {careItem && <div className="office-care-banner" role="region" aria-label={t('office.diary')}>
+      <div className="office-care-banner-text">
+        <strong>{careItem.title}</strong>
+        <span>{careItem.message}</span>
+      </div>
+      <div className="office-care-banner-actions">
+        {careItem.suggestedPrompt && <Button size="sm" variant="flat" onPress={() => {
+          void api.request(diaryPaths.care(careItem.id), 'PUT', { status: 'acted' }).then(() => setCareRevision(v => v + 1));
+          onPrompt(careItem.suggestedPrompt);
+        }}>{english ? 'Chat' : '去聊聊'}</Button>}
+        {onOpenDiary && <Button size="sm" variant="light" onPress={onOpenDiary}>{t('office.diary')}</Button>}
+        <Button isIconOnly size="sm" variant="light" aria-label={english ? 'Dismiss' : '忽略'} onPress={() => {
+          void api.request(diaryPaths.care(careItem.id), 'PUT', { status: 'dismissed' }).then(() => setCareRevision(v => v + 1));
+        }}><X size=".875rem" /></Button>
+      </div>
+    </div>}
     <div className="office-home-experts">
       {loading ? <div className="office-expert-loading" role="status" aria-label={t('office.loadingExperts')}>
         <LoadingSkeleton /><LoadingSkeleton /><LoadingSkeleton />

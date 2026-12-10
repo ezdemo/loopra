@@ -49,6 +49,7 @@ export const MessageCirclePlus = Icon;
 export const Plus = Icon;
 export const RefreshCw = Icon;
 export const UsersRound = Icon;
+export const X = Icon;
 `);
 const motionStub = dataUrl(`
 const { createElement } = await import(${JSON.stringify(reactUrl)});
@@ -85,6 +86,7 @@ const { OfficeHome } = await import(await sourceUrl('layout/OfficeWorkbench.tsx'
   ...homeDependencies,
   '@nextui-org/react': nextUIStub,
   '../components/RemoteControls': await sourceUrl('components/RemoteControls.tsx', { '@nextui-org/react': nextUIStub }),
+  '../office-diary': await sourceUrl('office-diary.ts'),
   './office-workbench.css': dataUrl(''),
   '../custom-agents': dataUrl('export const officeExpertName = agent => agent.name;'),
 }));

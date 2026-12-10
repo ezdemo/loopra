@@ -219,7 +219,7 @@ test('new conversation discards an earlier prepared draft after session settings
     lastScrollTop: { current: 10 }, setTimeout: () => {}, setAgentDraftRevision: () => {},
   });
   for (const name of ['selectMainTab', 'setActiveId', 'setWorkspace', 'setChanges', 'setDraft', 'setHistoryState',
-    'setComposerContext', 'setLiveSpeed', 'setMenu', 'setShowScrollBtn', 'setSkillsOpen', 'setSchedulesOpen', 'setBotsOpen', 'setPluginPage', 'setKnowledgeOpen']) env[name] = () => {};
+    'setComposerContext', 'setLiveSpeed', 'setMenu', 'setShowScrollBtn', 'setSkillsOpen', 'setSchedulesOpen', 'setBotsOpen', 'setPluginPage', 'setKnowledgeOpen', 'setDiaryOpen']) env[name] = () => {};
   env.setSettingsOpen = open => { settingsOpen = open; };
   env.setExpertsOpen = open => { expertsOpen = open; };
   env.closeSurface = callback('closeSurface', env);
@@ -274,7 +274,7 @@ test('switching workbench modes keeps settings open and restores the earlier ses
     updateOfficeMode: next => { env.officeMode = next; },
     setDraft: next => { env.draft = next; },
     setComposerContext: next => { env.composerContext = next; },
-    setShellOpen() {}, setTerminal() {},
+    setShellOpen() {}, setTerminal() {}, setDiaryOpen() {}, setExpertsOpen() {},
     selectSession: (id, _session, office, navigation) => actions.push([id, office, navigation]),
     newSession: (hash, office, navigation) => actions.push([hash, office, navigation]),
   };
