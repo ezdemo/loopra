@@ -211,17 +211,18 @@ function AlertQuote({ children }: { children?: ReactNode }) {
   return <div className={`markdown-alert markdown-alert-${type}`}>{stripped}</div>;
 }
 
-export default memo(function Markdown({ text, notify, onOpenFile, streaming = false }: { text: string; notify: (message: string) => void; onOpenFile?: (path: string) => void; streaming?: boolean }) {
+export default memo(function Markdown({ text, notify, onOpenFile, streaming = false, includeBareFileLinks = false }: { text: string; notify: (message: string) => void; onOpenFile?: (path: string) => void; streaming?: boolean; includeBareFileLinks?: boolean }) {
   const source = useMemo(() => normalizeAlertMarkdown(normalizeMathMarkdown(text)), [text]);
   // The reveal pass is appended only while the turn is live. Both arrays keep a
   // stable identity across deltas: a new plugin list per token would hand
   // react-markdown fresh props for no benefit.
   const rehypePlugins = useMemo<NonNullable<Options['rehypePlugins']>>(() => {
     const galleryPlugin: NonNullable<Options['rehypePlugins']>[number] = [rehypeImageGallery, { isMedia: (src: string) => Boolean(mediaKindFromSource(src)) }];
+    const fileLinksPlugin: NonNullable<Options['rehypePlugins']>[number] = [rehypeLocalFileLinks, { includeBareFileLinks }];
     return streaming
-      ? [rehypeRaw, rehypeLocalFileLinks, rehypeLocalImages, rehypeLocalMedia, [rehypeSanitize, markdownSchema], galleryPlugin, rehypeKatex, rehypeStreamReveal]
-      : [rehypeRaw, rehypeLocalFileLinks, rehypeLocalImages, rehypeLocalMedia, [rehypeSanitize, markdownSchema], galleryPlugin, rehypeKatex];
-  }, [streaming]);
+      ? [rehypeRaw, fileLinksPlugin, rehypeLocalImages, rehypeLocalMedia, [rehypeSanitize, markdownSchema], galleryPlugin, rehypeKatex, rehypeStreamReveal]
+      : [rehypeRaw, fileLinksPlugin, rehypeLocalImages, rehypeLocalMedia, [rehypeSanitize, markdownSchema], galleryPlugin, rehypeKatex];
+  }, [streaming, includeBareFileLinks]);
   const remarkPlugins = useMemo<NonNullable<Options['remarkPlugins']>>(() => [remarkGfm, remarkMath, remarkBreaks, remarkLocalImages], []);
   return <LinkPopoverProvider><NoticeContext.Provider value={notify}><OpenFileContext.Provider value={onOpenFile ?? null}><div className="block-content"><ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} urlTransform={urlTransform} components={components}>{source}</ReactMarkdown></div></OpenFileContext.Provider></NoticeContext.Provider></LinkPopoverProvider>;
 });
