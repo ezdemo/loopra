@@ -149,6 +149,7 @@ async function mount(rect, viewportHeight, clip, overrides = {}) {
 }
 
 const windowBounds = height => ({ top: 0, bottom: height });
+const horizontalRect = (left, right) => ({ left, right, width: right - left, top: 0, bottom: 0, height: 0, x: left, y: 0, toJSON() {} });
 
 test('office experts are directly selectable and show their own prompts without replacing the draft', async () => {
   const container = document.createElement('div');
@@ -195,6 +196,7 @@ test('office experts are directly selectable and show their own prompts without 
     assert.equal(writer.querySelector('.persona-icon-image')?.style.width, 'var(--office-expert-image-size, 1rem)');
     assert.equal(reviewer.querySelector('.persona-icon-image'), null);
     const pickerCss = await readFile(new URL('../src/layout/office-workbench.css', import.meta.url), 'utf8');
+    assert.match(ruleBody(pickerCss, '.office-expert-options'), /padding:\s*\.25rem\s+1\.25rem/);
     assert.match(ruleBody(pickerCss, '.office-expert-option[aria-pressed="true"]'), /--office-expert-image-size:\s*2\.375rem/);
     assert.match(ruleBody(pickerCss, '.office-expert-option[aria-pressed="true"] > .persona-icon-image'), /order:\s*2/);
     const promptButtons = () => [...container.querySelectorAll('button.office-prompt')];
@@ -228,6 +230,27 @@ test('office experts are directly selectable and show their own prompts without 
     assert.equal(container.querySelectorAll('.office-prompts').length, 1);
     assert.deepEqual(promptLabels(), ['Writing task 1', 'Writing task 2', 'Writing task 3', 'Writing task 4']);
   } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
+test('office expert scrolling includes the protruding image edge', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const experts = [{ id: 'writer', name: 'Writer', icon: 'data:image/webp;base64,AAAA' }];
+  const original = dom.window.Element.prototype.getBoundingClientRect;
+  dom.window.Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+    if (this.classList?.contains('office-expert-viewport')) return horizontalRect(0, 200);
+    if (this.classList?.contains('office-expert-option')) return horizontalRect(96, 196);
+    return original.call(this);
+  };
+  try {
+    await act(async () => root.render(createElement(OfficeHome, { experts, selected: experts[0], onSelect() {} })));
+    assert.equal(container.querySelector('.office-expert-viewport').scrollLeft, 4);
+  } finally {
+    dom.window.Element.prototype.getBoundingClientRect = original;
+    await act(async () => root.unmount());
+    container.remove();
+  }
 });
 
 test('office expert navigation buttons appear only when the options overflow', async () => {

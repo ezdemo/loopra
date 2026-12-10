@@ -12,6 +12,8 @@ import WelcomeShell from './WelcomeShell';
 import './office-workbench.css';
 
 
+const expertImageScrollAllowanceRem = .5;
+
 function OfficeExpertPicker({ selectedId, experts, onSelect }: {
   selectedId?: string;
   experts: CustomAgent[];
@@ -53,7 +55,11 @@ function OfficeExpertPicker({ selectedId, experts, onSelect }: {
     if (!track || !selected) return;
     const bounds = track.getBoundingClientRect();
     const button = selected.getBoundingClientRect();
-    if (button.right > bounds.right) track.scrollLeft += button.right - bounds.right;
+    const view = selected.ownerDocument.defaultView;
+    const rootFontSize = parseFloat(view?.getComputedStyle(selected.ownerDocument.documentElement).fontSize || '') || 16;
+    const imageAllowance = selected.querySelector('.persona-icon-image') ? rootFontSize * expertImageScrollAllowanceRem : 0;
+    const visualRight = button.right + imageAllowance;
+    if (visualRight > bounds.right) track.scrollLeft += visualRight - bounds.right;
     else if (button.left < bounds.left) track.scrollLeft += button.left - bounds.left;
   }, [selectedId, scroll.overflowing]);
 

@@ -39,7 +39,7 @@
 .office-expert-viewport { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .office-expert-viewport::-webkit-scrollbar { display: none; }
 [data-motion="on"] .office-expert-viewport { scroll-behavior: smooth; }
-.office-expert-options { display: flex; justify-content: center; gap: .5rem; width: max-content; min-width: 100%; padding: .25rem 1rem; }
+.office-expert-options { display: flex; justify-content: center; gap: .5rem; width: max-content; min-width: 100%; padding: .25rem 1.25rem; }
 .office-expert-option, .office-expert-scroll {
   display: inline-flex;
   flex: none;
