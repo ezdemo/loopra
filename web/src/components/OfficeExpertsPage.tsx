@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Input, Spinner } from '@nextui-org/react';
+import { Button, Input } from '@nextui-org/react';
 import { FolderOpen, LayoutGrid, List, Plus, RefreshCw, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { CustomAgent, LoopraClient } from '../backend';
@@ -110,7 +110,9 @@ export default function OfficeExpertsPage({ api, experts, loading, connected, er
             {filters.map(item => <button key={item} type="button" aria-pressed={filter === item}
               onClick={() => setFilter(item)}>{t(`office.${item}`)}</button>)}
           </div>
-          <span className="office-experts-count" role="status">{t('office.expertCount', { count: results.length })}</span>
+          <span className="office-experts-status" role="status">
+            {busy ? t(refreshing ? 'common.refreshing' : 'common.loading') : t('office.expertCount', { count: results.length })}
+          </span>
         </div>
         <div className="office-experts-toolbar-right">
           <Input className="office-experts-search" size="sm" variant="bordered" radius="md"
@@ -122,15 +124,16 @@ export default function OfficeExpertsPage({ api, experts, loading, connected, er
             {views.map(({ id, icon: Icon }) => <button key={id} type="button" aria-pressed={view === id}
               onClick={() => setView(id)}><Icon size=".875rem" aria-hidden="true" />{t(`office.${id}`)}</button>)}
           </div>
-          <IconButton label={t('common.refresh')} isDisabled={busy} onClick={() => void refresh()}><RefreshCw size="1rem" aria-hidden="true" /></IconButton>
+          <IconButton label={t('common.refresh')} isDisabled={busy} onClick={() => void refresh()}>
+            <RefreshCw size="1rem" className={busy ? 'motion-safe:animate-spin' : undefined} aria-hidden="true" />
+          </IconButton>
         </div>
       </div>
       {loadError && <div className="office-experts-error">
         <p role="alert" className="settings-error">{loadError}</p>
         <Button size="sm" variant="flat" isDisabled={busy} onPress={() => void refresh()}>{t('common.retry')}</Button>
       </div>}
-      {busy && <div className="office-experts-state" role="status"><Spinner size="sm" aria-label={t('office.loadingExperts')} /></div>}
-      {!busy && !loadError && !results.length && <p className="office-experts-state">
+      {!busy && !loadError && !results.length && <p className="office-experts-empty">
         {t(query || filter !== 'all' ? 'office.noExpertMatches' : 'office.noExperts')}
       </p>}
       {entries.length > 0 && (view === 'cards' ? <ul className="office-experts-grid">

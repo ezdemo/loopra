@@ -71,7 +71,8 @@
   min-width: 0;
 }
 
-.office-experts-count {
+.office-experts-status {
+  min-inline-size: 5rem;
   color: var(--muted);
   font-size: .75rem;
   white-space: nowrap;
@@ -161,7 +162,7 @@
   overflow-wrap: anywhere;
 }
 
-.office-experts-state {
+.office-experts-empty {
   display: grid;
   justify-items: center;
   align-content: center;
