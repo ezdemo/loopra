@@ -26,13 +26,13 @@ type ActivityRailProps = {
 
 /**
  * One button serves both modes so the column can animate between them: the
- * label is only hidden by CSS while collapsed, and the tooltip takes over as
- * the accessible name until the text is visible.
+ * label fades out when collapsed. In icon mode, aria-label names the
+ * button and the tooltip shows the label on hover or keyboard focus.
  */
 function RailItem({ labeled, label, icon, active = false, ariaCurrent, onClick, className = '' }: { labeled: boolean; label: string; icon: ReactNode; active?: boolean; ariaCurrent?: 'page'; onClick?: () => void; className?: string }) {
   return <Tooltip content={label} isDisabled={labeled} delay={600} closeDelay={0} classNames={{ content: 'app-tooltip' }}>
     <Button variant="light" radius="sm" className={`activity-item${active ? ' active' : ''}${className ? ` ${className}` : ''}`}
-      aria-label={labeled ? undefined : label} title={labeled ? undefined : label} aria-current={ariaCurrent}
+      aria-label={labeled ? undefined : label} aria-current={ariaCurrent}
       startContent={<span className="activity-item-icon">{icon}</span>} onPress={onClick}>
       <span className="activity-item-label">{label}</span>
     </Button>

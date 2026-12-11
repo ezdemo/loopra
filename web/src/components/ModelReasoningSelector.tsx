@@ -131,7 +131,7 @@ export default function ModelReasoningSelector(props: Props) {
     }}>
     <Tooltip content={title} classNames={{ content: 'model-name-tooltip' }} delay={600}>
       <Button ref={trigger} isDisabled={agentBusy} variant="light" className={`composer-model composer-model-reasoning ${props.open ? 'is-active' : ''}`}
-        title={title} aria-label={t('modelSelector.ariaLabel', { details: [agentEngineName, hasModel ? (fusionActive ? t('modelSelector.edgePrefix') : '') + modelName : '', hasReasoning ? reasoningName : ''].filter(Boolean).join(' · ') })}
+        aria-label={t('modelSelector.ariaLabel', { details: [agentEngineName, hasModel ? (fusionActive ? t('modelSelector.edgePrefix') : '') + modelName : '', hasReasoning ? reasoningName : ''].filter(Boolean).join(' · ') })}
         aria-haspopup="dialog" aria-expanded={props.open} aria-controls={props.open ? panelId : undefined} onPress={props.onOpenChange}>
         <AgentIcon agentId={props.agentId} />
         {hasModel && <span className="model-reasoning-name">{fusionActive ? t('modelSelector.edgePrefix') : ''}{modelName}</span>}
