@@ -239,7 +239,7 @@ test('new conversation discards an earlier prepared draft after session settings
     setWorkspace: (hash, office) => selected.push([hash, office]),
   });
   startConversation();
-  assert.deepEqual(selected, [['agent_office_general', true]]);
+  assert.deepEqual(selected, [['agent_office_writer', true]]);
   expertsOpen = true;
   startConversation('agent_office_writer');
   assert.equal(expertsOpen, false);
@@ -259,6 +259,38 @@ test('changing workbench mode persists through ui preferences', () => {
   assert.equal(env.savedMode, true);
   assert.equal(writes.length, 1);
   assert.equal(writes[0].officeMode, true);
+});
+
+test('office expert selection writes the newest choice to the service', async () => {
+  const writes = [];
+  const env = {
+    officeExpertsByID: new Map([['agent_office_general', {}], ['agent_office_writer', {}]]),
+    officeExpertSaves: { current: { server: '', queue: Promise.resolve(), saved: null, requested: null } },
+    api: { base: 'http://loopra.test', request: async (_path, _method, body) => { writes.push(body); } },
+  };
+  const persist = callback('persistOfficeExpert', env);
+  persist('__loopra_chat__');
+  persist('agent_office_general');
+  persist('agent_office_writer');
+  await settle();
+  assert.deepEqual(writes, [{ lastOfficeExpert: 'agent_office_writer' }]);
+});
+
+test('a new office chat keeps the selected expert instead of resetting to the default', () => {
+  const selections = [];
+  const env = {
+    server: 'http://loopra.test', officeMode: true,
+    workspace: 'agent_office_writer', defaultOfficeWorkspace: 'agent_office_general', codingWorkspaces: [],
+    closeSurface() {}, agentConfigRequest: { current: 0 }, setAgentDraftRevision: update => update(0),
+    preparedNewSession: { current: null }, storeNewAgentConfig() {}, selectMainTab() {},
+    narrow: false, setSidebar() {}, historyRequest: { current: null }, setHistoryState() {},
+    getModelCatalog: () => [], providers: [], defaultModel: '', setComposerOptions() {},
+    setActiveId() {}, setWorkspace: (hash, office) => selections.push([hash, office]), setDraft() {},
+    setComposerContext() {}, emptyContext: {}, userScrolledAway: { current: false }, lastScrollTop: { current: 0 },
+    setShowScrollBtn() {}, setTimeout: () => 0, textarea: { current: null },
+  };
+  callback('newSession', env)();
+  assert.deepEqual(selections, [['agent_office_writer', true]]);
 });
 
 test('switching workbench modes keeps settings open and restores the earlier session and draft', () => {

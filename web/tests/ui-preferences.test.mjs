@@ -74,6 +74,8 @@ test('the workbench loads and writes settings on the service', async () => {
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /api\.request<StoredUIPreferences>\('\/ui-preferences'/);
   assert.match(app, /api\.request\('\/ui-preferences', 'PUT', toStoredSettings/);
+  assert.match(app, /api\.request\('\/ui-preferences', 'PUT', \{ lastOfficeExpert: hash \}\)/);
+  assert.match(app, /saved\.lastOfficeExpert/);
   assert.match(app, /onPreferences=\{savePreferences\}/);
   assert.match(app, /onSave=\{saveProfile\}/);
 });

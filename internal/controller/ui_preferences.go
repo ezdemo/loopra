@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ezdemo/looprax/internal/repository"
+	"github.com/ezdemo/looprax/internal/service/customagent"
 )
 
 const uiPreferencesFile = "ui-preferences.json"
@@ -24,7 +25,8 @@ var uiPreferencesMu sync.Mutex
 // uiPreferences 是还没有单独接口的工作台设置。主题用 light、dark、system，
 // 语言用 zh、en。个人资料、宠物开关和工作模式缺省时不写出，便于区分
 // 「还没保存过」和「保存成空」。lastWorkspace 存上次打开的项目 hash，
-// 换浏览器或换设备后仍能回到同一个项目；persisted 只出现在响应里，表示文件是否已经写过。
+// lastOfficeExpert 存办公模式最近选择的专家；换浏览器或换设备后仍能回到同一个项目或专家。
+// persisted 只出现在响应里，表示文件是否已经写过。
 type uiPreferences struct {
 	Theme                 string                `json:"theme"`
 	AccentColor           string                `json:"accentColor"`
@@ -38,6 +40,7 @@ type uiPreferences struct {
 	PetEnabled            *bool                 `json:"petEnabled,omitempty"`
 	OfficeMode            *bool                 `json:"officeMode,omitempty"`
 	LastWorkspace         string                `json:"lastWorkspace,omitempty"`
+	LastOfficeExpert      string                `json:"lastOfficeExpert,omitempty"`
 	Profile               *uiProfile            `json:"profile,omitempty"`
 	OfficeSessionProjects officeSessionProjects `json:"officeSessionProjects,omitzero"`
 	Persisted             bool                  `json:"persisted"`
@@ -132,6 +135,10 @@ func loadUIPreferences(path string) (uiPreferences, bool) {
 		prefs.LastWorkspace = ""
 	}
 	prefs.LastWorkspace = strings.TrimSpace(prefs.LastWorkspace)
+	prefs.LastOfficeExpert = strings.TrimSpace(prefs.LastOfficeExpert)
+	if !validOfficeExpertRef(prefs.LastOfficeExpert) {
+		prefs.LastOfficeExpert = ""
+	}
 	prefs.OfficeSessionProjects = normalizeOfficeSessionProjects(prefs.OfficeSessionProjects)
 	prefs.Persisted = false
 	return prefs, true
@@ -264,6 +271,14 @@ func (p *uiPreferences) apply(patch map[string]json.RawMessage) error {
 		// 显式传空表示「忘掉上次的项目」；不传这个键则保留已存的值。
 		p.LastWorkspace = strings.TrimSpace(value)
 	}
+	if raw, ok := patch["lastOfficeExpert"]; ok {
+		var value string
+		if json.Unmarshal(raw, &value) != nil || !validOfficeExpertRef(value) {
+			return errors.New("无效的专家记录")
+		}
+		// 专家 id 同时是办公工作区 hash；显式传空表示回到默认专家。
+		p.LastOfficeExpert = strings.TrimSpace(value)
+	}
 
 	if raw, ok := patch["profile"]; ok {
 		var profile uiProfile
@@ -293,6 +308,11 @@ var workspaceRef = regexp.MustCompile(`^([0-9a-f]{12}|default|__loopra_chat__|ag
 func validWorkspaceRef(value string) bool {
 	value = strings.TrimSpace(value)
 	return value == "" || workspaceRef.MatchString(value)
+}
+
+func validOfficeExpertRef(value string) bool {
+	value = strings.TrimSpace(value)
+	return value == "" || customagent.IsID(value)
 }
 
 const (

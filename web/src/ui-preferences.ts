@@ -22,6 +22,8 @@ export type StoredUIPreferences = {
   profile?: { nickname: string; avatar: string; color: string };
   /** The project last opened on the service, so another browser resumes the same one. */
   lastWorkspace?: string;
+  /** The office expert last selected on the service. */
+  lastOfficeExpert?: string;
   officeSessionProjects?: OfficeSessionProjects;
   persisted?: boolean;
 };

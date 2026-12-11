@@ -120,7 +120,13 @@ export default function App({ startupPending = false, initialServer }: { startup
   const [officeMode, setOfficeMode] = useLocalState('office-mode', false);
   const officeModeRef = useRef(officeMode);
   officeModeRef.current = officeMode;
-  const [officeSelection, setOfficeSelection] = useState<{ server: string; hash: string }>();
+  const [officeSelection, setOfficeSelectionState] = useState<{ server: string; hash: string }>();
+  const officeSelectionRef = useRef(officeSelection);
+  const officeExpertSaves = useRef({ server: '', queue: Promise.resolve(), saved: null as string | null, requested: null as string | null });
+  function setOfficeSelection(selection: { server: string; hash: string } | undefined) {
+    officeSelectionRef.current = selection;
+    setOfficeSelectionState(selection);
+  }
   const codingAgents = useMemo(() => backend.agents.filter(agent => !agent.officePreset), [backend.agents]);
   const codingWorkspaces = useMemo(() => workspaces.filter(item => !item.agent?.officePreset), [workspaces]);
   const officeExperts = useMemo(() => backend.agents.filter(agent => !agent.projectHash), [backend.agents]);
@@ -156,12 +162,36 @@ export default function App({ startupPending = false, initialServer }: { startup
   const { workspace: codingWorkspace, select: selectCodingWorkspace, receive: receiveLastWorkspace, fail: failLastWorkspace } =
     useWorkspaceSelection(server, api, codingWorkspaces, backend.config?.workspace);
   const defaultOfficeWorkspace = officeExperts.find(expert => expert.officePreset === 'general')?.id ?? officeExperts[0]?.id ?? '';
-  const officeWorkspace = officeSelection?.server === server && officeExpertsByID.has(officeSelection.hash)
+  const officeWorkspace = officeSelection?.server === api.base && officeExpertsByID.has(officeSelection.hash)
     ? officeSelection.hash : defaultOfficeWorkspace;
   const workspace = officeMode ? officeWorkspace : codingWorkspace;
+  function persistOfficeExpert(hash: string) {
+    if (!hash.startsWith('agent_')) return;
+    const key = api.base;
+    let saves = officeExpertSaves.current;
+    if (saves.server !== key) {
+      saves = { server: key, queue: Promise.resolve(), saved: null, requested: null };
+      officeExpertSaves.current = saves;
+    }
+    if (hash === (saves.requested ?? saves.saved)) return;
+    saves.requested = hash;
+    // Keep the newest expert last even when earlier writes are slow.
+    saves.queue = saves.queue.then(async () => {
+      if (saves.requested !== hash) return;
+      await api.request('/ui-preferences', 'PUT', { lastOfficeExpert: hash });
+      saves.saved = hash;
+    }).catch(error => {
+      if (saves.requested === hash) saves.requested = saves.saved;
+      console.warn('[office] Failed to save the selected expert:', error);
+    });
+  }
   function setWorkspace(hash: string, inOffice = officeMode) {
-    if (inOffice) setOfficeSelection({ server, hash });
-    else selectCodingWorkspace(hash);
+    if (inOffice) {
+      const previous = officeSelectionRef.current;
+      const next = { server: api.base, hash };
+      setOfficeSelection(next);
+      if (previous?.server !== api.base || previous.hash !== hash) persistOfficeExpert(hash);
+    } else selectCodingWorkspace(hash);
   }
   const [sidebar, setSidebar] = useState(() => window.innerWidth > 760);
   const [railMode, setRailMode] = useLocalState<ActivityRailMode>('activity-rail-mode', 'icons');
@@ -534,6 +564,8 @@ export default function App({ startupPending = false, initialServer }: { startup
       .then(saved => {
         if (controller.signal.aborted) return;
         receiveLastWorkspace(typeof saved.lastWorkspace === 'string' ? saved.lastWorkspace : '');
+        const lastOfficeExpert = typeof saved.lastOfficeExpert === 'string' ? saved.lastOfficeExpert : '';
+        if (officeSelectionRef.current?.server !== key) setOfficeSelection(lastOfficeExpert ? { server: key, hash: lastOfficeExpert } : undefined);
         if (readSeq === uiPreferenceSave.current) {
           if (!saved.persisted || uiPreferenceDirty.current) {
             persistClientSettings(currentClientSettings(), false);
@@ -814,7 +846,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     } catch (error) { notify(`保存智能体失败：${error instanceof Error ? error.message : String(error)}`); }
     finally { setAgentSelectionBusy(false); }
   }
-  function newSession(nextWorkspace = officeMode ? defaultOfficeWorkspace : workspace || codingWorkspaces[0]?.hash || '',
+  function newSession(nextWorkspace = officeMode ? workspace || defaultOfficeWorkspace : workspace || codingWorkspaces[0]?.hash || '',
     inOffice = officeMode, { preserveSidebar = false, preserveSurface = false } = {}) {
     if (!preserveSurface) closeSurface();
     agentConfigRequest.current++;

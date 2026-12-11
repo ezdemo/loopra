@@ -185,6 +185,55 @@ func TestUIPreferencesStoresOfficeMode(t *testing.T) {
 	}
 }
 
+func TestUIPreferencesStoresLastOfficeExpert(t *testing.T) {
+	home := t.TempDir()
+	s := &Controller{home: home}
+
+	if got := callUIPreferences(t, s, http.MethodGet, nil); got.prefs.LastOfficeExpert != "" {
+		t.Fatalf("missing file lastOfficeExpert = %q", got.prefs.LastOfficeExpert)
+	}
+
+	saved := callUIPreferences(t, s, http.MethodPut, []byte(`{"lastOfficeExpert":"agent_office_writer"}`))
+	if saved.StatusCode != http.StatusOK || saved.prefs.LastOfficeExpert != "agent_office_writer" {
+		t.Fatalf("save preset = %d %+v", saved.StatusCode, saved.prefs)
+	}
+	custom := callUIPreferences(t, s, http.MethodPut, []byte(`{"lastOfficeExpert":"agent_0123456789ab"}`))
+	if custom.StatusCode != http.StatusOK || custom.prefs.LastOfficeExpert != "agent_0123456789ab" {
+		t.Fatalf("save custom = %d %+v", custom.StatusCode, custom.prefs)
+	}
+
+	kept := callUIPreferences(t, s, http.MethodPut, []byte(`{"theme":"light"}`))
+	if kept.prefs.LastOfficeExpert != "agent_0123456789ab" {
+		t.Fatalf("partial update dropped expert: %+v", kept.prefs)
+	}
+	cleared := callUIPreferences(t, s, http.MethodPut, []byte(`{"lastOfficeExpert":""}`))
+	if cleared.StatusCode != http.StatusOK || cleared.prefs.LastOfficeExpert != "" {
+		t.Fatalf("clear = %d %+v", cleared.StatusCode, cleared.prefs)
+	}
+}
+
+func TestUIPreferencesRejectsBadOfficeExpertRef(t *testing.T) {
+	home := t.TempDir()
+	s := &Controller{home: home}
+	if got := callUIPreferences(t, s, http.MethodPut, []byte(`{"lastOfficeExpert":"agent_office_writer"}`)); got.StatusCode != http.StatusOK {
+		t.Fatalf("valid status = %d", got.StatusCode)
+	}
+	for _, body := range []string{
+		`{"lastOfficeExpert":12}`,
+		`{"lastOfficeExpert":"writer"}`,
+		`{"lastOfficeExpert":"agent_office_unknown"}`,
+		`{"lastOfficeExpert":"../../etc/passwd"}`,
+		`{"lastOfficeExpert":"agent_0123456789abc"}`,
+	} {
+		if got := callUIPreferences(t, s, http.MethodPut, []byte(body)); got.StatusCode != http.StatusBadRequest {
+			t.Fatalf("body %s status = %d", body, got.StatusCode)
+		}
+	}
+	if got := callUIPreferences(t, s, http.MethodGet, nil); got.prefs.LastOfficeExpert != "agent_office_writer" {
+		t.Fatalf("rejected writes changed the expert to %q", got.prefs.LastOfficeExpert)
+	}
+}
+
 func TestUIPreferencesStoresLastWorkspace(t *testing.T) {
 	home := t.TempDir()
 	s := &Controller{home: home}
