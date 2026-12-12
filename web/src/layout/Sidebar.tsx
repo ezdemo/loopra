@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, CopyMinus, CopyPlus, FolderClosed, FolderOpen, FolderPlus, MessageSquare, MoreHorizontal, Pencil, Plus, RefreshCw, SquarePen, Terminal, Trash2 } from 'lucide-react';
+import { ArrowUpToLine, ChevronRight, Copy, CopyMinus, CopyPlus, FolderClosed, FolderOpen, FolderPlus, List, MessageSquare, MoreHorizontal, Pencil, Plus, RefreshCw, SquarePen, Terminal, Trash2 } from 'lucide-react';
+import { SidebarMenuRow, sessionMenuItems, type SessionActions } from './SidebarMenu';
 import { IconButton, LoadingSkeleton } from '../components/ui';
 import { Collapse, SelectionIndicator } from '../components/Motion';
 import { useLocalState, type Session } from '../lib';
@@ -16,7 +17,7 @@ function SessionListSkeleton() {
   return <div className="sidebar-loading-sessions" role="status" aria-label={t('nav.loadingSessions')}>{[0, 1, 2, 3].map(row => <div className="sidebar-loading-row" key={row}><LoadingSkeleton className="skeleton-session-title" /><LoadingSkeleton className="skeleton-session-time" /></div>)}</div>;
 }
 
-export type SidebarProps = {
+export type SidebarProps = SessionActions & {
   workspaces: Workspace[];
   sessions: Session[];
   workspacesLoading?: boolean;
@@ -32,12 +33,10 @@ export type SidebarProps = {
   onNewSession: (workspaceHash?: string) => void;
   onRefreshAll: () => void;
   onRefreshProject: (hash: string) => void;
-  onRefreshSession: (session: Session) => void;
   onManageProject: (workspace: Workspace) => void;
   /** Opens the project manager dialog from the 项目 section header. */
   onManageProjects: () => void;
   onSelectSession: (id: string) => void;
-  onDeleteSession: (session: Session) => void;
   onReorder: (from: string, to: string) => void;
   onReorderSessions: (workspaceHash: string, fromId: string, toId: string) => void;
   /** 打开新建/编辑自定义智能体对话框。 */
@@ -144,7 +143,14 @@ export default function Sidebar(props: SidebarProps) {
           const agent = item.kind === 'agent';
           const locked = chat || agent;
           return <div key={item.hash} className={`workspace-group ${dragging === item.hash ? 'dragging' : ''} ${dragOver === item.hash && dragging !== item.hash ? 'drag-over' : ''}`} {...groupProps(item.hash, locked)}>
-            <div className="workspace-heading-row">
+            <SidebarMenuRow className="workspace-heading-row" label={item.name} items={() => [
+              { label: t('nav.newChat'), icon: SquarePen, run: () => props.onNewSession(item.hash) },
+              { label: t('nav.manageSessions'), icon: List, run: () => props.onManageProject(item) },
+              agent && props.onEditAgent && { label: t('nav.editAgentAction'), icon: Pencil, run: () => props.onEditAgent?.(item) },
+              !locked && !!item.path && { label: t('header.copyPath'), icon: Copy, run: () => props.onCopy(item.path) },
+              !locked && item !== projectWorkspaces[0] && { label: t('nav.moveFirst'), icon: ArrowUpToLine, run: () => props.onReorder(item.hash, projectWorkspaces[0].hash) },
+              { label: t('nav.refreshSessions'), icon: RefreshCw, run: () => props.onRefreshProject(item.hash) },
+            ]}>
               <button type="button" title={item.path || (agent ? (item.agent?.projectHash ? `${t('nav.boundTo')}: ${workspaces.find(entry => entry.hash === item.agent?.projectHash)?.name || item.agent.projectHash}` : t('nav.noProject')) : chat ? t('nav.noProject') : item.name)} className={`workspace-heading ${isHome && workspace === item.hash ? 'selected' : ''}`} aria-label={`${open ? t('nav.collapse') : t('nav.expand')} ${item.name}`} aria-expanded={open} onClick={() => toggle(item.hash)}>
                 <ChevronRight className="workspace-chevron" />{agent ? <PersonaIcon icon={item.agent?.icon} className="workspace-chat-icon" size="0.875rem" /> : chat ? <MessageSquare className="workspace-chat-icon" aria-hidden="true" /> : open ? <FolderOpen /> : <FolderClosed />}<span>{item.name}</span>
               </button>
@@ -154,10 +160,12 @@ export default function Sidebar(props: SidebarProps) {
                 <IconButton label={t('nav.manageSessionsIn', { name: item.name })} onClick={() => props.onManageProject(item)}><MoreHorizontal size="0.9375rem" /></IconButton>
                 {agent && <IconButton label={t('nav.editAgent', { name: item.name })} onClick={() => props.onEditAgent?.(item)}><Pencil size="0.8125rem" /></IconButton>}
               </span>
-            </div>
+            </SidebarMenuRow>
             <Collapse open={open} className="workspace-sessions">
               {!own.length && (props.sessionsLoading ? <SessionListSkeleton /> : <p className="no-conversation">{t('nav.noConversations')}</p>)}
-              {shown.map(entry => <div key={entry.id} data-session-key={entry.id} draggable
+              {shown.map(entry => <SidebarMenuRow key={entry.id} data-session-key={entry.id} draggable
+                label={entry.title} items={() => sessionMenuItems(t, entry, props,
+                  entry === own[0] ? undefined : () => props.onReorderSessions(item.hash, entry.id, own[0].id))}
                 onDragStart={event => {
                   // A session drag must not start the project drag on the parent row.
                   event.stopPropagation(); event.dataTransfer.effectAllowed = 'move';
@@ -191,7 +199,7 @@ export default function Sidebar(props: SidebarProps) {
                   <IconButton label={t('nav.refreshSession', { title: entry.title })} onClick={() => props.onRefreshSession(entry)}><RefreshCw size="0.75rem" /></IconButton>
                   <IconButton label={t('nav.deleteSession', { title: entry.title })} onClick={() => props.onDeleteSession(entry)}><Trash2 size="0.75rem" /></IconButton>
                 </span>
-              </div>)}
+              </SidebarMenuRow>)}
               {foldable && <button type="button" className="session-more" aria-expanded={showAll}
                 title={t('nav.sessionCount', { count: own.length })} onClick={() => toggleExpanded(item.hash)}>
                 {showAll ? t('nav.showLess') : t('nav.showMore')}

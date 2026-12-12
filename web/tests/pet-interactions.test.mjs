@@ -146,6 +146,26 @@ test('keyboard moves persist, Home resets position, and failed saves restore the
   } finally { await view.close(); }
 });
 
+test('showing a pet selects the first usable pet once and waits for the active record', async () => {
+  const selected = [];
+  let store, active = { active: false };
+  const api = { assetUrl: path => path, async request(path, method, body) {
+    if (path === '/pets') return [{ name: 'missing', hasSpritesheet: false }, { name: 'boba', hasSpritesheet: true }];
+    if (method === 'PUT') { selected.push(body.name); active = { active: true, name: body.name }; }
+    return active;
+  } };
+  function Harness() { store = usePets(api, true); return null; }
+  const root = createRoot(document.createElement('div'));
+  try {
+    await act(async () => root.render(createElement(Harness)));
+    assert.equal(store.active, null);
+    await act(async () => { assert.equal(await store.ensureActive(), true); });
+    assert.equal(store.active.name, 'boba');
+    assert.equal(await store.ensureActive(), true);
+    assert.deepEqual(selected, ['boba']);
+  } finally { await act(async () => root.unmount()); }
+});
+
 test('move and scale writes are serialized and merged through the legacy endpoint, without touching sessions', async () => {
   const requests = []; let inFlight = 0, maxInFlight = 0, pets;
   const api = { assetUrl: path => `/api${path}`, async request(path, method, body) {

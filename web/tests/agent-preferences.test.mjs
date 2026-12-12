@@ -261,6 +261,29 @@ test('changing workbench mode persists through ui preferences', () => {
   assert.equal(writes[0].officeMode, true);
 });
 
+test('rail pet toggle opens the gallery when empty and never applies a delayed selection to another server', async () => {
+  const actions = [];
+  const env = {
+    server: 'first', composerViewRef: { current: { server: 'first' } },
+    pets: { loading: false, ensureActive: async () => false },
+    openSettings: tab => actions.push(tab),
+    agentSettingsRef: { current: { agentName: 'A' } },
+    saveAgentSettings: settings => actions.push(settings),
+    notify: message => actions.push(message), t: (_, { error }) => error,
+  };
+  const change = callback('changePetVisibility', env);
+  await change(true);
+  await change(false);
+  env.pets.ensureActive = async () => { throw new Error('offline'); };
+  await change(true);
+  env.pets.ensureActive = async () => true;
+  await change(true);
+  const pending = change(true);
+  env.composerViewRef.current.server = 'second';
+  await pending;
+  assert.deepEqual(actions, ['宠物', { agentName: 'A', petEnabled: false }, 'offline', { agentName: 'A', petEnabled: true }]);
+});
+
 test('office expert selection writes the newest choice to the service', async () => {
   const writes = [];
   const env = {

@@ -1,7 +1,8 @@
 import { Button, Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, Tooltip } from '@nextui-org/react';
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BookOpen, Bot, CalendarClock, CircleHelp, MoreHorizontal, NotebookPen, PanelLeftClose, PanelLeftOpen, Search, Settings, Sparkles, UsersRound } from 'lucide-react';
+import { BookOpen, Bot, BriefcaseBusiness, CalendarClock, CircleHelp, Code2, Monitor, Moon, MoreHorizontal, NotebookPen, Palette, PanelLeftClose, PanelLeftOpen, PawPrint, Search, Settings, Sparkles, Sun, UsersRound } from 'lucide-react';
+import { SidebarMenuRow } from './SidebarMenu';
 import { ProfileAvatar } from '../components/LocalProfile';
 import { PluginGlyph, type PluginIconRef } from '../components/plugin-icons';
 import { LoopraMark } from '../components/ui';
@@ -15,6 +16,9 @@ type ActivityRailProps = {
   mode: ActivityRailMode; onModeChange: (mode: ActivityRailMode) => void;
   width: number; onWidthChange: (width: number) => void;
   narrow: boolean;
+  theme: string; onThemeChange: (theme: string) => void;
+  officeMode: boolean; onWorkbenchModeChange: (office: boolean) => void;
+  petVisible: boolean; petLoading: boolean; onPetVisibilityChange: (visible: boolean) => void;
   home: boolean; utilityOpen: boolean; skillsOpen: boolean; settingsOpen: boolean; profile: LocalProfile; api: LoopraClient;
   plugins: { id: string; title: string; icon?: PluginIconRef }[];
   onHome: () => void; onSearch: () => void; onSkills: () => void; onSchedules: () => void; onBots: () => void;
@@ -66,6 +70,7 @@ export default function ActivityRail(p: ActivityRailProps) {
   }, [p.width, p.onWidthChange]);
 
   function startResize(event: ReactMouseEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
     event.preventDefault();
     stopResize.current?.();
     const handle = event.currentTarget;
@@ -99,7 +104,20 @@ export default function ActivityRail(p: ActivityRailProps) {
 
   // The icon offset stays rem-based in both modes, so it keeps following the
   // UI scale and the icons do not shift when the column changes width.
-  return <nav className={`activity-rail${dragWidth !== undefined ? ' resizing' : ''}`} data-mode={labeled ? 'labels' : 'icons'} aria-label={t('nav.workbench')}
+  return <SidebarMenuRow as="nav" className={`activity-rail${dragWidth !== undefined ? ' resizing' : ''}`} data-mode={labeled ? 'labels' : 'icons'} aria-label={t('nav.workbench')}
+    label={t('nav.workbench')} items={() => [
+      { label: t('nav.theme'), icon: Palette, choices: [
+        { id: '浅色', label: t('settings.themeLight'), icon: Sun },
+        { id: '深色', label: t('settings.themeDark'), icon: Moon },
+        { id: '跟随系统', label: t('settings.themeSystem'), icon: Monitor },
+      ].map(theme => ({ ...theme, checked: p.theme === theme.id, run: () => {
+        if (p.theme !== theme.id) p.onThemeChange(theme.id);
+      } })) },
+      { label: p.officeMode ? t('nav.switchToCoding') : t('nav.switchToOffice'), icon: p.officeMode ? Code2 : BriefcaseBusiness,
+        run: () => p.onWorkbenchModeChange(!p.officeMode) },
+      { label: p.petVisible ? t('nav.hidePet') : t('nav.showPet'), icon: PawPrint, disabled: p.petLoading,
+        run: () => p.onPetVisibilityChange(!p.petVisible) },
+    ]}
     style={width === undefined ? undefined : ({ '--activity-rail-width': `${width}px` } as CSSProperties)}>
     <div className={`activity-rail-resize-handle${dragWidth !== undefined ? ' resizing' : ''}`} role="separator" aria-orientation="vertical"
       aria-label={t('nav.resizeRail')} title={t('nav.resizeRail')} onMouseDown={startResize} />
@@ -129,5 +147,5 @@ export default function ActivityRail(p: ActivityRailProps) {
       <RailItem labeled={labeled} className="activity-mode-toggle" label={labeled ? t('nav.collapseRail') : t('nav.expandRail')}
         onClick={() => p.onModeChange(labeled ? 'icons' : 'labels')} icon={labeled ? <PanelLeftClose size="1rem" /> : <PanelLeftOpen size="1rem" />} />
     </div>
-  </nav>;
+  </SidebarMenuRow>;
 }

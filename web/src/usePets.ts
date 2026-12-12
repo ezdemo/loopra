@@ -8,6 +8,7 @@ export default function usePets(api: LoopraClient, connected: boolean) {
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const request = useRef<AbortController>();
+  const selection = useRef<AbortController>();
   const appearanceQueue = useRef(Promise.resolve());
   const refresh = useCallback(async () => {
     request.current?.abort();
@@ -17,21 +18,39 @@ export default function usePets(api: LoopraClient, connected: boolean) {
     setLoading(true); setError('');
     try {
       const result = await loadPets(api, AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]));
-      if (!controller.signal.aborted) { setSnapshot(result); setRevision(current => current + 1); }
+      if (!controller.signal.aborted) { setSnapshot(result); setRevision(current => current + 1); return result; }
     } catch (cause) {
       if (!controller.signal.aborted) { setSnapshot({ pets: [], active: null }); setError(cause instanceof Error ? cause.message : '加载宠物失败'); }
     } finally { if (!controller.signal.aborted) setLoading(false); }
   }, [api, connected]);
   useEffect(() => {
     void refresh();
-    const focus = () => { void refresh(); };
+    const focus = () => { if (!selection.current) void refresh(); };
     window.addEventListener('focus', focus);
-    return () => { request.current?.abort(); window.removeEventListener('focus', focus); };
+    return () => {
+      request.current?.abort();
+      selection.current?.abort();
+      selection.current = undefined;
+      window.removeEventListener('focus', focus);
+    };
   }, [refresh]);
   async function select(name: string) {
+    if (selection.current) return false;
+    const controller = new AbortController();
+    selection.current = controller;
     setLoading(true);
-    try { await api.request('/pets/active', 'PUT', { name }); await refresh(); }
-    finally { setLoading(false); }
+    try {
+      await api.request('/pets/active', 'PUT', { name }, controller.signal);
+      if (controller.signal.aborted) return false;
+      return (await refresh())?.active?.name === name;
+    } finally {
+      if (selection.current === controller) { selection.current = undefined; setLoading(false); }
+    }
+  }
+  const firstAvailable = snapshot.pets.find(pet => pet.hasSpritesheet);
+  async function ensureActive() {
+    if (snapshot.active) return true;
+    return firstAvailable ? select(firstAvailable.name) : false;
   }
   async function remove(name: string) {
     setLoading(true);
@@ -64,6 +83,6 @@ export default function usePets(api: LoopraClient, connected: boolean) {
   const clearDesktop = () => saveAppearance({ desktopX: null, desktopY: null });
   const imageUrl = snapshot.active ? petImageUrl(api, snapshot.active.name, revision) : '';
   const imageUrlFor = (name: string) => petImageUrl(api, name, revision);
-  return { ...snapshot, loading, error, refresh, select, remove, resize, move, moveDesktop, clearDesktop, imageUrl, imageUrlFor };
+  return { ...snapshot, loading, error, refresh, select, firstAvailable, ensureActive, remove, resize, move, moveDesktop, clearDesktop, imageUrl, imageUrlFor };
 }
 export type PetStore = ReturnType<typeof usePets>;

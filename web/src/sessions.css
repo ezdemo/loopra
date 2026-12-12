@@ -6,6 +6,24 @@
 .sidebar-footer .profile-button > span:not(.avatar):not(.free-badge) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .session-row { position: relative; display: flex; align-items: center; }
+.session-row[data-menu-open] .session-item:not(.selected),
+.workspace-heading-row[data-menu-open] .workspace-heading:not(.selected) { background: var(--hover); color: var(--text); }
+.popup.sidebar-context-menu {
+  position: fixed;
+  min-width: 0;
+  width: min(12.5rem, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sidebar-context-menu button { min-height: 2rem; }
+.sidebar-context-menu button:focus-visible { background: var(--hover); }
+.sidebar-context-menu button[aria-disabled="true"] { color: var(--muted); cursor: wait; }
+.sidebar-context-menu button > svg { flex: none; }
+.sidebar-context-menu button > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sidebar-context-menu hr { margin: .25rem .375rem; }
+.sidebar-context-menu button.danger { color: var(--danger); }
+.sidebar-context-menu button.danger:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 /* Session drag-reorder within a project. */
 .session-row.dragging { opacity: 0.45; }
 .session-row.drag-over { background: var(--selected); border-radius: var(--radius-md); }

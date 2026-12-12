@@ -13,7 +13,7 @@ export default function PetSettings({ pets, enabled, onEnabled, notify, onInitPe
 }) {
   const [removing, setRemoving] = useState<string>();
   const [saving, setSaving] = useState(false);
-  const available = pets.pets.filter(pet => pet.hasSpritesheet);
+  const available = pets.firstAvailable;
   const active = pets.active;
   const busy = pets.loading || saving;
   const scale = active ? petScale(active) : 0.55;
@@ -26,7 +26,7 @@ export default function PetSettings({ pets, enabled, onEnabled, notify, onInitPe
   }
   async function toggle(value: boolean) {
     await save(async () => {
-      if (value && !active && available.length) await pets.select(available[0].name);
+      if (value && !await pets.ensureActive()) return;
       await onEnabled(value);
     });
   }
@@ -44,9 +44,9 @@ export default function PetSettings({ pets, enabled, onEnabled, notify, onInitPe
         <span className="pet-stage-ground" />
       </div>
       <div className="pet-overview-details">
-        <div className="pet-overview-heading"><span>当前伙伴</span><Switch aria-label="显示宠物" size="sm" isSelected={enabled} isDisabled={busy || (!active && !available.length)} onValueChange={value => void toggle(value)} /></div>
+        <div className="pet-overview-heading"><span>当前伙伴</span><Switch aria-label="显示宠物" size="sm" isSelected={enabled} isDisabled={busy || (!active && !available)} onValueChange={value => void toggle(value)} /></div>
         <h3>{active ? active.displayName || active.name : pets.loading ? '正在加载宠物…' : '还没有选择宠物'}</h3>
-        <p>{active?.description || (active ? (standalone ? '在桌面上单独陪伴你，可以拖到屏幕任意位置。' : '在欢迎页和聊天输入框旁陪伴你。') : available.length ? '从下方画廊选择一位伙伴，随时可以更换。' : '添加一位喜欢的伙伴，从这里开始。')}</p>
+        <p>{active?.description || (active ? (standalone ? '在桌面上单独陪伴你，可以拖到屏幕任意位置。' : '在欢迎页和聊天输入框旁陪伴你。') : available ? '从下方画廊选择一位伙伴，随时可以更换。' : '添加一位喜欢的伙伴，从这里开始。')}</p>
         <span className={`pet-visibility-status ${enabled && active ? 'is-visible' : ''}`} role="status"><i />{active ? enabled ? (standalone ? '已显示 · 在桌面窗口中' : '已显示 · 正在陪伴你') : '已隐藏 · 开启后显示' : '等待选择'}</span>
       </div>
     </section>
@@ -69,7 +69,7 @@ export default function PetSettings({ pets, enabled, onEnabled, notify, onInitPe
         const selected = active?.name === pet.name;
         const title = pet.displayName || pet.name;
         return <article key={pet.name} className={`pet-card ${selected ? 'is-active' : ''} ${pet.hasSpritesheet ? '' : 'is-empty'}`}>
-          <button type="button" className="pet-card-main" aria-label={`选择 ${title}`} aria-pressed={selected} disabled={!pet.hasSpritesheet || busy} onClick={() => { if (!selected) void save(() => pets.select(pet.name)); }}>
+          <button type="button" className="pet-card-main" aria-label={`选择 ${title}`} aria-pressed={selected} disabled={!pet.hasSpritesheet || busy} onClick={() => { if (!selected) void save(async () => { await pets.select(pet.name); }); }}>
             <span className="pet-card-preview">{pet.hasSpritesheet ? <PetSprite lazy src={pets.imageUrlFor(pet.name)} name={title} scale={0.45} /> : <ImageOff size={28} strokeWidth={1.3} />}</span>
             <strong>{title}</strong><small>{pet.description || (pet.hasSpritesheet ? '等你一起开始工作' : '图片资源缺失，暂时无法使用')}</small>
           </button>

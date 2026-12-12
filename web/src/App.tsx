@@ -9,6 +9,7 @@ import { getSessionMessages, useLocalState } from './lib';
 import { useProjectPanel } from './useProjectPanel';
 import type { Provider, Session } from './lib';
 import Sidebar from './layout/Sidebar';
+import { copyText } from './components/Markdown';
 import WorkbenchSidebar from './layout/WorkbenchSidebar';
 import ProfileEditor from './components/LocalProfile';
 import { normalizeProfile, useLocalProfile } from './local-profile';
@@ -549,6 +550,17 @@ export default function App({ startupPending = false, initialServer }: { startup
     setPreferences(next);
     persistClientSettings({ ...currentClientSettings(), preferences: next }, true);
   }
+  async function changePetVisibility(visible: boolean) {
+    if (pets.loading) return;
+    try {
+      const ready = !visible || await pets.ensureActive();
+      if (composerViewRef.current.server !== server) return;
+      if (!ready) { openSettings('宠物'); return; }
+      await saveAgentSettings({ ...agentSettingsRef.current, petEnabled: visible });
+    } catch (error) {
+      if (composerViewRef.current.server === server) notify(t('nav.petFailed', { error: error instanceof Error ? error.message : String(error) }));
+    }
+  }
   async function saveProfile(value: Parameters<typeof writeProfileLocal>[0]) {
     const next = normalizeProfile(value);
     await writeProfileLocal(next);
@@ -806,6 +818,11 @@ export default function App({ startupPending = false, initialServer }: { startup
       setAgentSettings(next); notify('配置已保存到 Loopra');
     });
   }
+  function beginRenameSession(target: Session) {
+    setRename(target.id);
+    setRenameValue(target.title);
+    setMenu(null);
+  }
   async function renameSession() {
     if (!renameValue.trim()) return;
     const target = sessions.find(item => item.id === rename); if (!target) return;
@@ -1049,8 +1066,6 @@ export default function App({ startupPending = false, initialServer }: { startup
     if (coreUpdate.update?.running || coreUpdate.startingUpdate) coreUpdate.show();
     else coreUpdate.prepare(backend.version || backend.updateCheck?.currentVersion || '-', backend.updateCheck);
   }
-  // Legacy Sidebar.vue footer exposed 工具 / 子代理 / 数据面板 / 主题 / 设置; the
-  // theme button flipped light↔dark without touching 跟随系统.
   function openSessionsManager() { setSessionsOpen(true); setMenu(null); if (narrow) setSidebar(false); }
   // Legacy Chat.vue onScroll(): upward movement away from the bottom counts as
   // leaving; being pushed up or clamped at the bottom keeps auto-follow active.
@@ -1194,7 +1209,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     try { await launchWorkspace(api, currentWorkspace?.hash || '', application); }
     catch (error) { notify(`打开失败：${error instanceof Error ? error.message : error}`); }
   }
-  function copyPath() { void navigator.clipboard?.writeText(currentWorkspace?.path || ''); setMenu(null); notify('已复制工作区路径'); }
+  function copyFromMenu(text: string) { setMenu(null); void copyText(text, notify); }
   async function stopGeneration(id = session?.id) {
     const request = runs.get(id ? sessionRunKey(server, id) : homeRunKey); if (!request) return;
     if (request.stopPromise) return request.stopPromise;
@@ -1877,6 +1892,9 @@ export default function App({ startupPending = false, initialServer }: { startup
     {desktopShell && <DesktopTitleBar />}
     <div className="workbench-shell">
     <ActivityRail mode={railMode} onModeChange={setRailMode} width={railWidth} onWidthChange={setRailWidth} narrow={narrow} home={!surfaceOpen} utilityOpen={schedulesOpen || botsOpen || !!pluginPage} skillsOpen={skillsOpen} settingsOpen={settingsOpen} profile={profile} api={api} plugins={pluginNav}
+      theme={preferences.theme} onThemeChange={theme => savePreferences({ ...preferencesRef.current, theme })}
+      officeMode={officeMode} onWorkbenchModeChange={switchWorkbenchMode}
+      petVisible={agentSettings.petEnabled && !!pets.active} petLoading={pets.loading} onPetVisibilityChange={changePetVisibility}
       onHome={showHome} onSearch={openSearch}
       experts={officeMode ? { open: expertsOpen, onOpen: () => { closeSurface(); setExpertsOpen(true); } } : undefined}
       diary={officeMode ? { open: diaryOpen, onOpen: () => { closeSurface(); setDiaryOpen(true); } } : undefined}
@@ -1890,9 +1908,11 @@ export default function App({ startupPending = false, initialServer }: { startup
       {narrow && !surfaceOpen && <button className="sidebar-backdrop" data-open={sidebar} aria-label={t('nav.collapseSidebar')} onClick={() => setSidebar(false)} />}
       {sidebarMounted && <WorkbenchSidebar open={sidebar} onClose={() => setSidebar(false)} label={officeMode ? t('office.office') : undefined}>
         {officeMode ? <OfficeSidebar api={api} loading={startupPending || backend.sessionsLoading} activeId={activeId} experts={officeExpertsByID} sessions={officeSessions}
+          onRenameSession={beginRenameSession} onCopy={copyFromMenu}
           onNew={() => newSession()} onSession={id => void selectSession(id)} onRefreshSession={entry => void refreshSessionChat(entry)} onDeleteSession={setDeleteSession} />
         : <Sidebar workspacesLoading={workspaceLoading} sessionsLoading={startupPending || backend.sessionsLoading} workspaces={codingWorkspaces} sessions={visibleSessions} runningIds={runningIds} unreadIds={unreadIds} activeId={surfaceOpen ? '' : activeId ?? ''} workspace={workspace} isHome={!surfaceOpen && isHome} expanded={expandedWorkspaces} onExpanded={setExpandedWorkspaces}
           onNewSession={hash => newSession(hash)}
+          onRenameSession={beginRenameSession} onCopy={copyFromMenu}
           onRefreshAll={() => void backend.refresh()} onRefreshProject={hash => void refreshProject(hash)} onRefreshSession={entry => void refreshSessionChat(entry)} onManageProject={setProjectDialog}
           onManageProjects={() => { setMenu(null); setProjectsOpen(true); if (narrow) setSidebar(false); }}
           onSelectSession={selectSession} onDeleteSession={setDeleteSession} onReorder={reorderWorkspaces} onReorderSessions={reorderSessions}
@@ -1907,8 +1927,8 @@ export default function App({ startupPending = false, initialServer }: { startup
           onVersion={desktopUpdate.available ? desktopUpdate.show : openCoreUpdate}
           gitBranch={gitBranch} changesOpen={changes} onToggleChanges={() => setChanges(!changes)} onShowChanges={() => { setChangesTab('git'); setChanges(true); setMenu(null); }}
           shellOpen={shellOpen} onToggleShell={() => setShellOpen(open => !open)}
-          applications={visibleApplications(availableApplications)} onOpenWorkspace={application => void openWorkspace(application)} onCopyPath={copyPath}
-          onRename={() => { if (!session) return; setRename(session.id); setRenameValue(session.title); setMenu(null); }}
+          applications={visibleApplications(availableApplications)} onOpenWorkspace={application => void openWorkspace(application)} onCopyPath={() => { if (currentWorkspace?.path) copyFromMenu(currentWorkspace.path); }}
+          onRename={() => { if (session) beginRenameSession(session); }}
           onRecords={() => { setSessionDetailsTab('events'); setSessionDetails(true); setMenu(null); }}
           onOfficeFolder={session?.office ? () => {
             setMenu(null);
@@ -1918,7 +1938,7 @@ export default function App({ startupPending = false, initialServer }: { startup
           onClear={() => { setMenu(null); clearChat(); }}
           onExport={() => { if (!session) return; setMenu(null); downloadText(`chat-${new Date().toISOString().slice(0, 10)}.txt`, chatExportText(getSessionMessages(session))); notify('对话已导出'); }}
           onDelete={() => { if (!session) return; setDeleteSession(session); setMenu(null); }}
-          onCopyTitle={() => { if (!session) return; void navigator.clipboard?.writeText(session.title); setMenu(null); notify('已复制会话标题'); }} />
+          onCopyTitle={() => { if (session) copyFromMenu(session.title); }} />
         {knowledgeOpen && <KnowledgeBasePage key={server} api={api} providers={providers} connected={backend.status === 'connected'} />}
         {diaryOpen && <OfficeDiaryPage key={server} api={api} connected={backend.status === 'connected'} providers={providers} notify={notify}
           onOpenSession={(hash, name) => { closeSurface(); void openScheduledSession(hash, name).catch(cause => notify(`打开会话失败：${cause instanceof Error ? cause.message : String(cause)}`)); }}

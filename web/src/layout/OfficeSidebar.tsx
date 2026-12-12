@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronRight, FolderClosed, FolderOpen, FolderPlus, Inbox, Pencil, RefreshCw, SquarePen, Trash2, X } from 'lucide-react';
+import { ArrowUpToLine, Check, ChevronRight, FolderClosed, FolderOpen, FolderPlus, Inbox, Pencil, RefreshCw, SquarePen, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PersonaIcon } from '../components/AgentIcon';
 import { IconButton, LoadingSkeleton } from '../components/ui';
 import { Collapse, SelectionIndicator } from '../components/Motion';
-import { errorText } from '../components/RemoteControls';
+import { ConfirmAction, errorText } from '../components/RemoteControls';
+import { SidebarMenuRow, sessionMenuItems, type SessionActions } from './SidebarMenu';
 import type { CustomAgent, LoopraClient } from '../backend';
 import { officeExpertName } from '../custom-agents';
 import { useLocalState, type Session } from '../lib';
@@ -76,7 +77,7 @@ function OfficeProjectEditor({ initial, label, onSubmit, onCancel }: {
   </form>;
 }
 
-export default function OfficeSidebar({ api, loading, activeId, experts, sessions, onNew, onSession, onRefreshSession, onDeleteSession }: {
+export default function OfficeSidebar({ api, loading, activeId, experts, sessions, onNew, onSession, ...actions }: SessionActions & {
   api: LoopraClient;
   loading: boolean;
   activeId?: string | null;
@@ -84,13 +85,12 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
   sessions: Session[];
   onNew: () => void;
   onSession: (id: string) => void;
-  onRefreshSession: (session: Session) => void;
-  onDeleteSession: (session: Session) => void;
 }) {
   const { t } = useTranslation();
   const projects = useOfficeSessionProjects(api);
   const [collapsedProjects, setCollapsedProjects] = useLocalState<string[]>('office-session-project-collapsed', []);
   const [editor, setEditor] = useState<{ id: string; value: string } | null>(null);
+  const [deleteProject, setDeleteProject] = useState<OfficeSessionProject>();
   const [draggingProject, setDraggingProject] = useState('');
   const [dragOverProject, setDragOverProject] = useState('');
   const [draggingSession, setDraggingSession] = useState('');
@@ -150,7 +150,11 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
 
   function moveDraggedSession(targetKey: string, beforeId?: string) {
     if (!draggingSession) return;
-    const sessionId = draggingSession;
+    moveSession(draggingSession, targetKey, beforeId);
+    finishSessionDrag();
+  }
+
+  function moveSession(sessionId: string, targetKey: string, beforeId?: string) {
     const remaining = orderedSessions.map(session => session.id).filter(id => id !== sessionId);
     let insertAt = remaining.length;
     if (beforeId) {
@@ -167,7 +171,7 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
     remaining.splice(insertAt, 0, sessionId);
     const targetProject = targetKey === ungroupedKey ? undefined : targetKey;
     projects.update(current => orderOfficeSessions(assignOfficeSession(current, sessionId, targetProject), remaining));
-    finishSessionDrag();
+    setCollapsedProjects(current => current.filter(key => key !== targetKey));
   }
 
   function moveDraggedProject(targetId: string) {
@@ -236,7 +240,17 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
     if (!expert) return null;
     const active = activeId === session.id;
     const expertName = officeExpertName(expert, t);
-    return <div key={session.id} className={`session-row office-session-row${draggingSession === session.id ? ' dragging' : ''}${dragOverSession === session.id && draggingSession !== session.id ? ' drag-over' : ''}`} draggable={!projects.loading}
+    return <SidebarMenuRow key={session.id} className={`session-row office-session-row${draggingSession === session.id ? ' dragging' : ''}${dragOverSession === session.id && draggingSession !== session.id ? ' drag-over' : ''}`} draggable={!projects.loading}
+      label={session.title} items={() => {
+        if (projects.loading) return sessionMenuItems(t, session, actions);
+        const first = visibleGroupSessions(groupKey)[0];
+        const targets = [{ id: ungroupedKey, name: t('office.ungrouped') }, ...projects.state.projects];
+        return sessionMenuItems(t, session, actions, session === first ? undefined : () => moveSession(session.id, groupKey, first.id),
+          targets.filter(target => target.id !== groupKey).map(target => ({
+            id: target.id, label: target.name, icon: target.id === ungroupedKey ? Inbox : FolderClosed,
+            run: () => moveSession(session.id, target.id),
+          })));
+      }}
       onDragStart={event => {
         event.stopPropagation();
         event.dataTransfer.effectAllowed = 'move';
@@ -267,10 +281,10 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
         <small>{expertName}</small>
       </button>
       <span className="session-row-tools">
-        <IconButton label={t('nav.refreshSession', { title: session.title })} onClick={() => onRefreshSession(session)}><RefreshCw size="0.75rem" /></IconButton>
-        <IconButton label={t('nav.deleteSession', { title: session.title })} onClick={() => onDeleteSession(session)}><Trash2 size="0.75rem" /></IconButton>
+        <IconButton label={t('nav.refreshSession', { title: session.title })} onClick={() => actions.onRefreshSession(session)}><RefreshCw size="0.75rem" /></IconButton>
+        <IconButton label={t('nav.deleteSession', { title: session.title })} onClick={() => actions.onDeleteSession(session)}><Trash2 size="0.75rem" /></IconButton>
       </span>
-    </div>;
+    </SidebarMenuRow>;
   }
 
   function projectEditor(initial: string, id: string) {
@@ -282,15 +296,20 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
     const open = !collapsedProjects.includes(project.id);
     const editing = editor?.id === project.id;
     return <div key={project.id} className={`workspace-group office-project-group${draggingProject === project.id ? ' dragging' : ''}${dragOverProject === project.id && draggingProject !== project.id ? ' drag-over' : ''}${dropTarget === project.id ? ' drag-over' : ''}`} {...projectDropProps(project, editing)}>
-      {editing ? projectEditor(project.name, project.id) : <div className="workspace-heading-row">
+      {editing ? projectEditor(project.name, project.id) : <SidebarMenuRow className="workspace-heading-row" label={project.name} items={() => [
+        { label: t('office.renameProject'), icon: Pencil, run: () => setEditor({ id: project.id, value: project.name }) },
+        project !== projects.state.projects[0] && { label: t('nav.moveFirst'), icon: ArrowUpToLine, run: () => projects.update(current => moveOfficeSessionProject(current, project.id, current.projects[0].id)) },
+        { label: t('office.newProject'), icon: FolderPlus, run: () => setEditor({ id: '', value: '' }) },
+        { label: t('office.deleteProject'), icon: Trash2, danger: true, run: () => setDeleteProject(project) },
+      ]}>
         <button type="button" className="workspace-heading office-project-heading" aria-expanded={open} aria-label={`${open ? t('nav.collapse') : t('nav.expand')} ${project.name}`} onClick={() => toggleProject(project.id)}>
           <ChevronRight className="workspace-chevron" aria-hidden="true" />{open ? <FolderOpen aria-hidden="true" /> : <FolderClosed aria-hidden="true" />}<span>{project.name}</span>
         </button>
         <span className="workspace-tools office-project-tools">
           <IconButton label={t('office.renameProject')} onClick={() => setEditor({ id: project.id, value: project.name })}><Pencil size="0.75rem" /></IconButton>
-          <IconButton label={t('office.deleteProject')} title={t('office.deleteProjectHint')} onClick={() => projects.update(current => removeOfficeSessionProject(current, project.id))}><Trash2 size="0.75rem" /></IconButton>
+          <IconButton label={t('office.deleteProject')} title={t('office.deleteProjectHint')} onClick={() => setDeleteProject(project)}><Trash2 size="0.75rem" /></IconButton>
         </span>
-      </div>}
+      </SidebarMenuRow>}
       <Collapse open={open} className="workspace-sessions office-project-sessions">
         {!own.length && draggingSession && <p className="no-conversation office-project-empty">{t('office.dropSessionsHere')}</p>}
         {own.map(session => renderSession(session, project.id))}
@@ -327,5 +346,9 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
       </div>
       {projects.state.projects.map(renderProject)}
     </nav>
+    {deleteProject && <ConfirmAction title={t('office.deleteProject')} onClose={() => setDeleteProject(undefined)}
+      action={async () => projects.update(current => removeOfficeSessionProject(current, deleteProject.id))}>
+      <p>{t('office.confirmDeleteProject', { name: deleteProject.name })}</p>
+    </ConfirmAction>}
   </>;
 }
