@@ -1,7 +1,7 @@
 .workspace-center { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-.workspace-tabs { display: flex; flex: 0 0 2.5rem; min-width: 0; border-bottom: 1px solid var(--line); background: var(--surface); }
+.workspace-tabs { display: flex; flex: 0 0 2.125rem; min-width: 0; border-bottom: 1px solid var(--line); background: var(--surface); }
 .workspace-tabs button { display: inline-flex; align-items: center; gap: .4375rem; height: 100%; border: 0; border-radius: 0; background: transparent; color: var(--secondary); font: inherit; font-size: .75rem; white-space: nowrap; cursor: pointer; }
-.workspace-tabs button[role="tab"] { padding: 0 .875rem; }
+.workspace-tabs button[role="tab"] { padding: 0 .625rem; }
 .workspace-tabs button[role="tab"][aria-selected="true"] { color: var(--blue); }
 .workspace-tabs button:focus-visible { outline: 1px solid var(--blue); outline-offset: -2px; }
 .workspace-chat-tab { flex-shrink: 0; position: relative; border-inline-end: 1px solid var(--line) !important; }

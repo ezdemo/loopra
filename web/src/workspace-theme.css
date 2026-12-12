@@ -1,15 +1,15 @@
 /* Shared by the workspace and desktop service manager. */
 .workspace-theme {
   color-scheme: light;
-  --workspace-font: Inter, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --workspace-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   /* Neutral surfaces */
   --surface: #ffffff;
-  --sidebar: #f6f7fa;
-  --soft: #f2f4f8;
-  --hover: #ebedf3;
-  --selected: #e3e7f0;
-  --line: #e5e7ed;
-  --line-strong: #cfd3df;
+  --sidebar: #f5f5f6;
+  --soft: #f1f2f4;
+  --hover: #e9eaed;
+  --selected: #dfe2e8;
+  --line: #e1e2e5;
+  --line-strong: #c8cbd1;
 
   /* Text */
   --text: #191c25;
@@ -29,16 +29,14 @@
   --accent-foreground: #fff;
   --active-fill: color-mix(in srgb, var(--accent) 9%, var(--surface));
   --raised: var(--surface);
-  --edge-light: #ffffffdc;
-  --shadow-input: 0 .125rem .25rem #141d3606, 0 .75rem 2rem -.625rem #202b541c;
   --ease-out: cubic-bezier(.2, .75, .25, 1);
 
   /* Scale */
-  --radius-sm: .375rem;
-  --radius-md: .5rem;
-  --radius-lg: .75rem;
-  --radius-xl: 1rem;
-  --radius-2xl: 1.25rem;
+  --radius-sm: .25rem;
+  --radius-md: .375rem;
+  --radius-lg: .5rem;
+  --radius-xl: .625rem;
+  --radius-2xl: .75rem;
   --space-1: .25rem;
   --space-2: .5rem;
   --space-3: .75rem;
@@ -53,15 +51,15 @@
 .workspace-theme[data-theme="dark"] {
   color-scheme: dark;
   --surface: #0a0a0a;
-  --sidebar: #101115;
-  --soft: #191b21;
-  --hover: #21232b;
-  --selected: #292c36;
+  --sidebar: #151619;
+  --soft: #1d1e22;
+  --hover: #24262b;
+  --selected: #2b2e35;
   /* Hairline borders sit just above the surface; muted stays at ~4.7:1 or
      better on every surface including --selected rows, which the previous
      11px labels collapsed into. */
-  --line: #2a2d36;
-  --line-strong: #414553;
+  --line: #303238;
+  --line-strong: #494c54;
   --text: #eef0f6;
   --secondary: #bbbfcc;
   --muted: #9da3b3;
@@ -76,8 +74,6 @@
   --danger: #f2685f;
   --accent-foreground: #111;
   --raised: var(--soft);
-  --edge-light: #ffffff0d;
-  --shadow-input: 0 .125rem .25rem #0003, 0 .75rem 2rem -.5rem #0006;
   --shadow-sm: 0 1px 2px #0006;
   --shadow: 0 1px 2px #0006, 0 4px 16px #0005;
   --shadow-pop: 0 4px 24px #000a, 0 0 0 1px #ffffff10;
