@@ -254,13 +254,12 @@ svg { flex-shrink: 0; }
 /* Only the intro scrolls unless the composer alone exceeds the available height. */
 .welcome-home { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; }
 .welcome-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-y: auto; }
-.welcome-shell { position: relative; margin: auto; padding: 1.25rem 0 2rem; flex-shrink: 0; }
+.welcome-shell { --glyph-rise: clamp(2rem, 10vh, 6rem); position: relative; margin: auto; padding: var(--glyph-rise) 0 1.25rem; flex-shrink: 0; }
 .welcome-shell, .welcome-home > .chat-composer-area { container: welcome / inline-size; }
 
 .welcome-intro { --intro-gap: clamp(1.5rem, 5vh, 3.5rem); position: relative; display: grid; align-items: center; margin-bottom: var(--intro-gap); }
 .welcome-glyphs {
-  --rise: clamp(2rem, 18vh, 10rem);
-  position: absolute; top: calc(-1 * var(--rise)); width: 100%; height: calc(100% + var(--rise) + var(--intro-gap));
+  position: absolute; top: calc(-1 * var(--glyph-rise)); width: 100%; height: calc(100% + var(--glyph-rise) + var(--intro-gap));
   color: var(--accent); font-size: .6875rem; user-select: none;
 }
 .welcome-logo { position: relative; display: flex; align-items: center; justify-content: center; gap: .5rem; text-align: center; font-size: 2.625rem; line-height: 1.2; letter-spacing: -.05em; font-weight: 650; margin: 0; user-select: none; pointer-events: none; }
@@ -1214,7 +1213,6 @@ kbd { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 1
 @media (max-height: 600px) {
 
   .welcome-intro { --intro-gap: .75rem; }
-  .welcome-glyphs { --rise: 12vh; }
 
 
   .terminal-panel { height: clamp(6rem, 25dvh, 10rem); }

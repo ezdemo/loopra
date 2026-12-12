@@ -16,6 +16,7 @@
 .office-workbench .breadcrumb > span:first-child { max-width: 45%; }
 .office-workbench .backend-error { z-index: 2; }
 
+.office-workbench .welcome-shell { --glyph-rise: 2rem; }
 .office-workbench .welcome-intro { --intro-gap: 1.375rem; }
 .office-home-panel {
   display: flex;
