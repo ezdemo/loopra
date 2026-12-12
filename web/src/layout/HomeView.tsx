@@ -52,11 +52,11 @@ export default function HomeView({ workspaces, workspacesLoading, enginesLoading
   const placementStyle = (placement.maxHeight ? { '--menu-max-height': `${placement.maxHeight}px` } : undefined) as CSSProperties | undefined;
   return <WelcomeShell switchers={<>
       {workspacesLoading ? <div className="welcome-selector-loading" role="status" aria-label={t('nav.loadingWorkspaces')}><LoadingSkeleton className="skeleton-selector-icon" /><LoadingSkeleton className="skeleton-selector-text" /></div> : <div ref={anchorRef} className="workspace-selector menu-anchor" data-popover="workspace" data-placement={placement.side} style={placementStyle}>
-        <button type="button" aria-label={t('nav.selectWorkspace')} aria-expanded={menuOpen} onClick={onToggleMenu}>{(() => { const current = workspaces.find(item => item.hash === workspace); return current?.kind === 'chat' ? <MessageCircle size="1rem" /> : current?.kind === 'agent' ? <PersonaIcon icon={current.agent?.icon} /> : <FolderClosed size="1rem" />; })()}{workspaceName}<ChevronDown size="0.875rem" /></button>
+        <button type="button" aria-label={t('nav.selectWorkspace')} aria-expanded={menuOpen} onClick={onToggleMenu}>{(() => { const current = workspaces.find(item => item.hash === workspace); return current?.kind === 'chat' ? <MessageCircle size="1rem" /> : current?.kind === 'agent' ? <PersonaIcon icon={current.agent?.icon} /> : <FolderClosed size="1rem" />; })()}<span className="switcher-name" title={workspaceName}>{workspaceName}</span><ChevronDown size="0.875rem" /></button>
         <Popup open={menuOpen} className="popup workspace-menu">
           <h3>{t('nav.selectWorkspace')}</h3>
           <div className="workspace-menu-list">
-            {workspaces.map(item => <button key={item.hash} onClick={() => onSelect(item.hash)}>{item.kind === 'chat' ? <MessageCircle size="1rem" /> : item.kind === 'agent' ? <PersonaIcon icon={item.agent?.icon} /> : <FolderClosed size="1rem" />}{item.name}{workspace === item.hash && <Check size="1rem" />}</button>)}
+            {workspaces.map(item => <button key={item.hash} onClick={() => onSelect(item.hash)}>{item.kind === 'chat' ? <MessageCircle size="1rem" /> : item.kind === 'agent' ? <PersonaIcon icon={item.agent?.icon} /> : <FolderClosed size="1rem" />}<span className="switcher-name" title={item.name}>{item.name}</span>{workspace === item.hash && <Check size="1rem" />}</button>)}
             {!workspaces.length && <p className="composer-empty">{t('nav.noProjects')}</p>}
           </div>
           <hr /><button onClick={onManage}><FolderPlus size="1rem" />{t('nav.manageProjects')}</button>
@@ -64,7 +64,7 @@ export default function HomeView({ workspaces, workspacesLoading, enginesLoading
       </div>}
       {enginesLoading ? <div className="welcome-selector-loading" role="status" aria-label={t('nav.loadingAgents')}><LoadingSkeleton className="skeleton-selector-icon" /><LoadingSkeleton className="skeleton-selector-text" /></div> : <AgentSwitcher engines={engines} agentId={agentId} disabled={agentDisabled} disabledReason={disabledReason || (chatMode ? t('nav.chatModeNativeOnly') : undefined)} open={agentMenuOpen} onOpenChange={onAgentMenuChange} onSelect={onAgent} onRefreshEngines={onRefreshEngines} agents={agents} customAgentId={customAgentId} onSelectAgent={onSelectAgent} />}
       <div className="welcome-task-toolbar" ref={onTaskToolbarMount} />
-      {tui && <button type="button" className="isolation-switch welcome-tui" disabled={tui.disabled} title={tui.disabledReason || t('nav.tuiNewSession')} onClick={tui.onToggle}><Keyboard size="0.875rem" /><span className="isolation-text">{t('nav.tuiMode')}</span></button>}
+      {tui && <button type="button" className="isolation-switch welcome-tui" aria-label={t('nav.tuiMode')} disabled={tui.disabled} title={tui.disabledReason || t('nav.tuiNewSession')} onClick={tui.onToggle}><Keyboard size="0.875rem" /><span className="isolation-text">{t('nav.tuiMode')}</span></button>}
       {workspacesLoading ? <div className="welcome-selector-loading welcome-isolation-loading" role="status" aria-label={t('nav.loadingBranches')}><LoadingSkeleton className="skeleton-isolation" /></div> : isolation}
   </>}>{children}</WelcomeShell>;
 }

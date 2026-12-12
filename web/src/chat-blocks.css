@@ -11,7 +11,7 @@
   --chat-subtle: var(--sidebar);
   --chat-muted: var(--soft);
   --chat-hover: var(--hover);
-  --chat-user: var(--soft);
+  --chat-user: color-mix(in srgb, var(--accent) 7%, var(--raised));
   --chat-green: var(--success);
   --chat-green-bg: color-mix(in srgb, var(--success) 12%, transparent);
   --chat-red: var(--danger);
@@ -37,7 +37,7 @@
 .loopra-conversation .msg.user { display: flex; justify-content: flex-end; margin-top: 1.75rem; }
 .loopra-conversation .msg.user:first-child { margin-top: .5rem; }
 .loopra-conversation .msg-body { min-width: 0; user-select: text; }
-.loopra-conversation .user-body { width: fit-content; max-width: min(34rem, 85%); padding: .5rem .875rem; border: 1px solid var(--chat-border); border-radius: var(--radius-lg); background: var(--chat-user); }
+.loopra-conversation .user-body { width: fit-content; max-width: min(34rem, 85%); padding: .625rem 1rem; border: 1px solid color-mix(in srgb, var(--accent) 12%, transparent); border-radius: var(--radius-xl) var(--radius-xl) var(--radius-sm) var(--radius-xl); background: var(--chat-user); }
 .loopra-conversation .assistant-body { width: 100%; background: transparent; border: 0; padding: 0; }
 .loopra-conversation .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
 
@@ -200,7 +200,7 @@
 .loopra-conversation .block-content tr:nth-child(2n) td { background: var(--chat-subtle); }
 .loopra-conversation .block-content img { max-width: 100%; border-radius: var(--radius-sm); }
 .loopra-conversation .block-content hr { border: 0; border-top: 1px solid var(--chat-border); margin: 1rem 0; }
-.loopra-conversation .code-block-wrap { margin: .875rem 0; border: 1px solid var(--chat-border); border-radius: var(--radius-lg); overflow: hidden; background: var(--chat-subtle); }
+.loopra-conversation .code-block-wrap { margin: .875rem 0; border: 1px solid var(--chat-border); border-radius: var(--radius-lg); overflow: hidden; background: var(--chat-subtle); box-shadow: var(--shadow-sm); }
 .loopra-conversation .code-block-top { display: flex; align-items: center; gap: .5rem; background: transparent; border-bottom: 1px solid var(--chat-border); min-height: 2rem; padding: 0 .375rem 0 .75rem; color: var(--chat-fg-3); }
 .loopra-conversation .code-block-toggle { display: flex; align-items: center; gap: 0.4375rem; flex: 1; min-width: 0; font: 0.75rem/2.125rem var(--chat-mono); text-align: left; }
 .loopra-conversation .code-block-meta { margin-left: auto; color: var(--chat-fg-4); font-size: 0.6875rem; }

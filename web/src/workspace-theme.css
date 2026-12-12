@@ -4,17 +4,17 @@
   --workspace-font: Inter, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   /* Neutral surfaces */
   --surface: #ffffff;
-  --sidebar: #f7f7f7;
-  --soft: #f4f4f4;
-  --hover: #efefef;
-  --selected: #e8e8e8;
-  --line: #e5e5e5;
-  --line-strong: #d4d4d4;
+  --sidebar: #f6f7fa;
+  --soft: #f2f4f8;
+  --hover: #ebedf3;
+  --selected: #e3e7f0;
+  --line: #e5e7ed;
+  --line-strong: #cfd3df;
 
   /* Text */
-  --text: #171717;
-  --secondary: #525252;
-  --muted: #737373;
+  --text: #191c25;
+  --secondary: #505767;
+  --muted: #696f7d;
   --selection-background: #4f5bd52e;
   --selection-foreground: var(--text);
 
@@ -25,6 +25,13 @@
   --success: #1f9d55;
   --warning: #b87903;
   --danger: #d6453d;
+
+  --accent-foreground: #fff;
+  --active-fill: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  --raised: var(--surface);
+  --edge-light: #ffffffdc;
+  --shadow-input: 0 .125rem .25rem #141d3606, 0 .75rem 2rem -.625rem #202b541c;
+  --ease-out: cubic-bezier(.2, .75, .25, 1);
 
   /* Scale */
   --radius-sm: .375rem;
@@ -39,25 +46,25 @@
   --space-6: 1.5rem;
   --shadow-sm: 0 1px 2px #0000000a;
   --shadow: 0 1px 2px #0000000a, 0 4px 16px #0000000d;
-  --shadow-pop: 0 4px 24px #00000018, 0 0 0 1px #0000000a;
+  --shadow-pop: 0 .25rem .5rem #171d3108, 0 1rem 2.5rem -.5rem #171d3126;
 }
 
 .workspace-theme.dark,
 .workspace-theme[data-theme="dark"] {
   color-scheme: dark;
   --surface: #0a0a0a;
-  --sidebar: #101010;
-  --soft: #151515;
-  --hover: #1a1a1a;
-  --selected: #212121;
+  --sidebar: #101115;
+  --soft: #191b21;
+  --hover: #21232b;
+  --selected: #292c36;
   /* Hairline borders sit just above the surface; muted stays at ~4.7:1 or
      better on every surface including --selected rows, which the previous
      11px labels collapsed into. */
-  --line: #262626;
-  --line-strong: #3a3a3a;
-  --text: #ededed;
-  --secondary: #b4b4b4;
-  --muted: #8f8f8f;
+  --line: #2a2d36;
+  --line-strong: #414553;
+  --text: #eef0f6;
+  --secondary: #bbbfcc;
+  --muted: #9da3b3;
   /* WebKitGTK rewrites opaque selection colors for a white backdrop; a nearly
      opaque color is left intact and still composites to the same light gray. */
   --selection-background: rgba(212, 212, 212, 0.98);
@@ -67,6 +74,10 @@
   --success: #3ecf8e;
   --warning: #e5a93d;
   --danger: #f2685f;
+  --accent-foreground: #111;
+  --raised: var(--soft);
+  --edge-light: #ffffff0d;
+  --shadow-input: 0 .125rem .25rem #0003, 0 .75rem 2rem -.5rem #0006;
   --shadow-sm: 0 1px 2px #0006;
   --shadow: 0 1px 2px #0006, 0 4px 16px #0005;
   --shadow-pop: 0 4px 24px #000a, 0 0 0 1px #ffffff10;

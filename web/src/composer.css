@@ -1,31 +1,49 @@
 /* Rich composer tools inherit the quiet surfaces and blue accents of the shell. */
 .rich-composer { container-type: inline-size; padding: .75rem .625rem .5rem .875rem; min-height: 6.5rem; z-index: 12; }
 .rich-composer.welcome-composer { height: auto; min-height: 8rem; }
-/* A raised, lightly graded card: the surface lifts off the page through layered
-   shadow and an inner highlight rather than a flat grey fill. */
 .rich-composer.composer {
-  border-color: color-mix(in srgb, var(--line-strong) 55%, var(--line));
-  border-radius: 1.5rem;
-  background: var(--surface);
-  box-shadow: 0 1px 2px #00000008, 0 6px 18px -10px #00000014, inset 0 1px 0 #ffffffcc;
-  transition: border-color .15s, box-shadow .15s;
+  border-color: color-mix(in srgb, var(--line-strong) 65%, var(--line));
+  border-radius: var(--radius-2xl);
+  background: var(--raised);
+  box-shadow: var(--shadow-input), inset 0 1px var(--edge-light);
+  transition: border-color .18s, box-shadow .24s var(--ease-out);
 }
 .rich-composer.composer:hover { border-color: var(--line-strong); }
 .rich-composer.composer:focus-within {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent), 0 6px 18px -10px #00000014, inset 0 1px 0 #ffffffcc;
+  box-shadow: 0 0 0 .1875rem color-mix(in srgb, var(--accent) 9%, transparent), var(--shadow-input), inset 0 1px var(--edge-light);
 }
-.workspace-theme.dark .rich-composer.composer,
-.workspace-theme[data-theme="dark"] .rich-composer.composer {
-  background: var(--soft);
-  box-shadow: 0 1px 2px #00000040, 0 6px 18px -10px #00000080, inset 0 1px 0 #ffffff10;
+.rich-composer textarea { caret-color: var(--accent); }
+.rich-composer .send-button:not([data-disabled="true"], .generating) {
+  background: var(--accent); color: var(--accent-foreground);
+  box-shadow: 0 .1875rem .5rem -.125rem color-mix(in srgb, var(--accent) 40%, transparent);
 }
-.workspace-theme.dark .rich-composer.composer:focus-within,
-.workspace-theme[data-theme="dark"] .rich-composer.composer:focus-within {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent), 0 6px 18px -10px #00000080, inset 0 1px 0 #ffffff10;
+.rich-composer .send-button:not([data-disabled="true"]):hover { opacity: 1; }
+.rich-composer .send-button:not([data-disabled="true"]):active { scale: .92; }
+/* Reserve the row while editing to keep the centred textarea in place. */
+.welcome-shortcuts {
+  display: flex; align-items: center; justify-content: center; gap: clamp(.125rem, 2cqw, 1rem);
+  min-height: 2rem; margin-top: 1rem; color: var(--muted);
 }
-.rich-composer .send-button:not([data-disabled="true"]) { box-shadow: 0 2px 6px -2px #00000033; }
-.rich-composer .send-button:not([data-disabled="true"]):hover { opacity: 1; transform: translateY(-1px); }
+.welcome-shortcuts button {
+  display: inline-flex; align-items: center; gap: .375rem; padding: .375rem .5rem;
+  font-size: .75rem; border-radius: var(--radius-md); transition: color .16s, background-color .16s;
+}
+.welcome-shortcuts kbd {
+  min-width: 1.25rem; padding-inline: .25rem; line-height: 1.125rem; border-radius: .3125rem;
+  border: 1px solid var(--line); box-shadow: 0 1px var(--line); font-family: inherit; font-size: .6875rem;
+  background: var(--raised); transition: translate .16s var(--ease-out);
+}
+.welcome-shortcuts button:is(:hover, :focus-visible) { color: var(--text); background: var(--soft); }
+.welcome-shortcuts button:active kbd { translate: 0 1px; }
+@container welcome (max-width: 23rem) {
+  .welcome-shortcuts button { padding-inline: .25rem; gap: .25rem; font-size: .6875rem; }
+}
+@container welcome (max-width: 18rem) {
+  .welcome-shortcuts kbd { display: none; }
+  .welcome-shortcuts button { padding-inline: .375rem; }
+  .welcome-shortcuts { justify-content: space-evenly; min-height: 2.875rem; }
+}
 .session-occupied { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1rem; min-height: 5.5rem; padding: 1rem 1.125rem; border: 1px solid var(--line); border-radius: var(--radius-2xl); background: var(--soft); }
 .session-occupied-icon { flex: 0 0 auto; color: var(--secondary); }
 .session-occupied-copy { flex: 1; min-width: 0; text-align: left; }
@@ -100,7 +118,7 @@
 .model-name-tooltip { max-width: min(32rem, calc(100vw - 2rem)); white-space: pre-wrap; overflow-wrap: anywhere; font-size: .75rem; line-height: 1.5; }
 .composer-model > svg:not(.composer-agent-icon) { flex-shrink: 0; color: var(--muted); }
 .model-reasoning-selector { position: relative; min-width: 0; max-width: min(24rem, calc(100cqw - 7rem)); }
-.rich-composer .composer-model-reasoning { max-width: min(24rem, 100%); gap: .375rem; color: var(--text); background: var(--surface); }
+.rich-composer .composer-model-reasoning { max-width: min(24rem, 100%); gap: .375rem; color: var(--text); background: transparent; }
 .composer-agent-icon { flex: 0 0 1rem; width: 1rem; height: 1rem; color: var(--text); }
 .composer-agent-icon[data-agent="native"] { color: var(--blue); }
 .composer-agent-icon[data-agent="claude-code"] { color: #d97757; }
@@ -133,7 +151,7 @@
   .model-reasoning-selector[data-placement="bottom"] .model-reasoning-flyout { top: calc(100% + .5rem); bottom: auto; }
 }
 .rich-composer .is-active { background: var(--accent-soft); color: var(--accent); }
-.rich-composer .send-button { margin-left: 0.3125rem; transition: background .15s, opacity .15s, transform .12s; }
+.rich-composer .send-button { margin-left: 0.3125rem; transition: background .18s, color .18s, box-shadow .2s, opacity .15s, scale .12s; }
 /* Adapted from Beautiful UI (MIT, (c) 2026 Shane Levine): the 停止生成 button
    mounts on send and the arrow icon remounts when it swaps between 发送消息 and
    加入队列, so a mount keyframe marks each state change. */
@@ -511,7 +529,9 @@
 /* Fit toolbars by the available main pane, including when the files panel is open. */
 @container (max-width: 32rem) {
   .rich-composer .composer-bottom { row-gap: 0.25rem; }
-  .rich-composer .composer-left { width: 100%; }
+  .rich-composer .composer-left { width: 100%; flex-wrap: wrap; row-gap: .125rem; }
+  .rich-composer .composer-permission { max-width: 100%; white-space: normal; height: auto; min-height: 1.75rem; }
+  .rich-composer .composer-permission > span { overflow-wrap: anywhere; }
   .rich-composer .composer-right { width: 100%; justify-content: flex-end; }
   .rich-composer .composer-model { max-width: 100%; }
   .rich-composer .usage-button { margin-right: auto; }

@@ -463,6 +463,35 @@ test('Native waits for the service connection before loading commands, skills an
   } finally { await view.close(); }
 });
 
+test('welcome shortcuts focus the composer, respect chat scope and never send a draft', async () => {
+  let searches = 0;
+  const view = await mount({ agentId: 'native', home: true, draft: '', onSearch: () => searches++ });
+  const shortcuts = () => [...view.host.querySelectorAll('.welcome-shortcuts button')];
+  const input = view.host.querySelector('textarea');
+  try {
+    assert.equal(shortcuts().length, 3);
+    await act(async () => shortcuts()[2].click());
+    assert.equal(searches, 1);
+    await act(async () => shortcuts()[0].click());
+    assert.equal(input.value, '/');
+    assert.ok(view.rows().includes('/new'));
+    assert.equal(document.activeElement, input);
+    assert.equal(shortcuts().length, 0);
+    await view.type('');
+    await act(async () => shortcuts()[1].click());
+    assert.equal(input.value, '@');
+    await view.type('draft');
+    assert.equal(shortcuts().length, 0);
+    await view.type('');
+    await view.update({ chatMode: true });
+    assert.equal(shortcuts().length, 2);
+    assert.ok(!view.host.querySelector('.welcome-shortcuts').textContent.includes('@'));
+    await view.update({ home: false });
+    assert.equal(shortcuts().length, 0);
+    assert.deepEqual(view.sends, []);
+  } finally { await view.close(); }
+});
+
 test('Native retains local actions and its own server-provided slash commands', async () => {
   const view = await mount({ agentId: 'native' });
   try {

@@ -21,7 +21,8 @@
    the bottom of the pane, where a session with messages keeps it. */
 .office-home-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-y: auto; }
 .office-home-body > .welcome-shell { padding-block: 1.25rem 2rem; }
-.office-workbench .welcome-logo { font-size: 2.625rem; margin-bottom: 1.375rem; }
+.office-workbench .welcome-intro { margin-bottom: 1.375rem; }
+.office-workbench .welcome-contours { height: 4.5rem; }
 .office-workbench .welcome-switchers { justify-content: center; margin: 0; }
 .office-home-panel {
   display: flex;

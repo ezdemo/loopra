@@ -43,7 +43,7 @@ export default function AgentSwitcher({ engines, agentId, disabled, disabledReas
     <button type="button" aria-label={t('nav.selectAgent')} aria-expanded={open} disabled={disabled}
       title={disabled ? disabledReason || t('nav.agentBusy') : t('nav.selectAgent')} onClick={toggle}>
       {persona ? <PersonaIcon icon={persona.icon} /> : <AgentIcon agentId={agentId || 'native'} />}
-      {persona?.name || current?.name || (agentId === 'native' ? 'Loopra Native' : agentId)}
+      <span className="switcher-name" title={persona?.name || current?.name}>{persona?.name || current?.name || (agentId === 'native' ? 'Loopra Native' : agentId)}</span>
       <ChevronDown size="0.875rem" />
     </button>
     <Popup open={open} className="popup workspace-menu agent-menu">

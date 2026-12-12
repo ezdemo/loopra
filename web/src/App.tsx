@@ -1817,6 +1817,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     onDismiss: () => { void saveAgentSettings({ ...agentSettingsRef.current, petEnabled: false }); },
   });
   const asyncTools = session && (generatingId === session.id || remoteRun?.id === session.id) ? runningBackgroundTools(session.messages.at(-1)) : [];
+  const openSearch = () => { setSearchOpen(true); setMenu(null); if (narrow && !surfaceOpen) setSidebar(false); };
   const inlineComposer = isHome && !officeMode;
   // A home draft has no background tasks, so it keeps one identity across
   // workspaces: keying it by the workspace remounted the whole composer on every
@@ -1838,7 +1839,7 @@ export default function App({ startupPending = false, initialServer }: { startup
     onNew={() => newSession()} onClear={() => clearChat()} onTerminal={() => openShell()} onManage={() => openSettings('模型供应商')} onOpenConnectors={() => openSettings('连接器')} onInputResize={keepChatPinned}
     onOpenKnowledge={openKnowledge} knowledgeOpen={knowledgeOpen}
     onExport={() => { if (!session) { notify('请先开始一个会话'); return; } downloadText(`chat-${new Date().toISOString().slice(0, 10)}.txt`, chatExportText(getSessionMessages(session))); notify('对话已导出'); }}
-    onSessions={() => setSessionsOpen(true)}
+    onSearch={openSearch} onSessions={() => setSessionsOpen(true)}
     queue={session ? (queuedMessages[session.id] || []) : []} onRemoveQueued={removeQueuedMessage} onGuideQueued={guideQueuedMessage}
     onEditQueued={editQueuedMessage} onMoveQueued={moveQueuedMessage}
     remoteRunning={!!session && remoteRun?.id === session.id} onStopRemote={stopRemoteRun}
@@ -1851,7 +1852,6 @@ export default function App({ startupPending = false, initialServer }: { startup
     if (editorTabs.active) selectMainTab(null);
     if (narrow && !surfaceOpen) setSidebar(false);
   };
-  const openSearch = () => { setSearchOpen(true); setMenu(null); if (narrow && !surfaceOpen) setSidebar(false); };
   const desktopShell = isDesktopWindow();
   const nativeWindowControls = desktopShell && usesNativeWindowControls(desktopPlatform());
   const clientSettingsReady = clientSettingsLoad.key === api.base && clientSettingsLoad.status === 'ready';
@@ -1991,7 +1991,7 @@ export default function App({ startupPending = false, initialServer }: { startup
             onRefreshEngines={() => setEnginesRevision(value => value + 1)}
             isolation={!chatMode ? <IsolationSwitch api={api} workspaceHash={workspace} disabled={!!generatingId || !!remoteRun} notify={notify}
               sessionName={preparedNewSession.current?.key === agentConfigKey ? preparedNewSession.current.target.name : undefined} /> : undefined}>{composer}</HomeView> : <>
-            <div className="chat-scroll" ref={scrollArea} onScroll={onChatScroll} onWheel={onChatWheel} aria-busy={historyState?.id === session.id && !historyState.error}><div className="chat-content"><Enter key={session.id}>{historyState?.id === session.id && <SessionHistoryState loading={!historyState.error} error={historyState.error} hasMessages={!!session.messages.length} onRetry={() => void selectSession(session.id)} />}<SessionImageSourceProvider api={api} workspaceHash={session.workspaceHash || workspace} sessionName={session.name}><SessionMediaSourceProvider api={api} workspaceHash={session.workspaceHash || workspace} sessionName={session.name}><Messages key={session.id} session={session} loading={generatingId === activeId} remoteRunning={remoteRun?.id === session.id} scrollRef={scrollArea} offsetsRef={messageOffsets} onLayout={keepChatPinned} onCorrectScroll={correctChatScroll} busy={!!generatingId || !!forkBusy || backend.status !== 'connected' || !backend.ready} notify={notify} onOpenFile={path => openFile({ path, mode: 'content' })} onDiff={openDiff} onRevert={revertChanges} onEdit={fillDraft} onBranch={branchSession} onRollback={setRollbackMessage} onRawEvents={() => { setSessionDetailsTab('events'); setSessionDetails(true); }} /></SessionMediaSourceProvider></SessionImageSourceProvider></Enter></div></div>
+            <div className="chat-scroll" ref={scrollArea} onScroll={onChatScroll} onWheel={onChatWheel} aria-busy={historyState?.id === session.id && !historyState.error}><div className="chat-content"><Enter key={session.id} className="session-content">{historyState?.id === session.id && <SessionHistoryState loading={!historyState.error} error={historyState.error} hasMessages={!!session.messages.length} onRetry={() => void selectSession(session.id)} />}<SessionImageSourceProvider api={api} workspaceHash={session.workspaceHash || workspace} sessionName={session.name}><SessionMediaSourceProvider api={api} workspaceHash={session.workspaceHash || workspace} sessionName={session.name}><Messages key={session.id} session={session} loading={generatingId === activeId} remoteRunning={remoteRun?.id === session.id} scrollRef={scrollArea} offsetsRef={messageOffsets} onLayout={keepChatPinned} onCorrectScroll={correctChatScroll} busy={!!generatingId || !!forkBusy || backend.status !== 'connected' || !backend.ready} notify={notify} onOpenFile={path => openFile({ path, mode: 'content' })} onDiff={openDiff} onRevert={revertChanges} onEdit={fillDraft} onBranch={branchSession} onRollback={setRollbackMessage} onRawEvents={() => { setSessionDetailsTab('events'); setSessionDetails(true); }} /></SessionMediaSourceProvider></SessionImageSourceProvider></Enter></div></div>
             <ChatDock items={userMessageDock(getSessionMessages(session))} showScrollButton={showScrollBtn} hasMessages={getSessionMessages(session).length > 0} onJump={jumpToMessage} onScrollBottom={scrollToBottom} onCollapseAll={collapseAllBlocks} />
             <div className="chat-composer-area">{pendingChoices.length > 0 && <ChoicePopup key={choiceDraftKey} draftKey={choiceDraftKey} drafts={choiceDrafts.current} choices={pendingChoices} onSubmit={submitChoices} onDismiss={dismissChoices} />}{activeInput && pendingChoices.length === 0 && (connectorRequestOf(activeInput)
               ? <ConnectorRequestCard key={activeInput.elicitationRequestId} api={api} sessionName={session?.name || ''} request={activeInput} notify={notify}

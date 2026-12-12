@@ -307,11 +307,12 @@
 .settings-page { position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden; background: var(--surface); }
 .rich-settings-nav { background: var(--sidebar); padding: 1.25rem 0.75rem; }
 .settings-nav-top { background: var(--sidebar); top: -1.25rem; padding-bottom: .75rem; }
+.settings-nav-top [data-slot="input-wrapper"] { background: var(--raised); }
 .settings-category-list { display: grid; gap: .125rem; }
 .rich-settings-nav .settings-category-list button { height: 2.25rem; padding: 0 0.875rem; }
-.rich-settings-nav .settings-category-list button.selected { color: var(--blue); background: color-mix(in srgb, var(--blue) 8%, var(--sidebar)); }
+.rich-settings-nav .settings-category-list button.selected { color: var(--blue); background: var(--active-fill); }
 .settings-nav-category { min-width: 0; }
-.settings-category-chevron { margin-left: auto; flex-shrink: 0; transform: rotate(-90deg); }
+.settings-category-chevron { margin-left: auto; flex-shrink: 0; transform: rotate(-90deg); transition: transform .2s var(--ease-out); }
 [aria-expanded="true"] > .settings-category-chevron { transform: none; }
 .rich-settings-nav .settings-nav-category > button[aria-expanded="true"] { background: transparent; font-weight: 600; }
 .settings-submenu { display: grid; gap: .125rem; padding: .25rem 0 .5rem; }
@@ -338,9 +339,12 @@
   .settings-field-grid { grid-template-columns: minmax(0, 1fr); }
   .settings-detail-list { grid-template-columns: minmax(0, 1fr); }
 }
-.rich-settings-content .settings-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); margin-bottom: 1.5rem; }
-.rich-settings-content .setting-row { min-height: 4.5rem; padding: 0.875rem 1rem; gap: 1rem; }
+.rich-settings-content .settings-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); margin-bottom: 1.5rem; }
+.rich-settings-content .setting-row { min-height: 4.5rem; padding: 0.875rem 1rem; gap: 1rem; transition: background-color .16s; }
 .rich-settings-content .setting-row + .setting-row { border-color: var(--line); }
+.rich-settings-content .setting-row:focus-within { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.rich-settings-content .settings-next-tabs [data-slot="tabList"] { background: var(--soft); }
+.rich-settings-content .settings-next-tabs [data-slot="cursor"] { box-shadow: var(--shadow-sm), 0 0 0 1px var(--line); }
 .rich-settings-content .setting-label { font-size: 0.875rem; font-weight: 500; }
 .rich-settings-content .setting-row p { color: var(--secondary); font-size: 0.75rem; margin-top: 0.1875rem; }
 .settings-section-title { font-size: 0.75rem; font-weight: 500; color: var(--secondary); margin: 0 0 0.625rem 0.125rem; }

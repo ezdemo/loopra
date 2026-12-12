@@ -53,7 +53,7 @@ type Props = {
   liveSpeed?: LiveSpeed; usageRevision?: number;
   menu: ComposerMenu | null; otherMenuOpen?: boolean; onMenuChange: (menu: ComposerMenu | null) => void;
   onNew: () => void; onTerminal: () => void; onManage: () => void; notify: (text: string) => void;
-  onExport: () => void; onSessions: () => void;
+  onExport: () => void; onSessions: () => void; onSearch?: () => void;
   onOpenConnectors?: () => void;
   onOpenKnowledge?: () => void;
   knowledgeOpen?: boolean;
@@ -207,6 +207,13 @@ export default function Composer(props: Props) {
   function open(next: ComposerMenu) {
     onMenuChange(menu === next ? null : next); setQuery(''); setEditing(null);
     setDismissedDraft(draft);
+  }
+  function startSuggestion(prefix: '/' | '@') {
+    close();
+    setSuggestionIndex(0);
+    setDismissedDraft(null);
+    onDraft(prefix);
+    focusInput();
   }
   function focusInput() { requestAnimationFrame(() => inputRef.current?.focus()); }
   function rootRem() { return parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16; }
@@ -631,7 +638,7 @@ export default function Composer(props: Props) {
       {hasContext && <button type="button" className="context-clear-all" onClick={() => onContext({ ...context, projects: [], skills: [], files: [], attachments: [],
         ...(selectedKnowledgeIds.length ? { knowledgeBaseIds: [] } : {}) })}>{t('composer.clearAll')}</button>}
     </div>
-    <textarea ref={inputRef} aria-label={t('composer.inputMessage')} placeholder={props.office || chatMode ? t('composer.placeholderChat') : t('composer.placeholderWorkspace')} value={draft}
+    <textarea ref={inputRef} aria-label={t('composer.inputMessage')} placeholder={home ? t('composer.welcomePrompt') : props.office || chatMode ? t('composer.placeholderChat') : t('composer.placeholderWorkspace')} value={draft}
       onChange={event => { onDraft(event.target.value); setSuggestionIndex(0); setDismissedDraft(null); }}
       onPaste={event => { void handlePaste(event); }}
       onKeyDown={event => {
@@ -694,7 +701,7 @@ export default function Composer(props: Props) {
           <button onClick={() => fileInput.current?.click()}><Paperclip size="1.125rem" /><span><strong>{t('composer.uploadFile')}</strong><small>{t('composer.uploadFileDescription')}</small></span><Plus size="0.9375rem" /></button>
           {!chatMode && agentPlan && <div className="composer-tool-plan"><ListChecks size="1.125rem" /><span><strong>{t('composer.planMode')}</strong><small>{t('composer.planModeDescription')}</small></span><Toggle label={t('composer.planMode')} value={planActive} onChange={value => changeAgent(agentPlan.id, value ? planOn : planOff)} /></div>}
           {!external && <button onClick={() => open('skills')}><Sparkles size="1.125rem" /><span><strong>{t('composer.skills')}</strong><small>{t('composer.skillsDescription')}</small></span>{!!context.skills.length && <em>{context.skills.length}</em>}<ChevronRight size="0.9375rem" /></button>}
-          <button onClick={() => { onDraft('/'); close(); setDismissedDraft(null); focusInput(); }}><CircleHelp size="1.0625rem" /><span>{t('composer.viewInputCommands')}</span><span className="keycap">/</span></button>
+          <button onClick={() => startSuggestion('/')}><CircleHelp size="1.0625rem" /><span>{t('composer.viewInputCommands')}</span><span className="keycap">/</span></button>
         </div>}
 
         {(menu === 'projects' || menu === 'skills') && <>
@@ -791,5 +798,15 @@ export default function Composer(props: Props) {
       </section>
     </Popup>
     {dragging && <div className="composer-drop-hint"><Paperclip size="1.5rem" /><span>{t('composer.dropAttachments')}</span></div>}
-  </div></>;
+  </div>
+  {home && <div className="welcome-shortcuts">
+    {!draft && <>
+      <button type="button" onClick={() => startSuggestion('/')}><kbd>/</kbd>{t('composer.commands')}</button>
+      {!chatMode && <button type="button" onClick={() => startSuggestion('@')}><kbd>@</kbd>{t('composer.referenceFiles')}</button>}
+      {props.onSearch && <button type="button" onClick={props.onSearch} title={t('settings.shortcut.search')}>
+        <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>{t('nav.search')}
+      </button>}
+    </>}
+  </div>}
+  </>;
 }

@@ -177,7 +177,7 @@ export default function Sidebar(props: SidebarProps) {
                 }}
                 onDragEnd={() => { setDraggingSession(''); setDragOverSession(''); }}
                 className={`session-row ${activeId === entry.id ? 'selected' : ''}${draggingSession === entry.id ? ' dragging' : ''}${dragOverSession === entry.id && draggingSession !== entry.id ? ' drag-over' : ''}`}>
-                <button className={`session-item ${activeId === entry.id ? 'selected' : ''}`} onClick={() => props.onSelectSession(entry.id)}
+                <button className={`session-item ${activeId === entry.id ? 'selected' : ''}`} aria-current={activeId === entry.id ? 'page' : undefined} onClick={() => props.onSelectSession(entry.id)}
                   title={entry.customAgentId ? `${entry.title} · ${workspaces.find(ws => ws.hash === entry.customAgentId)?.name || t('nav.customAgent')}` : entry.title}>
                   {activeId === entry.id && <SelectionIndicator />}
                   {entry.customAgentId ? <PersonaIcon icon={workspaces.find(ws => ws.hash === entry.customAgentId)?.agent?.icon} size="0.875rem" /> : <AgentIcon agentId={entry.agentId || 'native'} />}
