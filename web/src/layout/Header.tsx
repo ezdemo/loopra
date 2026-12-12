@@ -53,6 +53,9 @@ function statusLabel(backend: HeaderProps['backend'], t: (key: string) => string
 export default function Header(p: HeaderProps) {
   const { t } = useTranslation();
   const { session, menu, backend } = p;
+  const panelLabel = p.officeMode ? t(p.changesOpen ? 'office.closePanel' : 'office.openPanel')
+    : p.chatMode ? t(p.changesOpen ? 'header.closeCapabilityPanel' : 'header.openCapabilityPanel')
+    : t(p.changesOpen ? 'header.closeChangesPanel' : 'header.openChangesPanel');
   const gitBranchLabel = p.gitBranch === '未初始化' ? t('header.gitUninitialized') : p.gitBranch === '工作区' ? t('header.workspaceFallback') : p.gitBranch;
   const version = backend.version.replace(/^v/i, '');
   const latestVersion = p.latestVersion?.replace(/^v/i, '');
@@ -126,7 +129,7 @@ export default function Header(p: HeaderProps) {
         </div>
       </>}
       {p.panelAvailable !== false && !p.officeMode && <IconButton label={p.shellOpen ? t('header.hideTerminal') : t('header.openTerminal')} active={p.shellOpen} onClick={p.onToggleShell}><SquareTerminal size="1.0625rem" /></IconButton>}
-      {p.panelAvailable !== false && <IconButton label={p.officeMode ? t(p.changesOpen ? 'office.closeFiles' : 'office.openFiles') : p.chatMode ? p.changesOpen ? t('header.closeCapabilityPanel') : t('header.openCapabilityPanel') : p.changesOpen ? t('header.closeChangesPanel') : t('header.openChangesPanel')} active={p.changesOpen} onClick={p.onToggleChanges}><PanelRight size="1.0625rem" /></IconButton>}
+      {p.panelAvailable !== false && <IconButton label={panelLabel} active={p.changesOpen} onClick={p.onToggleChanges}><PanelRight size="1.0625rem" /></IconButton>}
     </DesktopHeaderActions>
   </header>;
 }

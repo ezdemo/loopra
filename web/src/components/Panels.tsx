@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@nextui-org/react';
-import { FolderTree, GitBranch, Maximize, Puzzle, RefreshCw, SquareTerminal, X, type LucideIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FolderClosed, FolderTree, GitBranch, Maximize, Minimize, PanelRightClose, Puzzle, RefreshCw, SquareTerminal, X, type LucideIcon } from 'lucide-react';
 import { IconButton } from './ui';
 import type { LoopraClient } from '../backend';
-import type { Session } from '../lib';
 import { useLocalState } from '../lib';
 import { DEFAULT_PANEL_WIDTH, WIDE_PANEL_WIDTH, resizePanelWidth } from '../panel-resize';
 import FilesPanel from './FilesPanel';
@@ -19,14 +19,20 @@ import { watchWorkspaceChanges } from '../workspace-events';
 import { PluginFrame, type PluginContext } from './PluginFrame';
 import { PluginGlyph, type PluginIconRef } from './plugin-icons';
 
-type TabDef = [id: string, label: string, icon: LucideIcon];
-const PRIMARY_TABS: TabDef[] = [['files', '文件', FolderTree], ['git', 'Git', GitBranch], ['capabilities', '能力', Puzzle]];
+type TabDef = [id: 'files' | 'git' | 'capabilities', icon: LucideIcon];
+const PRIMARY_TABS: TabDef[] = [['files', FolderTree], ['git', GitBranch], ['capabilities', Puzzle]];
 
 type PanelProps = { api: LoopraClient; workspaceHash: string; onClose: () => void };
-type WorkbenchProps = PanelProps & { open: boolean; chatMode?: boolean; officeMode?: boolean; officeSessionName?: string; notify: (message: string) => void; onOpenFile: (file: WorkspaceFile) => void; activeFile?: string | null; onPathChange?: (from: string, to?: string) => void; initialTab?: string; onTabChange?: (tab: string) => void; sessionName?: string; sessions: Session[]; onAdd: (path: string, selection?: string) => void; plugins?: { id: string; title: string; icon?: PluginIconRef }[]; context?: PluginContext };
-export default function ChangesPanel({ open, chatMode = false, officeMode = false, officeSessionName, api, workspaceHash, onClose, notify, onOpenFile, activeFile, onPathChange, initialTab = 'files', onTabChange, sessionName, sessions, onAdd, plugins = [], context }: WorkbenchProps) {
+type WorkbenchProps = PanelProps & { open: boolean; chatMode?: boolean; officeMode?: boolean; officeSessionName?: string; notify: (message: string) => void; onOpenFile: (file: WorkspaceFile) => void; activeFile?: string | null; onPathChange?: (from: string, to?: string) => void; initialTab?: string; onTabChange?: (tab: string) => void; sessionName?: string; workspaceName?: string; onAdd: (path: string, selection?: string) => void; plugins?: { id: string; title: string; icon?: PluginIconRef }[]; context?: PluginContext };
+export default function ChangesPanel({ open, chatMode = false, officeMode = false, officeSessionName, api, workspaceHash, onClose, notify, onOpenFile, activeFile, onPathChange, initialTab = 'files', onTabChange, sessionName, workspaceName, onAdd, plugins = [], context }: WorkbenchProps) {
+  const { t } = useTranslation();
+  const panelId = useId();
   const primaryTabs = officeMode ? PRIMARY_TABS.filter(([id]) => id === 'files') : chatMode ? PRIMARY_TABS.filter(([id]) => id === 'capabilities') : PRIMARY_TABS;
-  const validTab = (value: string) => primaryTabs.some(([id]) => id === value) || plugins.some(item => `plugin:${item.id}` === value);
+  const tabs = [
+    ...primaryTabs.map(([id, Icon]) => ({ id, label: t(`panel.${id}`), icon: <Icon size=".875rem" /> })),
+    ...plugins.map(item => ({ id: `plugin:${item.id}`, label: item.title, icon: <PluginGlyph api={api} pluginId={item.id} icon={item.icon} size=".875rem" /> })),
+  ];
+  const validTab = (value: string) => tabs.some(item => item.id === value);
   const requestedTab = validTab(initialTab) ? initialTab : chatMode && !officeMode ? 'capabilities' : 'files';
   const [selectedTab, setTab] = useState(requestedTab); const [revision, setRevision] = useState(0);
   const tab = validTab(selectedTab) ? selectedTab : requestedTab;
@@ -34,17 +40,43 @@ export default function ChangesPanel({ open, chatMode = false, officeMode = fals
   useEffect(() => chatMode && !officeSessionName ? undefined : watchWorkspaceChanges(workspaceHash, () => setRevision(value => value + 1)), [workspaceHash, chatMode, officeSessionName]);
   const [panelWidth, setPanelWidth] = useLocalState<number>('right-panel-width', DEFAULT_PANEL_WIDTH);
   const tabsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
+  const [overflow, setOverflow] = useState(false);
+  const title = officeMode && !plugins.length ? t('panel.sessionFiles') : workspaceName || t('header.workspaceFallback');
+  function selectTab(id: string) {
+    setTab(id);
+    onTabChange?.(id);
+  }
+  const activeIndex = tabs.findIndex(item => item.id === tab);
+  function moveTab(index: number) {
+    const next = (index + tabs.length) % tabs.length;
+    selectTab(tabs[next].id);
+    tabsRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus({ preventScroll: true });
+  }
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    const target = new Map([['ArrowLeft', activeIndex - 1], ['ArrowRight', activeIndex + 1], ['Home', 0], ['End', tabs.length - 1]]).get(event.key);
+    if (target === undefined) return;
+    event.preventDefault();
+    moveTab(target);
+  }
+  useLayoutEffect(() => {
     const strip = tabsRef.current;
-    const selected = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (!strip || !selected) return;
-    const bounds = strip.getBoundingClientRect(), active = selected.getBoundingClientRect();
-    // scrollIntoView also scrolls the overflow:hidden app shell while the
-    // panel slides in, clipping the left sidebar. Move only this tab strip.
-    if (active.left < bounds.left) strip.scrollLeft += active.left - bounds.left;
-    else if (active.right > bounds.right) strip.scrollLeft += active.right - bounds.right;
-  }, [open, tab, panelWidth, plugins]);
+    if (!strip || !open) return;
+    function measure(row: HTMLDivElement) {
+      // Include the arrow space when checking whether all tabs would fit.
+      setOverflow(row.scrollWidth > (row.parentElement?.clientWidth ?? row.clientWidth) + 1);
+      const selected = row.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!selected) return;
+      // scrollIntoView also scrolls the overflow:hidden app shell during the slide.
+      const bounds = row.getBoundingClientRect(), active = selected.getBoundingClientRect();
+      if (active.left < bounds.left) row.scrollLeft += active.left - bounds.left;
+      else if (active.right > bounds.right) row.scrollLeft += active.right - bounds.right;
+    }
+    measure(strip);
+    const observer = new ResizeObserver(() => measure(strip));
+    observer.observe(strip);
+    for (const button of strip.children) observer.observe(button);
+    return () => observer.disconnect();
+  }, [open, tab, tabs.length, plugins]);
   const [dragging, setDragging] = useState(false);
   const resizeRef = useRef<{ pointerId: number; startX: number; startWidth: number; handle: HTMLDivElement } | null>(null);
   const [docked, setDocked] = useState(() => typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1101px)').matches : true);
@@ -85,22 +117,37 @@ export default function ChangesPanel({ open, chatMode = false, officeMode = fals
   // `--panel-width` is what the slide collapses to when closed (see `.changes-panel`
   // in styles.css); it tracks the resize handle because the inline width overrides
   // the static one.
-  return <><aside className={`changes-panel ${wide ? 'wide' : ''}${dragging ? ' resizing' : ''}`} data-open={open} style={docked ? ({ width: panelWidth, flexBasis: panelWidth, '--panel-width': `${panelWidth}px` } as CSSProperties) : undefined} aria-label="工作区面板">
+  return <><aside className={`changes-panel ${wide ? 'wide' : ''}${dragging ? ' resizing' : ''}`} data-open={open} style={docked ? ({ width: panelWidth, flexBasis: panelWidth, '--panel-width': `${panelWidth}px` } as CSSProperties) : undefined} aria-label={t('panel.label')}>
     {docked && <div className="panel-resize-handle" role="separator" aria-orientation="vertical" aria-label="拖动调整右侧面板宽度" title="拖动调整右侧面板宽度" onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize} />}
     <header className="panel-header">
-      <div className="workbench-tabs" ref={tabsRef} role="tablist" aria-label="工作区工具" onWheel={event => { if (!event.deltaX && event.deltaY) event.currentTarget.scrollLeft += event.deltaY; }}>
-        {primaryTabs.map(([id, label, Icon]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => { setTab(id); onTabChange?.(id); }}><Icon size={14} />{label}</button>)}
-        {plugins.map(item => { const id = `plugin:${item.id}`; return <button key={id} role="tab" aria-selected={tab === id} onClick={() => { setTab(id); onTabChange?.(id); }}><PluginGlyph api={api} pluginId={item.id} icon={item.icon} size=".875rem" />{item.title}</button>; })}
+      <h2 className="panel-project" title={title}><FolderClosed size=".875rem" aria-hidden="true" /><span>{title}</span></h2>
+      <div className="panel-actions">
+        {tab !== 'capabilities' && <IconButton label={t('panel.refresh')} onClick={refresh}><RefreshCw size=".8125rem" /></IconButton>}
+        {docked && <IconButton label={t(wide ? 'panel.restore' : 'panel.expand')} onClick={() => setPanelWidth(wide ? DEFAULT_PANEL_WIDTH : WIDE_PANEL_WIDTH)}>
+          {wide ? <Minimize size=".875rem" /> : <Maximize size=".875rem" />}
+        </IconButton>}
+        <IconButton label={t('panel.close')} onClick={onClose}><PanelRightClose size=".875rem" /></IconButton>
       </div>
-      <div className="panel-actions"><IconButton label="刷新工作区面板" onClick={refresh}><RefreshCw size={15} /></IconButton><IconButton label="展开工作区面板" onClick={() => setPanelWidth(wide ? DEFAULT_PANEL_WIDTH : WIDE_PANEL_WIDTH)}><Maximize size={15} /></IconButton><IconButton label="收起工作区面板" onClick={onClose}><X size={16} /></IconButton></div>
     </header>
-    <div className={`workbench-body${selectedPlugin ? ' workbench-plugin' : ''}`} data-tab={tab}>{officeMode && !officeSessionName
+    {tabs.length > 1 && <div className="panel-navigation">
+      {overflow && <IconButton label={t('panel.previous')} onClick={() => moveTab(activeIndex - 1)}><ChevronLeft size=".875rem" /></IconButton>}
+      <div className="workbench-tabs" ref={tabsRef} role="tablist" aria-label={t('panel.tools')} onKeyDown={navigate}
+        onWheel={event => { if (!event.deltaX && event.deltaY) event.currentTarget.scrollLeft += event.deltaY; }}>
+        {tabs.map(item => <button key={item.id} type="button" role="tab" id={panelId + item.id} aria-controls={panelId}
+          aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1} title={item.label} onClick={() => selectTab(item.id)}>
+          {item.icon}<span>{item.label}</span>
+        </button>)}
+      </div>
+      {overflow && <IconButton label={t('panel.next')} onClick={() => moveTab(activeIndex + 1)}><ChevronRight size=".875rem" /></IconButton>}
+    </div>}
+    <div id={panelId} role={tabs.length > 1 ? 'tabpanel' : undefined} aria-labelledby={tabs.length > 1 ? panelId + tab : undefined}
+      className={`workbench-body${selectedPlugin ? ' workbench-plugin' : ''}`} data-tab={tab}>{officeMode && tab === 'files' && !officeSessionName
       ? <p className="panel-empty">{sessionName ? '此会话没有单独的文件夹' : '发送消息后，这里会显示会话文件'}</p>
       : !workspaceHash ? <p className="panel-empty">请先选择工作区</p>
       : selectedPlugin ? <PluginFrame key={`${selectedPlugin.id}/${revision}`} api={api} id={selectedPlugin.id} name={selectedPlugin.title} slot="panel" className="plugin-panel-frame" context={context} />
       : tab === 'files' ? <FilesPanel key={`${workspaceHash}/${officeSessionName || ''}`} {...{ api, workspaceHash, revision, onAdd, officeSessionName }} activePath={activeFile} onPathChange={onPathChange} onOpen={path => onOpenFile({ path, mode: 'content' })} />
       : tab === 'git' ? <GitWorkspace key={`${workspaceHash}/${sessionName}`} {...{ api, workspaceHash, sessionName, revision, notify }} onRefresh={refresh} onOpenFile={onOpenFile} />
-      : tab === 'capabilities' ? <ProjectCapabilities key={workspaceHash} {...{ api, workspaceHash, revision, notify }} workspaceName={sessions.find(item => item.workspaceHash === workspaceHash)?.workspace} />
+      : tab === 'capabilities' ? <ProjectCapabilities key={workspaceHash} {...{ api, workspaceHash, revision, notify }} />
       : <p className="panel-empty">未知的工作区工具。</p>}</div></aside>
     {dragging && createPortal(<div className="panel-resize-shield" aria-hidden="true" />, document.body)}</>;
 }

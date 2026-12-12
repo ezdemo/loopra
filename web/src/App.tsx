@@ -2007,7 +2007,7 @@ export default function App({ startupPending = false, initialServer }: { startup
         </div>
       </main>
       {changesMounted && <button className="workbench-backdrop" data-open={changes} aria-label="关闭工作区面板遮罩" onClick={() => setChanges(false)} />}
-      {changesMounted && <ChangesPanel open={changes} chatMode={chatMode} officeMode={officeMode} officeSessionName={officeSessionName} plugins={officeMode ? [] : pluginPanels} context={pluginContext} api={api} workspaceHash={workspace} key={`${server}/${officeMode ? 'office' : workspace}`} initialTab={changesTab} onTabChange={setChangesTab} onOpenFile={openFile} onPathChange={changeFilePath} activeFile={editorTabs.active} sessionName={session?.name || (!officeMode && isHome ? preparedNewSession.current?.target.name : undefined)} sessions={sessions} onAdd={addFileContext} onClose={() => setChanges(false)} notify={notify} />}
+      {changesMounted && <ChangesPanel open={changes} chatMode={chatMode} officeMode={officeMode} officeSessionName={officeSessionName} plugins={pluginPanels} context={pluginContext} api={api} workspaceHash={workspace} key={`${server}/${officeMode ? 'office' : workspace}`} initialTab={changesTab} onTabChange={setChangesTab} onOpenFile={openFile} onPathChange={changeFilePath} activeFile={editorTabs.active} sessionName={session?.name || (!officeMode && isHome ? preparedNewSession.current?.target.name : undefined)} workspaceName={selectedExpert ? workspaceName : currentWorkspace?.name} onAdd={addFileContext} onClose={() => setChanges(false)} notify={notify} />}
     </div>
     </div>
     {sessionDetails && session && <SessionDetails api={api} session={session} initialTab={sessionDetailsTab} onClose={() => setSessionDetails(false)} notify={notify} />}

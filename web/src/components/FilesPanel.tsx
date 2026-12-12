@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { ChevronRight, ChevronsDownUp, ExternalLink, FileText, FolderClosed, FolderOpen, Pencil, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import type { LoopraClient } from '../backend';
 import { baseName, canRenameFiles, canRevealFiles, desktopFileBridge, invalidFileName, renamedPath } from '../desktop-files';
@@ -30,7 +30,8 @@ export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen
   const [pending, setPending] = useState<Entry | null>(null);
   const [notice, setNotice] = useState('');
   const [renaming, setRenaming] = useState<{ path: string; value: string } | null>(null);
-  const searchSeq = useRef(0);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [searchError, setSearchError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -44,17 +45,45 @@ export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen
 
   useEffect(() => {
     const text = keyword.trim();
-    if (!text) { searchSeq.current++; setResults(null); setSearching(false); return; }
+    setSearchError('');
+    if (!text) { setResults(null); setSearching(false); return; }
+    const controller = new AbortController();
     setSearching(true);
-    const seq = ++searchSeq.current;
+    setResults([]);
     const timer = setTimeout(() => {
-      void api.request<Entry[]>(`${searchEndpoint}?${query({ workspaceHash, query: text })}`)
-        .then(list => { if (seq === searchSeq.current) setResults(list); })
-        .catch(() => { if (seq === searchSeq.current) setResults([]); })
-        .finally(() => { if (seq === searchSeq.current) setSearching(false); });
+      void api.request<Entry[]>(`${searchEndpoint}?${query({ workspaceHash, query: text })}`, 'GET', undefined, controller.signal)
+        .then(list => { if (!controller.signal.aborted) setResults(list); })
+        .catch(cause => { if (!controller.signal.aborted) setSearchError(errorText(cause)); })
+        .finally(() => { if (!controller.signal.aborted) setSearching(false); });
     }, 200);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [api, workspaceHash, searchEndpoint, keyword, revision]);
+
+  function navigateFiles(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (menu || renaming || event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+    const input = searchInput.current;
+    const fromSearch = event.target === input;
+    if (event.key === 'Escape' && keyword) {
+      event.preventDefault();
+      event.stopPropagation();
+      setKeyword('');
+      input?.focus();
+      return;
+    }
+    if (!fromSearch && event.key === '/') {
+      event.preventDefault();
+      input?.focus();
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('.workspace-file-list button'));
+    const index = rows.findIndex(row => row === event.target);
+    if (!fromSearch && index < 0) return;
+    event.preventDefault();
+    if (event.key === 'ArrowDown') rows[index + 1]?.focus();
+    else if (index > 0) rows[index - 1].focus();
+    else input?.focus();
+  }
 
   useEffect(() => {
     if (!notice) return;
@@ -190,7 +219,7 @@ export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen
     ) : (
       <li key={entry.path} className="workspace-tree-node">
         {renaming?.path === entry.path ? <div className="workspace-tree-entry editing">{renameInput(entry)}</div>
-          : <button type="button" className={`workspace-tree-entry ${activePath === entry.path ? 'active' : ''}${decorations[entry.path] ? ` decorated is-${decorations[entry.path].kind}` : ''}`} onClick={() => onOpen(entry.path)} onContextMenu={officeFiles ? undefined : event => openMenu(event, entry)} title={entry.path}>
+          : <button type="button" aria-current={activePath === entry.path ? 'true' : undefined} className={`workspace-tree-entry ${activePath === entry.path ? 'active' : ''}${decorations[entry.path] ? ` decorated is-${decorations[entry.path].kind}` : ''}`} onClick={() => onOpen(entry.path)} onContextMenu={officeFiles ? undefined : event => openMenu(event, entry)} title={entry.path}>
             <span className="tree-chevron-space" aria-hidden="true" />
             <FileGlyph name={entry.name} />
             <span className="tree-entry-name">{entry.name}</span>
@@ -200,21 +229,24 @@ export default function FilesPanel({ api, workspaceHash, revision, onAdd, onOpen
     ));
   }
 
-  return <div className="workspace-files">
-    <div className="file-search">
-      <Search size={15} aria-hidden="true" />
-      <input type="search" value={keyword} placeholder="筛选文件..." aria-label="筛选文件" onChange={event => setKeyword(event.target.value)} />
-      {keyword && <button type="button" className="clear-search" title="清除筛选" aria-label="清除筛选" onClick={() => setKeyword('')}><X size={14} /></button>}
-      {expanded.size > 0 && <button type="button" className="collapse-tree" title="折叠全部" aria-label="折叠全部" onClick={() => setExpanded(new Set())}><ChevronsDownUp size={14} /></button>}
+  return <div className="workspace-files" onKeyDown={navigateFiles}>
+    <div className="file-toolbar">
+      <div className="file-search">
+        <Search size=".875rem" aria-hidden="true" />
+        <input ref={searchInput} type="search" value={keyword} placeholder="搜索文件…" aria-label="筛选文件" onChange={event => setKeyword(event.target.value)} />
+        {keyword ? <button type="button" className="clear-search" title="清除筛选" aria-label="清除筛选" onClick={() => { setKeyword(''); searchInput.current?.focus(); }}><X size={14} /></button>
+          : <kbd aria-hidden="true">/</kbd>}
+      </div>
+      {!keyword && expanded.size > 0 && <button type="button" className="collapse-tree" title="折叠全部" aria-label="折叠全部" onClick={() => setExpanded(new Set())}><ChevronsDownUp size=".875rem" /></button>}
     </div>
     {notice && <p className="settings-note" role="status">{notice}</p>}
     {error && <p className="settings-error" role="alert">{error}</p>}
     {results !== null ? <div className="workspace-file-list" role="listbox" aria-label="文件搜索结果">
-      {searching ? <div className="remote-loading">正在搜索…</div> : results.length === 0 ? <p className="panel-empty">未找到匹配的文件</p> : results.map(result => (
-        <button key={result.path} type="button" role="option" className="file-search-result" title={result.path} onClick={() => onOpen(result.path)} onContextMenu={officeFiles ? undefined : event => openMenu(event, result)}>
+      {searching ? <div className="remote-loading" role="status">正在搜索…</div> : searchError ? <p className="settings-error" role="alert">{searchError}</p> : results.length === 0 ? <p className="panel-empty">未找到匹配的文件</p> : results.map(result => (
+        <button key={result.path} type="button" role="option" aria-selected={activePath === result.path} className="file-search-result" title={result.path} onClick={() => onOpen(result.path)} onContextMenu={officeFiles ? undefined : event => openMenu(event, result)}>
           <FileGlyph name={result.name} />
           <span className="file-search-result-name">{result.name}</span>
-          <span className="file-search-result-path">{result.path}</span>
+          {result.path !== result.name && <span className="file-search-result-path">{result.path.slice(0, -result.name.length)}</span>}
         </button>
       ))}
     </div> : roots.length === 0 && !error ? <p className="panel-empty" role="status">{officeFiles ? rootsLoading ? '正在读取会话文件…' : '此会话暂无文件' : rootsLoading ? '正在读取项目文件…' : '项目文件夹为空'}</p> : <ul className="workspace-tree workspace-file-list" role="tree" aria-label={officeFiles ? '会话文件' : '项目文件'}>{renderEntries(roots)}</ul>}

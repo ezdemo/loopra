@@ -88,14 +88,14 @@ const roots = [
 ];
 const srcChildren = [{ name: 'a.txt', path: 'src/a.txt', directory: false }];
 
-async function mount({ status = 'ok', officeSessionName } = {}) {
+async function mount({ status = 'ok', officeSessionName, search } = {}) {
   globalThis.__calls = []; globalThis.__added = []; globalThis.__opened = [];
   const api = {
     request: (path, method = 'GET') => {
       globalThis.__calls.push({ path, method });
       if (path.includes('/office-files?')) return Promise.resolve(path.includes('path=src') ? srcChildren : roots);
       if (path.startsWith('/files/tree?')) return Promise.resolve(path.includes('path=src') ? srcChildren : roots);
-      if (path.startsWith('/files/search?')) return Promise.resolve([{ name: 'index.ts', path: 'src/index.ts', directory: false }]);
+      if (path.startsWith('/files/search?')) return search ? search() : Promise.resolve([{ name: 'index.ts', path: 'src/index.ts', directory: false }]);
       if (path.startsWith('/git/working-file-content?')) return Promise.resolve({ content: 'hello\nworld', exists: true });
       if (path.startsWith('/git/diff-content?')) return Promise.resolve({ diff: '@@ -1,1 +1,1 @@\n-old\n+new', stat: '' });
       if (path.startsWith('/git/status?')) return Promise.resolve(status);
@@ -152,6 +152,48 @@ test('collapse all clears every expanded directory', async () => {
     assert.ok(!view.container.textContent.includes('a.txt'), '折叠后子节点隐藏');
     assert.equal(view.container.querySelector('.collapse-tree'), null, '没有展开目录时按钮消失');
     assert.ok(view.container.textContent.includes('README.md'), '顶层条目仍在');
+  } finally { await view.close(); }
+});
+
+test('keyboard navigation follows visible rows and returns from results to search', async () => {
+  const view = await mount();
+  const press = async key => act(async () => { document.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key, bubbles: true })); });
+  try {
+    const input = view.container.querySelector('input[type="search"]');
+    input.focus();
+    await press('ArrowDown');
+    assert.equal(document.activeElement.title, 'src');
+    await click(document.activeElement);
+    await press('ArrowDown');
+    assert.equal(document.activeElement.title, 'src/a.txt');
+    await press('/');
+    assert.equal(document.activeElement, input);
+    const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => { setValue.call(input, 'index'); input.dispatchEvent(new dom.window.Event('input', { bubbles: true })); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
+    await press('ArrowDown');
+    assert.equal(document.activeElement.title, 'src/index.ts');
+    await press('Escape');
+    assert.equal(document.activeElement, input);
+    assert.equal(input.value, '');
+    assert.ok(buttonIn(view.container, 'a.txt'));
+  } finally { await view.close(); }
+});
+
+test('search failures preserve the query and do not show the no-results message', async () => {
+  const view = await mount({ search: async () => { throw new Error('无法读取目录'); } });
+  try {
+    const input = view.container.querySelector('input[type="search"]');
+    const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => { setValue.call(input, 'index'); input.dispatchEvent(new dom.window.Event('input', { bubbles: true })); });
+    assert.ok(view.container.querySelector('[role="status"]'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
+    assert.equal(input.value, 'index');
+    assert.equal(view.container.querySelector('[role="alert"]').textContent, '无法读取目录');
+    assert.doesNotMatch(view.container.textContent, /未找到匹配/);
+    await click(view.container.querySelector('.clear-search'));
+    assert.equal(view.container.querySelector('[role="alert"]'), null);
+    assert.ok(buttonIn(view.container, 'README.md'));
   } finally { await view.close(); }
 });
 

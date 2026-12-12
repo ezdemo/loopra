@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { after, test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import ts from 'typescript';
+import { reactI18nextStubUrl } from './i18n-test-utils.mjs';
 
 // The terminal panel mirrors the legacy BashSessionManager: list background
 // commands, copy the command/workdir, read a log and stop a running process.
@@ -34,7 +35,7 @@ export const ModalBody = ModalContent;
 export const ModalHeader = ModalContent;
 export const ModalFooter = ModalContent;
 `);
-const iconsStub = dataUrl('export const Copy=()=>null;export const Maximize=()=>null;export const RefreshCw=()=>null;export const SquareTerminal=()=>null;export const X=()=>null;export const Bot=()=>null;export const CalendarClock=()=>null;export const Check=()=>null;export const ChevronDown=()=>null;export const FolderTree=()=>null;export const GitBranch=()=>null;export const Puzzle=()=>null;export const Waypoints=()=>null;');
+const iconsStub = dataUrl('export const ChevronLeft=()=>null, ChevronRight=()=>null, FolderClosed=()=>null, Minimize=()=>null, PanelRightClose=()=>null;export const Copy=()=>null;export const Maximize=()=>null;export const RefreshCw=()=>null;export const SquareTerminal=()=>null;export const X=()=>null;export const Bot=()=>null;export const CalendarClock=()=>null;export const Check=()=>null;export const ChevronDown=()=>null;export const FolderTree=()=>null;export const GitBranch=()=>null;export const Puzzle=()=>null;export const Waypoints=()=>null;');
 const motionStub = dataUrl('export const Popup = () => null;');
 const uiStub = dataUrl(`
 const { createElement } = await import(${JSON.stringify(reactUrl)});
@@ -58,6 +59,7 @@ export function useLocalState(_key, initial) { return React.useState(initial); }
 const bashUrl = await sourceUrl('bash-sessions.ts');
 const bashStateUrl = await sourceUrl('useBashSessions.ts', { './bash-sessions': bashUrl });
 const panelsUrl = await sourceUrl('components/Panels.tsx', {
+  'react-i18next': reactI18nextStubUrl,
   './PluginFrame': dataUrl(`const {createElement} = await import(${JSON.stringify(reactUrl)}); export const PluginFrame = props => createElement('div', { 'data-plugin': props.id, 'data-slot': props.slot, 'data-session': props.context?.sessionId }, props.name);`),
   './plugin-icons': dataUrl('export const PluginGlyph = () => null;'),
   '@nextui-org/react': nextuiStub, 'lucide-react': iconsStub, './ui': uiStub, './Motion': motionStub, './RemoteControls': controlsStub,
@@ -292,6 +294,41 @@ test('pure chat shows capabilities and plugin panels while hiding file and Git t
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
 
+test('office plugins work before a session has files, follow the active session and fall back to files', async () => {
+  const container = document.createElement('div'); document.body.append(container);
+  const root = createRoot(container), selections = [];
+  const props = {
+    open: true, officeMode: true, chatMode: true, api: {}, workspaceHash: 'agent_general', workspaceName: '通用助手',
+    onClose() {}, notify() {}, onOpenFile() {}, onAdd() {}, onTabChange: tab => selections.push(tab),
+    plugins: [{ id: 'lens', title: '透镜' }],
+  };
+  const render = overrides => act(async () => root.render(createElement(ChangesPanel, { ...props, ...overrides })));
+  const plugin = () => container.querySelector('[data-plugin="lens"]');
+  try {
+    await render({ initialTab: 'git' });
+    const tabs = [...container.querySelectorAll('[role="tab"]')];
+    assert.deepEqual(tabs.map(tab => tab.textContent), ['文件', '透镜']);
+    assert.match(container.textContent, /发送消息后/);
+    await act(async () => tabs[1].click());
+    assert.equal(selections.at(-1), 'plugin:lens');
+    assert.equal(plugin().dataset.slot, 'panel');
+    assert.equal(container.querySelector('.panel-empty'), null);
+    const frame = plugin();
+    await render({ initialTab: 'plugin:lens', sessionName: 'one', officeSessionName: 'one', context: { sessionId: 'agent_general/one' } });
+    assert.equal(plugin().dataset.session, 'agent_general/one');
+    await render({ initialTab: 'plugin:lens', sessionName: 'two', context: { sessionId: 'agent_general/two' } });
+    assert.equal(plugin(), frame);
+    assert.equal(plugin().dataset.session, 'agent_general/two');
+    await act(async () => container.querySelector('[aria-label="刷新工作区面板"]').click());
+    assert.notEqual(plugin(), frame);
+    await render({ initialTab: 'plugin:lens', plugins: [], sessionName: 'two' });
+    assert.equal(plugin(), null);
+    assert.equal(container.querySelector('[role="tablist"]'), null);
+    assert.equal(container.querySelector('.workbench-body').dataset.tab, 'files');
+    assert.match(container.textContent, /没有单独的文件夹/);
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
 test('right-panel plugin tabs share context, refresh and disappear when removed', async () => {
   const container = document.createElement('div'); document.body.append(container);
   const root = createRoot(container), selections = [];
@@ -307,6 +344,28 @@ test('right-panel plugin tabs share context, refresh and disappear when removed'
     await act(async () => root.render(createElement(ChangesPanel, { ...props, plugins: [] })));
     assert.equal(container.querySelector('[data-plugin]'), null);
     assert.equal(container.querySelector('[aria-selected="true"]').textContent, '文件');
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
+
+test('keyboard navigation moves focus and selection across built-in and plugin tools', async () => {
+  const container = document.createElement('div'); document.body.append(container);
+  const root = createRoot(container), selections = [];
+  const props = { open: true, api: {}, workspaceHash: 'project', workspaceName: 'Loopra', onClose() {}, notify() {}, onOpenFile() {}, onAdd() {}, plugins: [{ id: 'lens', title: '透镜' }], onTabChange: tab => selections.push(tab) };
+  try {
+    await act(async () => root.render(createElement(ChangesPanel, props)));
+    assert.equal(container.querySelector('.panel-project').textContent, 'Loopra');
+    container.querySelector('[role="tab"]').focus();
+    for (const [key, tab] of [['ArrowLeft', 'plugin:lens'], ['Home', 'files'], ['ArrowRight', 'git'], ['End', 'plugin:lens']]) {
+      await act(async () => document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true })));
+      const active = container.querySelector('[role="tab"][aria-selected="true"]');
+      assert.equal(document.activeElement, active);
+      assert.deepEqual([...container.querySelectorAll('[role="tab"][tabindex="0"]')], [active]);
+      assert.equal(document.getElementById(active.getAttribute('aria-controls')).dataset.tab, tab);
+      assert.equal(selections.at(-1), tab);
+    }
+    await act(async () => root.render(createElement(ChangesPanel, { ...props, plugins: [], officeMode: true })));
+    assert.equal(container.querySelector('[role="tablist"]'), null);
+    assert.equal(container.querySelector('.workbench-body').dataset.tab, 'files');
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
 

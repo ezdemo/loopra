@@ -1,32 +1,37 @@
 /* Session environment panel — flat sections in the same visual language as
    the Git tab (uppercase micro headings, hairline separators, 13px body). */
-.environment-panel { display: flex; flex-direction: column; gap: .75rem; min-width: 0; padding: .75rem; color: var(--text); font-size: .8125rem; }
+.environment-panel { display: flex; flex-direction: column; gap: .75rem; min-width: 0; padding: var(--panel-inset); color: var(--text); font-size: .8125rem; }
 .environment-panel button, .environment-panel input, .environment-panel textarea, .environment-panel select { font: inherit; }
 .environment-panel :is(button, select, textarea, summary):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 /* Summary strip at the top of the Git tab */
-.env-bar-wrap { display: flex; flex-direction: column; gap: .5rem; padding: .75rem .75rem 0; }
+.env-bar-wrap { display: flex; flex-direction: column; gap: .5rem; padding: var(--panel-inset) var(--panel-inset) 0; }
 /* One summary card shared by local and isolated modes. */
-.env-summary { display: flex; flex-direction: column; gap: .25rem; min-width: 0; padding: .4375rem .625rem; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.env-summary { display: flex; flex-direction: column; gap: .25rem; min-width: 0; padding: .4375rem .5rem; border: 1px solid transparent; border-radius: var(--radius-xl); background: var(--sidebar); }
 .env-summary.is-worktree { border-color: color-mix(in srgb, var(--blue) 30%, var(--line)); }
-.env-summary-head { display: flex; align-items: center; gap: .5rem; min-width: 0; white-space: nowrap; }
-.env-summary-icon { display: inline-grid; place-items: center; flex: 0 0 1.75rem; width: 1.75rem; height: 1.75rem; border-radius: var(--radius-sm); color: var(--secondary); background: var(--soft); }
+.env-summary-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; min-width: 0; white-space: nowrap; }
+.env-summary-icon { display: inline-grid; place-items: center; flex: 0 0 1.5rem; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-lg); color: var(--secondary); background: var(--raised); box-shadow: var(--shadow-sm); }
 .env-summary.is-worktree .env-summary-icon { color: var(--blue); background: var(--accent-soft); }
-.env-summary-title { flex: 0 0 auto; color: var(--text); font-size: .8125rem; font-weight: 500; }
+.env-summary-title { flex: 0 0 auto; color: var(--text); font-size: .75rem; font-weight: 500; }
 .env-summary-grow { flex: 1; }
 .env-state { padding: .0625rem .375rem; border-radius: 999px; color: var(--success); background: color-mix(in srgb, var(--success) 10%, var(--surface)); font-size: .625rem; line-height: 1.5; white-space: nowrap; }
 .env-state.is-dirty { color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, var(--surface)); }
 .env-state.is-error { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--surface)); }
 .env-state.is-muted { color: var(--muted); background: var(--soft); }
-.env-summary-meta { display: flex; align-items: center; gap: .3125rem; min-width: 0; padding-left: 2.25rem; color: var(--muted); font-size: .6875rem; white-space: nowrap; }
+.env-summary-meta { display: flex; align-items: center; gap: .3125rem; min-width: 0; padding-left: 2rem; color: var(--muted); font-size: .6875rem; white-space: nowrap; }
 .env-summary-meta > svg { flex: 0 0 auto; }
 .env-branch-name { flex: 0 0 auto; max-width: 45%; overflow: hidden; color: var(--secondary); font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; text-overflow: ellipsis; }
 .env-meta-sep { flex: 0 0 auto; color: var(--muted); }
 .env-summary-path { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; text-overflow: ellipsis; }
-.env-summary-actions { display: flex; flex: 0 0 auto; align-items: center; gap: .25rem; }
+.env-summary-actions { margin-inline-start: auto; display: flex; flex: 0 0 auto; align-items: center; gap: .25rem; }
 .env-isolation-toggle { flex: 0 0 auto; margin: 0; }
 .env-isolation-label { color: var(--secondary); font-size: .6875rem; }
 .env-track { flex: 0 0 auto; color: var(--muted); font-size: .625rem; }
+@container dock (max-width: 18rem) {
+  .env-summary-icon, .env-summary-grow { display: none; }
+  .env-summary-meta { padding-left: 0; }
+  .env-summary-head { gap: .3125rem; }
+}
 .env-bar-config { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .env-config-label { flex: 0 0 auto; color: var(--secondary); font-size: .75rem; }
 .env-summary-branch em::before { margin: 0 .3rem 0 .125rem; content: '·'; }
