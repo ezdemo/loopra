@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, CopyMinus, CopyPlus, FolderClosed, FolderOpen, FolderPlus, MessageCirclePlus, MessageSquare, MoreHorizontal, Pencil, Plus, RefreshCw, Terminal, Trash2 } from 'lucide-react';
+import { ChevronRight, CopyMinus, CopyPlus, FolderClosed, FolderOpen, FolderPlus, MessageSquare, MoreHorizontal, Pencil, Plus, RefreshCw, SquarePen, Terminal, Trash2 } from 'lucide-react';
 import { IconButton, LoadingSkeleton } from '../components/ui';
 import { Collapse, SelectionIndicator } from '../components/Motion';
 import { useLocalState, type Session } from '../lib';
@@ -116,7 +116,7 @@ export default function Sidebar(props: SidebarProps) {
 
   return <>
     <div className="sidebar-actions">
-      <button onClick={() => props.onNewSession()}><MessageCirclePlus />{t('nav.newChat')}</button>
+      <button type="button" onClick={() => props.onNewSession()}><SquarePen aria-hidden="true" />{t('nav.newChat')}</button>
     </div>
     <div className="session-section">
       {sections.map(section => <section key={section.id} className="sidebar-section" aria-label={section.title}>

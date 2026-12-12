@@ -18,7 +18,6 @@
   position: absolute; inset: 0; border-radius: inherit; background: var(--selected);
   pointer-events: none; z-index: -1;
 }
-.session-item > .selection-indicator { background: var(--active-fill); flex: none; mask-image: none; overflow: visible; }
 .session-item > .session-run-indicator { flex: none; width: .375rem; height: .375rem; border-radius: 50%; background: var(--blue); }
 .session-item > .session-run-indicator.running {
   width: .75rem; height: .75rem; box-sizing: border-box;
@@ -86,11 +85,6 @@
 .welcome-shortcuts { animation: welcome-rise .32s var(--ease-out) .1s backwards; }
 .session-content, .rich-settings-content, .settings-submenu { animation: view-in .18s ease-out; }
 .selection-indicator { animation: view-in .16s ease-out; }
-.session-item > .selection-indicator::before {
-  content: ''; position: absolute; inset: 25% auto 25% .25rem;
-  width: .15625rem; border-radius: var(--radius-sm); background: var(--accent);
-  transform-origin: left; animation: indicator-in .22s var(--ease-out);
-}
 .activity-item-icon > svg, .icon-button > svg, .composer-icon > svg, .send-button > svg {
   transition: translate .18s var(--ease-out), scale .15s var(--ease-out);
 }

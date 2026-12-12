@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronRight, FolderClosed, FolderOpen, FolderPlus, Inbox, MessageCirclePlus, Pencil, RefreshCw, Trash2, X } from 'lucide-react';
+import { Check, ChevronRight, FolderClosed, FolderOpen, FolderPlus, Inbox, Pencil, RefreshCw, SquarePen, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PersonaIcon } from '../components/AgentIcon';
 import { IconButton, LoadingSkeleton } from '../components/ui';
@@ -301,7 +301,7 @@ export default function OfficeSidebar({ api, loading, activeId, experts, session
   const ungroupedOpen = !collapsedProjects.includes(ungroupedKey);
   return <>
     <div className="sidebar-actions">
-      <button type="button" onClick={onNew}><MessageCirclePlus aria-hidden="true" />{t('office.newChat')}</button>
+      <button type="button" onClick={onNew}><SquarePen aria-hidden="true" />{t('office.newChat')}</button>
     </div>
     <nav className="session-section office-history" aria-label={t('office.recentChats')}>
       <div className="section-label office-projects-label">
