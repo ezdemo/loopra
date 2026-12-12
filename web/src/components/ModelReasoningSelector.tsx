@@ -137,6 +137,7 @@ export default function ModelReasoningSelector(props: Props) {
         {hasModel && <span className="model-reasoning-name">{fusionActive ? t('modelSelector.edgePrefix') : ''}{modelName}</span>}
         {hasModel && hasReasoning && <span className="model-reasoning-divider" aria-hidden="true">·</span>}
         {hasReasoning && <span className="model-reasoning-effort">{reasoningName || (fast ? t('modelSelector.fast') : t('effort.default.label'))}</span>}
+        <ChevronDown size=".875rem" aria-hidden />
       </Button>
     </Tooltip>
     {props.open && <div className="model-reasoning-menus" onPointerEnter={cancelHoverClose}

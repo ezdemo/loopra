@@ -901,6 +901,36 @@ test('Native MCP toolbar uses session overrides for connectors and configured se
   } finally { await view.close(); }
 });
 
+test('composer height changes notify the transcript without disturbing session restore', async t => {
+  const observers = [];
+  const previous = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    constructor(callback) { this.measure = height => callback([{ contentRect: { height } }]); }
+    observe(element) { this.element = element; observers.push(this); }
+    disconnect() { this.element = null; }
+  };
+  t.after(() => {
+    if (previous) globalThis.ResizeObserver = previous;
+    else delete globalThis.ResizeObserver;
+  });
+  let changes = 0;
+  const view = await mount({ draft: '', onInputResize: () => changes++ });
+  try {
+    const first = observers.find(observer => observer.element === view.host.querySelector('.rich-composer'));
+    first.measure(126);
+    first.measure(126);
+    assert.equal(changes, 0);
+    first.measure(174);
+    first.measure(126);
+    assert.equal(changes, 2);
+    await view.update({ sessionName: 'second' });
+    assert.equal(first.element, null);
+    observers.at(-1).measure(200);
+    assert.equal(changes, 2);
+  } finally { await view.close(); }
+  assert.equal(observers.at(-1).element, null);
+});
+
 test('the composer exposes a centred drag handle and only grows from the default height', async () => {
   const view = await mount({ draft: '' });
   try {

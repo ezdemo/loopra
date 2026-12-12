@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type 
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Button, Chip, Input, Switch, Textarea, Tooltip } from '@nextui-org/react';
-import { ArrowLeft, ArrowUp, BookOpen, Check, ChevronRight, CircleHelp, FileText, FolderClosed, LibraryBig, ListChecks, Paperclip, Pencil, Play, Plug, Plus, RefreshCw, Search, Settings2, ShieldAlert, ShieldCheck, Sparkles, Square, SquareTerminal, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, BookOpen, Check, ChevronDown, ChevronRight, CircleHelp, FileText, FolderClosed, LibraryBig, ListChecks, ListPlus, Paperclip, Pencil, Play, Plug, Plus, RefreshCw, Search, Settings2, ShieldAlert, ShieldCheck, Sparkles, Square, SquareTerminal, Trash2, X } from 'lucide-react';
 import { acpSlashCommands, appendPreset, attachmentViews, estimateContext, formatTokenSpeed, formatTokens, getModelCatalog, initialPresets, localSlashCommands, mergeSlashCommands, presetPayload, presetsFromServer, serverSlashCommands, HistoryTokenEstimator } from '../composer';
 import type { ComposerContext, ComposerOptions, LiveSpeed, PromptPreset, QueuedMessage, ServerCommand, ServerSkill, ServerPreset, SlashCommand } from '../composer';
 import { contextFromUsage, contextPartPercent, FOLD_THRESHOLD_RATIO, foldThreshold, formatUsageCost, usagePath, type UsageDTO } from '../usage';
@@ -74,9 +74,10 @@ function ComposerToolbarSkeleton({ showProjectTools, showContinue }: { showProje
   return <>
     <span className="sr-only" role="status">{t('composer.loadingToolbar')}</span>
     <div className="composer-left" aria-hidden="true">
-      <span className="composer-skeleton skeleton-icon" /><span className="composer-skeleton skeleton-permission" /><span className="composer-skeleton skeleton-icon" />
+      <span className="composer-skeleton skeleton-icon" /><span className="composer-skeleton skeleton-icon" />
       {showContinue && <span className="composer-skeleton skeleton-icon" />}
       {showProjectTools && <><span className="composer-skeleton skeleton-icon" /><span className="composer-skeleton skeleton-icon" /></>}
+      <span className="composer-skeleton skeleton-permission" />
     </div>
     <div className="composer-right" aria-hidden="true"><span className="composer-skeleton skeleton-icon" /><span className="composer-skeleton skeleton-model" /><span className="composer-skeleton skeleton-send" /></div>
   </>;
@@ -115,6 +116,7 @@ export default function Composer(props: Props) {
   const [pasteChars, setPasteChars] = useState<Record<string, number>>({});
   const dragDepth = useRef(0);
   const root = useRef<HTMLDivElement>(null);
+  const toolbar = useRef<HTMLDivElement>(null);
   const moreTrigger = useRef<HTMLButtonElement>(null);
   const morePanelId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -126,7 +128,7 @@ export default function Composer(props: Props) {
   const inputResize = useRef<{ pointerId: number; startY: number; startRem: number; floorRem: number; height: number; handle: HTMLDivElement } | null>(null);
   const inputKey = composerSessionKey(props.workspaceHash, props.sessionName);
   const inputHeight = dragHeight ?? composerHeight(inputHeights, inputKey);
-  const menuPlacement = useMenuPlacement(!!menu, root, { offsetRem: 4.375 });
+  const menuPlacement = useMenuPlacement(!!menu && menu !== 'model-settings', toolbar);
   const suggestionPlacement = useMenuPlacement(!menuOpen && (slash || /(?:^|\s)@[^\s]*$/.test(draft)), root);
   const menuPlacementStyle = {
     ...(menuPlacement.maxHeight ? { '--composer-popover-max-height': `${menuPlacement.maxHeight}px` } : {}),
@@ -164,7 +166,8 @@ export default function Composer(props: Props) {
   const agentFusionEffort = external ? undefined : findAgentOption(agentOptions, 'fusionSidekickEffort');
   const agentBusy = !!props.agentConfig?.busy;
   const initialConfigLoading = !!props.loading || (agentBusy && !props.agentConfig?.error && !agentOptions?.length && !props.generating && !props.remoteRunning);
-  const sendDisabled = agentBusy || (!draft.trim() && !context.files.length) || (!props.agentConfig && !external && !selected) || (!props.generating && !props.remoteRunning && props.busy);
+  const queueing = props.generating || props.remoteRunning;
+  const sendDisabled = agentBusy || (!draft.trim() && !context.files.length) || (!props.agentConfig && !external && !selected) || (!queueing && props.busy);
   function runSolonCodeAction(id: '/clear' | '/interrupt') {
     if (id === '/clear') {
       if (props.generating || props.remoteRunning) { notify(t('composer.solonCode.clearBusy')); return; }
@@ -199,6 +202,10 @@ export default function Composer(props: Props) {
     free: { name: t('composer.permissionFree'), description: t('composer.permissionFreeDescription') },
   })[value.value] || null : null;
   const localizedPermissionMode = (mode: string) => mode === '完全自动' ? t('composer.permissionFree') : mode === '按需审批' ? t('composer.permissionApproval') : mode === '自动审批' ? t('composer.permissionAuto') : mode;
+  const dangerousMode = agentMode ? isDangerousAgentMode(agentMode) : !external && options.mode === '完全自动';
+  const permissionLabel = agentMode
+    ? localizedNativePermission({ value: agentModeValue, name: agentOptionLabel(agentMode) })?.name || agentOptionLabel(agentMode)
+    : external ? t('composer.agentApproval') : localizedPermissionMode(options.mode);
   const localizedUsagePart = (name: string) => ({
     '系统指令': t('usage.part.system'), '工具定义': t('usage.part.tools'), '用户消息': t('usage.part.user'), '助手消息': t('usage.part.assistant'),
     '工具结果': t('usage.part.result'), '会话上下文': t('usage.part.context'), '会话历史': t('usage.part.history'), '当前输入': t('usage.part.input'), '附加上下文': t('usage.part.attachments'),
@@ -219,37 +226,20 @@ export default function Composer(props: Props) {
   }
   function focusInput() { requestAnimationFrame(() => inputRef.current?.focus()); }
   function rootRem() { return parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16; }
-  /**
-   * The floor is the card's shipped default height, read from its computed
-   * `min-height` (always px in a browser) so a stored height — which only ever
-   * sets `height` — cannot raise or lower its own floor. Home, session and
-   * narrow-window layouts each ship a different default.
-   */
-  function floorHeight() {
+  // A wrapped toolbar or chips can raise the floor above the CSS default.
+  // Once pinned, only the space above the textarea's minimum can be removed.
+  function measureInput() {
     const element = root.current;
-    if (!element) return FALLBACK_COMPOSER_FLOOR_REM;
-    const minHeight = parseFloat(window.getComputedStyle(element).minHeight);
-    const minRem = Number.isFinite(minHeight) && minHeight > 0 ? minHeight / rootRem() : FALLBACK_COMPOSER_FLOOR_REM;
-    // Without a stored height the rendered card *is* the default: chips, a queue
-    // row or a narrow-window rule can make it taller than min-height, and
-    // dragging back down has to stop there instead of shrinking past it.
-    if (inputHeight > 0) return minRem;
-    const rendered = element.getBoundingClientRect().height / rootRem();
-    return Number.isFinite(rendered) ? Math.max(minRem, rendered) : minRem;
-  }
-  function ceilingHeight() { return composerHeightCeiling(window.innerHeight, rootRem(), floorHeight()); }
-  /**
-   * The height the card shows now: the stored/dragged value, else whatever the
-   * card currently renders — chips or a queue row can exceed `min-height`, and
-   * a drag must pick up from there instead of jumping down. A height stored on a
-   * taller window is capped by the current one.
-   */
-  function currentInputHeight() {
-    const ceiling = ceilingHeight();
-    if (inputHeight > 0) return Math.min(inputHeight, ceiling);
-    const element = root.current;
-    const rendered = element ? element.getBoundingClientRect().height / rootRem() : 0;
-    return clampComposerHeight(Math.max(floorHeight(), Number.isFinite(rendered) ? rendered : 0), floorHeight(), ceiling);
+    const input = inputRef.current;
+    const rem = rootRem();
+    const minRem = (element && parseFloat(window.getComputedStyle(element).getPropertyValue('--composer-floor'))) || FALLBACK_COMPOSER_FLOOR_REM;
+    const rendered = element?.getBoundingClientRect().height || 0;
+    const spare = inputHeight && input
+      ? Math.max(0, input.getBoundingClientRect().height - (parseFloat(window.getComputedStyle(input).minHeight) || 0)) : 0;
+    const floorRem = Math.max(minRem, (rendered - spare) / rem);
+    const ceilingRem = composerHeightCeiling(window.innerHeight, rem, floorRem);
+    const startRem = clampComposerHeight(rendered / rem || inputHeight, floorRem, ceilingRem);
+    return { floorRem, ceilingRem, startRem };
   }
   /** A height back at the default clears the entry instead of pinning it. */
   function saveInputHeight(heightRem: number, floorRem: number) {
@@ -265,10 +255,10 @@ export default function Composer(props: Props) {
     if (event.button !== 0 || inputResize.current) return;
     event.preventDefault();
     const handle = event.currentTarget;
-    const startRem = currentInputHeight();
+    const { startRem, floorRem } = measureInput();
     // The floor is captured now: while the drag runs the card is resized, so its
     // rendered height no longer describes the default.
-    inputResize.current = { pointerId: event.pointerId, startY: event.clientY, startRem, floorRem: floorHeight(), height: startRem, handle };
+    inputResize.current = { pointerId: event.pointerId, startY: event.clientY, startRem, floorRem, height: startRem, handle };
     // Pointer capture keeps the drag alive when the pointer leaves the handle,
     // but jsdom and older WebViews do not implement it.
     handle.setPointerCapture?.(event.pointerId);
@@ -277,7 +267,8 @@ export default function Composer(props: Props) {
   function moveInputResize(event: ReactPointerEvent<HTMLDivElement>) {
     const drag = inputResize.current;
     if (!drag || event.pointerId !== drag.pointerId) return;
-    drag.height = resizeComposerHeight(drag.startRem, event.clientY - drag.startY, rootRem(), drag.floorRem, ceilingHeight());
+    const rem = rootRem();
+    drag.height = resizeComposerHeight(drag.startRem, event.clientY - drag.startY, rem, drag.floorRem, composerHeightCeiling(window.innerHeight, rem, drag.floorRem));
     setDragHeight(drag.height);
   }
   function endInputResize(event: ReactPointerEvent<HTMLDivElement>) {
@@ -290,8 +281,8 @@ export default function Composer(props: Props) {
   }
   /** Arrow keys step by a rem; Escape/Home and a double-click restore the default. */
   function nudgeInputHeight(deltaRem: number) {
-    const floorRem = floorHeight();
-    const next = nudgeComposerHeight(currentInputHeight(), deltaRem, floorRem, ceilingHeight());
+    const { startRem, floorRem, ceilingRem } = measureInput();
+    const next = nudgeComposerHeight(startRem, deltaRem, floorRem, ceilingRem);
     setDragHeight(null);
     saveInputHeight(next, floorRem);
   }
@@ -306,18 +297,22 @@ export default function Composer(props: Props) {
     window.addEventListener('blur', cancel);
     return () => { window.removeEventListener('blur', cancel); stopInputResize(); };
   }, []);
-  // The transcript above shares the pane with the composer, so every height
-  // change moves it. Let the owner keep the chat pinned while the drag runs —
-  // but only inside one session: opening another session swaps in its own stored
-  // height, and that must not steal the restored scroll position.
+  // Text wrapping, attachments and manual resizing all change the transcript's
+  // available space. Ignore the first measurement to preserve session restore.
   const onInputResize = useRef(props.onInputResize);
   onInputResize.current = props.onInputResize;
-  const lastComposerSize = useRef({ key: inputKey, height: inputHeight });
   useEffect(() => {
-    const previous = lastComposerSize.current;
-    lastComposerSize.current = { key: inputKey, height: inputHeight };
-    if (previous.key === inputKey && previous.height !== inputHeight) onInputResize.current?.();
-  }, [inputKey, inputHeight]);
+    const element = root.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    let previousHeight: number | undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      const height = entry.contentRect.height;
+      if (previousHeight !== undefined && height !== previousHeight) onInputResize.current?.();
+      previousHeight = height;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [inputKey]);
   const attachmentScope = useMemo(() => ({ pending: Promise.resolve() }), [props.api, inputKey, props.agentId, chatMode]);
   const attachmentState = useRef<{ scope: typeof attachmentScope | null; context: ComposerContext; onContext: Props['onContext'] }>({ scope: attachmentScope, context, onContext });
   attachmentState.current = { scope: attachmentScope, context, onContext };
@@ -621,17 +616,17 @@ export default function Composer(props: Props) {
         <img className="composer-image-preview" src={image.src} alt={image.name} />
         <button type="button" className="composer-image-remove" aria-label={t('composer.removeImage', { name: image.name })} title={t('composer.removeImageShort')} onClick={() => removeAttachment(image.name)}><X size="0.75rem" /></button>
       </div>)}
-      {(['projects', 'skills'] as const).filter(key => !chatMode || key === 'skills').flatMap(key => context[key].map(name => <Chip size="sm" variant="flat" key={`${key}:${name}`} classNames={{ base: `context-chip chip-${key}` }}
+      {(['projects', 'skills'] as const).filter(key => !chatMode || key === 'skills').flatMap(key => context[key].map(name => <Chip size="sm" variant="flat" key={`${key}:${name}`} title={name} classNames={{ base: `context-chip chip-${key}`, content: 'context-chip-label' }}
         startContent={key === 'projects' ? <FolderClosed size="0.8125rem" /> : <Sparkles size="0.8125rem" />}
         endContent={<button className="context-chip-remove" aria-label={key === 'projects' ? t('composer.removeProject', { name }) : t('composer.removeSkill', { name })} onClick={() => onContext({ ...context, [key]: context[key].filter(item => item !== name) })}><X size="0.75rem" /></button>}>{name}</Chip>))}
-      {contextFiles.map(file => <Chip size="sm" variant="flat" key={`files:${file.name}`} classNames={{ base: 'context-chip chip-files' }}
+      {contextFiles.map(file => <Chip size="sm" variant="flat" key={`files:${file.name}`} title={file.name} classNames={{ base: 'context-chip chip-files', content: 'context-chip-label' }}
         startContent={<Paperclip size="0.8125rem" />}
         endContent={<button className="context-chip-remove" aria-label={t('composer.removeAttachment', { name: file.name })} onClick={() => removeAttachment(file.name)}><X size="0.75rem" /></button>}>
         {file.name}{file.chars != null ? <small className="context-chip-size">{t('composer.characters', { value: file.chars.toLocaleString() })}</small> : file.size != null ? <small className="context-chip-size">{formatFileSize(file.size)}</small> : null}
       </Chip>)}
       {selectedKnowledgeIds.map(id => {
         const name = knowledge.data?.bases.find(base => base.id === id)?.name ?? t('knowledge.unavailableBase');
-        return <Chip size="sm" variant="flat" key={`knowledge:${id}`} classNames={{ base: 'context-chip' }} title={name}
+        return <Chip size="sm" variant="flat" key={`knowledge:${id}`} classNames={{ base: 'context-chip', content: 'context-chip-label' }} title={name}
           startContent={<LibraryBig size="0.8125rem" aria-hidden />}
           endContent={<button type="button" className="context-chip-remove" aria-label={t('knowledge.removeBase', { name })}
             onClick={() => { setKnowledgeSelection(selectedKnowledgeIds.filter(baseId => baseId !== id)); focusInput(); }}><X size="0.75rem" aria-hidden /></button>}>{name}</Chip>;
@@ -653,15 +648,10 @@ export default function Composer(props: Props) {
         }
         if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendDraft(); }
       }} />
-    <div className={`composer-bottom${initialConfigLoading ? ' composer-toolbar-loading' : ''}`} aria-busy={initialConfigLoading || undefined}>
+    <div ref={toolbar} className={`composer-bottom${initialConfigLoading ? ' composer-toolbar-loading' : ''}`} aria-busy={initialConfigLoading || undefined}>
       {initialConfigLoading ? <ComposerToolbarSkeleton showProjectTools={!chatMode} showContinue={props.history.length > 0} /> : <>
       <div className="composer-left">
-        <Tooltip content={t('composer.attachmentsTools')} delay={600}><Button isIconOnly variant="light" aria-label={t('composer.addAttachmentOrTool')} aria-expanded={menu === 'tools'} className={`composer-icon ${menu === 'tools' ? 'is-active' : ''}`} onPress={() => open('tools')}><Plus size="1.125rem" strokeWidth={1.75} /></Button></Tooltip>
-        {agentMode ? <Tooltip content={agentOptionDescription(agentMode)} delay={600}><Button isDisabled={agentBusy} variant="light" className={`composer-permission ${isDangerousAgentMode(agentMode) ? 'automatic' : ''}`} onPress={() => open('permission')} aria-expanded={menu === 'permission'}>
-          {isDangerousAgentMode(agentMode) ? <ShieldAlert size="0.9375rem" /> : <ShieldCheck size="0.9375rem" />}<span>{localizedNativePermission({ value: agentModeValue, name: agentOptionLabel(agentMode) })?.name || agentOptionLabel(agentMode)}</span>
-        </Button></Tooltip> : !props.agentConfig && <Button isDisabled={external} variant="light" className={`composer-permission ${!external && options.mode === '完全自动' ? 'automatic' : ''}`} onPress={() => open('permission')} aria-expanded={menu === 'permission'}>
-          {!external && options.mode === '完全自动' ? <ShieldAlert size="0.9375rem" /> : <ShieldCheck size="0.9375rem" />}<span>{external ? t('composer.agentApproval') : localizedPermissionMode(options.mode)}</span>
-        </Button>}
+        <Tooltip content={t('composer.attachmentsTools')} delay={600}><Button isIconOnly variant="light" aria-label={t('composer.addAttachmentOrTool')} aria-expanded={menu === 'tools'} className={`composer-icon composer-add ${menu === 'tools' ? 'is-active' : ''}`} onPress={() => open('tools')}><Plus size="1.125rem" /></Button></Tooltip>
         <Tooltip content={t('composer.presets')} delay={600}><Button isIconOnly variant="light" className={`composer-icon ${menu === 'presets' ? 'is-active' : ''}`} aria-label={t('composer.presets')} aria-expanded={menu === 'presets'} onPress={() => open('presets')}><BookOpen size="1rem" /></Button></Tooltip>
         {props.history.length > 0 && <Tooltip content={draft.trim() ? t('composer.clearDraftFirst') : t('composer.continueGeneration')} delay={600}><Button isIconOnly variant="light" className="composer-icon continue-button" aria-label={t('composer.continueGeneration')} isDisabled={agentBusy || props.busy || !!draft.trim()} onPress={props.onContinue}><Play size="1rem" /></Button></Tooltip>}
         {!chatMode && <Tooltip content={menuTitles.projects} delay={600}><Button isIconOnly variant="light" className={`composer-icon ${menu === 'projects' ? 'is-active' : ''}`} aria-label={menuTitles.projects} aria-haspopup="dialog" aria-expanded={menu === 'projects'} onPress={() => open('projects')}><FolderClosed size="1rem" /></Button></Tooltip>}
@@ -673,8 +663,15 @@ export default function Composer(props: Props) {
             {selectedKnowledgeIds.length > 0 && <span className="composer-knowledge-count" aria-hidden>{selectedKnowledgeIds.length}</span>}
           </Button>
         </Tooltip>}
+        {(agentMode || !props.agentConfig) && <Tooltip content={agentMode ? agentOptionDescription(agentMode) || permissionLabel : permissionLabel} delay={600}>
+          <Button isDisabled={agentMode ? agentBusy : external} variant="light" className={`composer-permission ${dangerousMode ? 'automatic' : ''}`}
+            onPress={() => open('permission')} aria-haspopup="dialog" aria-expanded={menu === 'permission'}>
+            {dangerousMode ? <ShieldAlert size=".9375rem" /> : <ShieldCheck size=".9375rem" />}
+            <span>{permissionLabel}</span><ChevronDown size=".8125rem" aria-hidden />
+          </Button>
+        </Tooltip>}
       </div>
-      <div className={`composer-right ${agentOptions ? 'has-agent-config' : ''}`}>
+      <div className="composer-right">
         <Tooltip content={t('composer.contextUsage', { percent: usagePercent })} delay={600}><Button isIconOnly variant="light" aria-label={t('composer.viewContextUsage')} aria-expanded={menu === 'context'} className="composer-icon usage-button" onPress={() => open('context')}><span className="usage-ring" style={{ '--usage': `${usage.windowKnown === false ? 0 : Math.max(usage.percent, 4)}%` } as CSSProperties} /></Button></Tooltip>
         {agentOptions && hasMoreAgentOptions && <Tooltip content={t('composer.moreAgentConfig')} delay={600}><Button ref={moreTrigger} isIconOnly variant="light" className={`composer-icon ${menu === 'more' ? 'is-active' : ''}`} aria-label={t('composer.moreAgentConfig')} aria-expanded={menu === 'more'} aria-haspopup="dialog" aria-controls={menu === 'more' ? morePanelId : undefined} onPress={() => open('more')}><Settings2 size="1rem" /></Button></Tooltip>}
         <ModelReasoningSelector open={menu === 'model-settings'} onOpenChange={() => open('model-settings')} onClose={close} onSelected={focusInput}
@@ -683,10 +680,11 @@ export default function Composer(props: Props) {
         {props.agentConfig?.error && <Tooltip content={props.agentConfig.error} delay={300}><Button isIconOnly size="sm" variant="light" className="composer-icon" onPress={props.agentConfig.onPrepare} aria-label={t('composer.retryAgentConfig')}><RefreshCw size="1rem" /></Button></Tooltip>}
         {props.generating ? <Button isIconOnly aria-label={t('composer.stopGeneration')} className="send-button generating" onPress={props.onStop}><Square size="0.75rem" fill="currentColor" /></Button>
           : props.remoteRunning ? <Button isIconOnly aria-label={t('composer.stopBackgroundTask')} className="send-button generating" onPress={props.onStopRemote}><Square size="0.75rem" fill="currentColor" /></Button> : null}
-        <Button isIconOnly aria-label={props.generating || props.remoteRunning ? t('composer.queueMessage') : t('composer.sendMessage')} className={`send-button ${props.generating || props.remoteRunning ? 'queueing' : ''}`} isDisabled={sendDisabled} onPress={sendDraft}><ArrowUp key={props.generating || props.remoteRunning ? 'queued' : 'send'} size="1rem" strokeWidth={2.25} /></Button>
+        <Button isIconOnly aria-label={queueing ? t('composer.queueMessage') : t('composer.sendMessage')} className={`send-button ${queueing ? 'queueing' : ''}`} isDisabled={sendDisabled} onPress={sendDraft}>
+          {queueing ? <ListPlus size="1.125rem" /> : <ArrowUp size="1.125rem" strokeWidth={2.25} />}
+        </Button>
       </div>
       </>}
-    </div>
     <input ref={fileInput} type="file" multiple hidden accept="image/*,.pdf,.docx,.xlsx,.txt,.md,.markdown,.json,.csv,.log,.ts,.tsx,.js,.jsx,.py,.java,.c,.cpp,.h,.cs,.go,.rs,.rb,.php,.sh,.bat,.ps1,.sql,.html,.htm,.css,.scss,.less,.xml,.yaml,.yml,.toml,.ini,.properties,.cfg,.conf,.env,.vue,.svelte" onChange={event => { addFiles(event.target.files || []); event.target.value = ''; close(); focusInput(); }} />
 
     <Popup open={menu === 'more' && hasMoreAgentOptions} className="composer-popover popover-right popover-more">
@@ -769,6 +767,7 @@ export default function Composer(props: Props) {
         </div>}
       </section>}
     </Popup>
+    </div>
     <Popup open={!!suggestions.length || showCommandStatus} className="composer-popover composer-suggestions">
       <section aria-label={slash ? t('composer.inputCommands') : t('composer.workspaceFiles')}>
         <div className="suggestions-heading">

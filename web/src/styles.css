@@ -400,6 +400,7 @@ svg { flex-shrink: 0; }
 
 .loopra-mark-small { width: 1.625rem; height: 1.625rem; }
 
+.chat-transcript { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; isolation: isolate; }
 .chat-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; padding-bottom: 1rem; scroll-behavior: auto; }
 .session-history-state { display: flex; align-items: center; justify-content: center; gap: .75rem; padding: 2rem 1rem; color: var(--secondary); font-size: .8125rem; }
 .session-history-state[role="alert"] { flex-wrap: wrap; color: var(--danger); }
@@ -422,13 +423,13 @@ svg { flex-shrink: 0; }
 
 }
 
-.scroll-bottom-btn { bottom: 7rem; background: var(--surface); color: var(--secondary); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
+.scroll-bottom-btn { bottom: .75rem; background: var(--surface); color: var(--secondary); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
 
 .scroll-bottom-btn:hover { color: var(--text); border-color: var(--line-strong); }
 
 .scroll-bottom-btn > svg { animation: none; }
 
-.collapse-all-btn { bottom: 9.5rem; background: var(--surface); color: var(--muted); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
+.collapse-all-btn { bottom: 3.25rem; background: var(--surface); color: var(--muted); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
 
 .collapse-all-btn:hover { color: var(--text); border-color: var(--line-strong); }
 
@@ -1142,9 +1143,7 @@ kbd { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 1
 
   .chat-content { width: calc(100% - 2rem); }
 
-  .scroll-bottom-btn { right: 0.75rem; bottom: 6.25rem; width: 2rem; height: 2rem; }
-
-  .collapse-all-btn { right: 0.75rem; bottom: 8.75rem; width: 2rem; height: 2rem; }
+  .scroll-bottom-btn, .collapse-all-btn { right: 0.75rem; }
 
   .msg-thumb-dock { display: none; }
 
