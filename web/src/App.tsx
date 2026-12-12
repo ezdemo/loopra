@@ -93,17 +93,22 @@ import { useWorkspaceSelection } from './useWorkspaceSelection';
 import { initialOpenWorkspace } from './workspace-open';
 import { languageFromPreference, setAppLanguage } from './i18n';
 import { LoopraMark } from './components/ui';
+import WelcomeGlyphs from './layout/WelcomeGlyphs';
 
 type ClientSettingsLoad = { key: string; status: 'loading' | 'ready' | 'error'; error?: string };
 
 function StartupLoading({ error, onRetry }: { error: string; onRetry: () => void }) {
   const { t } = useTranslation();
   return <main className="app-startup">
+    <WelcomeGlyphs startup />
     <div className="app-startup-center">
-      <div className="app-startup-brand"><span className="app-startup-mark"><LoopraMark /></span><span>Loopra</span></div>
+      <h1 className="app-startup-brand"><LoopraMark animated={false} /><span className="welcome-wordmark">Loopra</span></h1>
       {error
         ? <div className="app-startup-error" role="alert"><span>{error}</span><Button size="sm" variant="flat" onPress={onRetry}>{t('common.retry')}</Button></div>
-        : <div className="app-startup-status" role="status" aria-live="polite" aria-atomic="true"><span>{t('app.startupLoading')}</span><span className="app-startup-bar" aria-hidden="true"><i /></span></div>}
+        : <div className="app-startup-status" role="status" aria-live="polite" aria-atomic="true">
+          <span className="app-startup-steps" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></span>
+          {t('app.startupLoading')}
+        </div>}
     </div>
   </main>;
 }

@@ -7,7 +7,7 @@ const waveMs = 1000;
 
 type Point = { x: number; y: number };
 type Wave = Point & { start: number };
-type Glyph = Point & { index: number; fade: number; opacity: number; dx: number; dy: number; touched: number };
+type Glyph = Point & { index: number; fade: number; opacity: number; dx: number; dy: number; touched: number; tile?: 'block' | 'pixel' };
 
 // Stable per-cell variation keeps the field still across resizes and theme changes.
 function noise(column: number, row: number) {
@@ -37,7 +37,31 @@ function makeGrid(width: number, height: number, logoY: number) {
   return glyphs;
 }
 
-export default function WelcomeGlyphs() {
+function makeStartupGrid(width: number, height: number) {
+  const glyphs: Glyph[] = [];
+  const step = 2.2;
+  const columns = Math.floor(width / (2 * step));
+  const rows = Math.floor(height / (2 * step));
+  for (let row = -rows; row <= rows; row++) {
+    for (let column = -columns; column <= columns; column++) {
+      const x = column * step;
+      const y = row * step;
+      // Keep the logo, activity indicator and status clear of full-size tiles.
+      const gap = Math.hypot(Math.max(0, Math.abs(x) - 11), Math.max(0, Math.abs(y) - 6));
+      const radius = Math.hypot(x / width, y / height);
+      const fade = Math.min(1, (gap - 1) / 6, (.56 - radius) * 4);
+      if (fade <= 0 || noise(column, row) > .32 + .4 * fade) continue;
+      const seed = noise(column, row + 32);
+      const tile = seed < .13 ? 'block' : seed < .52 ? 'pixel' : undefined;
+      const index = Math.floor(noise(column, row + 77) * characters.length);
+      const opacity = .12 + (tile === 'block' ? .75 : .45) * noise(column, row + 8) ** 2;
+      glyphs.push({ x: width / 2 + x, y: height / 2 + y, index, fade, opacity, tile, dx: 0, dy: 0, touched: -Infinity });
+    }
+  }
+  return glyphs;
+}
+
+export default function WelcomeGlyphs({ startup = false }: { startup?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { enabled } = useAppMotion();
   useEffect(() => {
@@ -93,7 +117,20 @@ export default function WelcomeGlyphs() {
         active ||= trail > 0;
         const shift = light > .1 ? 1 + Math.floor(now / 80) % (characters.length - 1) : 0;
         ctx.globalAlpha = glyph.fade * Math.min(1, glyph.opacity + light);
+        if (glyph.tile === 'pixel') {
+          const side = unit * (.15 + glyph.opacity * .48);
+          ctx.fillRect(x * unit - side / 2, y * unit - side / 2, side, side);
+          continue;
+        }
+        if (glyph.tile === 'block') {
+          ctx.beginPath();
+          ctx.roundRect((x - .87) * unit, (y - .87) * unit, 1.74 * unit, 1.74 * unit, .23 * unit);
+          ctx.fill();
+          ctx.save();
+          ctx.fillStyle = '#fff';
+        }
         ctx.fillText(characters[(glyph.index + shift) % characters.length], x * unit, y * unit);
+        if (glyph.tile === 'block') ctx.restore();
       }
       pointer = null;
       if (active || waves.length) schedule();
@@ -102,7 +139,8 @@ export default function WelcomeGlyphs() {
     const resize = () => {
       const { width, height } = canvas.getBoundingClientRect();
       const style = getComputedStyle(canvas);
-      const scale = Math.min(2, window.devicePixelRatio);
+      // Bound the full-window backing store on high-DPI displays.
+      const scale = Math.min(2, window.devicePixelRatio, 3840 / Math.max(width, height));
       unit = parseFloat(style.fontSize);
       canvas.width = Math.round(width * scale);
       canvas.height = Math.round(height * scale);
@@ -115,7 +153,7 @@ export default function WelcomeGlyphs() {
       if (enabled && !glyphs.length && width && height) {
         waves.push({ x: width / (2 * unit), y: logoY, start: performance.now() });
       }
-      glyphs = makeGrid(width / unit, height / unit, logoY);
+      glyphs = startup ? makeStartupGrid(width / unit, height / unit) : makeGrid(width / unit, height / unit, logoY);
       schedule();
     };
     const move = (event: PointerEvent) => {
@@ -143,7 +181,7 @@ export default function WelcomeGlyphs() {
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerdown', pulse);
     };
-  }, [enabled]);
+  }, [enabled, startup]);
 
-  return <canvas ref={ref} className="welcome-glyphs" aria-hidden="true" />;
+  return <canvas ref={ref} className={startup ? 'app-startup-glyphs' : 'welcome-glyphs'} aria-hidden="true" />;
 }

@@ -1,0 +1,105 @@
+.app-startup {
+  --startup-ink: color-mix(in srgb, #288aff 80%, var(--accent));
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  justify-content: center;
+  align-items: center;
+  padding: 0 1.25rem;
+  overflow: hidden;
+  text-align: center;
+  -webkit-app-region: drag;
+  --app-region: drag;
+}
+
+.dark .app-startup {
+  --startup-ink: color-mix(in srgb, #60b0ff 80%, var(--accent));
+}
+
+.app-startup-glyphs {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--startup-ink);
+  font-size: clamp(.8125rem, 1.15vw, 1.25rem);
+}
+
+.app-startup:has(.app-startup-error) .app-startup-glyphs {
+  opacity: .18;
+}
+
+.app-startup-center {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  gap: clamp(1.25rem, 4vh, 2rem);
+}
+
+.app-startup-brand {
+  display: flex;
+  align-items: center;
+  gap: .15em;
+  margin: 0;
+  font-size: clamp(2.25rem, min(10vw, 8vh), 4rem);
+  font-weight: 650;
+  letter-spacing: -.055em;
+  user-select: none;
+  pointer-events: none;
+}
+
+.app-startup-brand .loopra-mark {
+  width: 1.35em;
+  height: 1.35em;
+}
+
+.app-startup-status, .app-startup-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  color: var(--secondary);
+  font-size: .8125rem;
+  letter-spacing: .05em;
+  overflow-wrap: anywhere;
+}
+
+.app-startup-error {
+  max-width: min(100%, 30rem);
+  -webkit-app-region: no-drag;
+  --app-region: no-drag;
+}
+
+.app-startup-error > span {
+  max-height: 28vh;
+  overflow-y: auto;
+}
+
+.app-startup-steps {
+  display: flex;
+  gap: .375rem;
+  color: var(--startup-ink);
+}
+
+.app-startup-steps i {
+  width: .5rem;
+  height: .5rem;
+  border-radius: .125rem;
+  background: currentColor;
+  animation: startup-step 1.2s ease-in-out infinite;
+}
+
+.app-startup-steps i:nth-child(2) { animation-delay: -1.08s; }
+.app-startup-steps i:nth-child(3) { animation-delay: -.96s; }
+.app-startup-steps i:nth-child(4) { animation-delay: -.84s; }
+.app-startup-steps i:nth-child(5) { animation-delay: -.72s; }
+.app-startup-steps i:nth-child(6) { animation-delay: -.60s; }
+.app-startup-steps i:nth-child(7) { animation-delay: -.48s; }
+
+@keyframes startup-step {
+  0%, 100% { opacity: 1; transform: scale(1.15); }
+  38%, 62% { opacity: .15; transform: scale(.8); }
+}

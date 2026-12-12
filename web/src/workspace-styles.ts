@@ -22,5 +22,6 @@ import './session-records.css';
 import './project-manager.css';
 import './focus.css';
 import './loading.css';
+import './layout/startup-loading.css';
 import './bots.css';
 import './activity-rail.css';
