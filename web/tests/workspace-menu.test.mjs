@@ -70,7 +70,11 @@ const switcherUrl = await sourceUrl('layout/AgentSwitcher.tsx', {
   './menu-placement': placementUrl,
 });
 
-const welcomeUrl = await sourceUrl('layout/WelcomeShell.tsx', { '../components/Motion': motionStub, '../components/ui': uiStub });
+const welcomeUrl = await sourceUrl('layout/WelcomeShell.tsx', {
+  '../components/Motion': motionStub,
+  '../components/ui': uiStub,
+  './WelcomeGlyphs': dataUrl('export default () => null;'),
+});
 const homeDependencies = {
   'lucide-react': iconStub,
   '../components/Motion': motionStub,

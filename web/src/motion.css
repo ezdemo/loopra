@@ -78,11 +78,10 @@
 .composer-skeleton { animation: composer-skeleton-pulse 1.6s ease-in-out infinite; }
 /* Only animate once per view, never per virtualised row or streamed update. */
 @keyframes welcome-rise { from { opacity: 0; translate: 0 .5rem; } }
-@keyframes contour-unfold { from { opacity: 0; scale: .86 .45; } }
 @keyframes view-in { from { opacity: 0; } }
 @keyframes indicator-in { from { scale: .55 1; opacity: 0; } }
 .welcome-logo { animation: welcome-rise .38s var(--ease-out); }
-.welcome-contours { animation: contour-unfold .8s var(--ease-out); }
+.welcome-glyphs { animation: view-in .65s var(--ease-out); }
 .welcome-switchers, .welcome-composer { animation: view-in .28s var(--ease-out) .045s backwards; }
 .welcome-shortcuts { animation: welcome-rise .32s var(--ease-out) .1s backwards; }
 .session-content, .rich-settings-content, .settings-submenu { animation: view-in .18s ease-out; }
