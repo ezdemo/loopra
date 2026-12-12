@@ -36,7 +36,8 @@ func TestOfficeSessionFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctrl, key, err := New(a, Options{Home: home, PetsDir: t.TempDir()})
+	files := &fakeFileService{}
+	ctrl, key, err := New(a, Options{Home: home, PetsDir: t.TempDir(), Files: files})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,14 @@ func TestOfficeSessionFolder(t *testing.T) {
 	if code != http.StatusOK || strings.TrimSpace(env["data"].(map[string]any)["content"].(string)) != "report" {
 		t.Fatalf("office preview = %d %v", code, env)
 	}
+	openURL := "/api/files/open" + query + "&sessionName=" + url.QueryEscape(name) + "&path="
+	if code, env := call(t, ts, "POST", openURL+url.QueryEscape(path), key, nil); code != http.StatusOK || files.root != dir || files.relative != path {
+		t.Fatalf("office open = %d %v, files = %+v", code, env, files)
+	}
 	for _, blocked := range []string{".loopra/" + name + ".meta", "../" + unused + "/report.txt"} {
+		if code, _ := call(t, ts, "POST", openURL+url.QueryEscape(blocked), key, nil); code != http.StatusNotFound {
+			t.Fatalf("open private file %q: %d", blocked, code)
+		}
 		if code, _ := call(t, ts, "GET", fileURL+"&path="+url.QueryEscape(blocked), key, nil); code != http.StatusNotFound {
 			t.Fatalf("private file %q: %d", blocked, code)
 		}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/ezdemo/looprax/internal/infrastructure/fsutil"
 	"github.com/ezdemo/looprax/internal/service"
+	"github.com/ezdemo/looprax/internal/service/session"
 )
 
 func (s *Controller) filesDeepController(w http.ResponseWriter, r *http.Request) {
@@ -147,6 +148,42 @@ func (s *Controller) filesRaw(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
+}
+
+func (s *Controller) filesOpen(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	path := query.Get("path")
+	if path == "" {
+		writeFail(w, http.StatusBadRequest, "path 参数必填")
+		return
+	}
+	var root string
+	if s.officeExpert() {
+		dir, err := s.officeFilesRoot(query.Get("sessionName"))
+		if err != nil {
+			writeFail(w, http.StatusNotFound, "办公会话文件夹不存在")
+			return
+		}
+		defer dir.Close()
+		info, err := session.OfficeFileInfo(dir, path)
+		if err != nil || !info.Mode().IsRegular() {
+			writeFail(w, http.StatusNotFound, "文件不存在")
+			return
+		}
+		root = dir.Name()
+	} else {
+		var errMsg string
+		root, errMsg = s.resolveAssetRoot(r, path)
+		if errMsg != "" {
+			writeFail(w, http.StatusBadRequest, errMsg)
+			return
+		}
+	}
+	if err := s.files.OpenExternal(r.Context(), root, path); err != nil {
+		writeFailReason(w, http.StatusBadRequest, err.Error(), "file_open_failed")
+		return
+	}
+	writeOK(w, http.StatusOK, true)
 }
 
 func (s *Controller) filesSearch(w http.ResponseWriter, r *http.Request) {

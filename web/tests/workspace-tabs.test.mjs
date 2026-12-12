@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { after, test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import ts from 'typescript';
+import { reactI18nextStubUrl } from './i18n-test-utils.mjs';
+import { nextUIControlStubs } from './helpers/nextui-controls.mjs';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true });
 const globals = { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, DOMParser: dom.window.DOMParser, IS_REACT_ACT_ENVIRONMENT: true };
@@ -13,9 +15,10 @@ after(() => { dom.window.close(); for (const [key, descriptor] of previous) { if
 const { act, createElement, useState } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const dataUrl = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
+const nextUI = dataUrl(`import { createElement } from '${import.meta.resolve('react')}';${nextUIControlStubs}`);
 async function compile(path, aliases = {}) {
   let { outputText } = ts.transpileModule(await readFile(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX } });
-  for (const [specifier, url] of Object.entries({ react: import.meta.resolve('react'), 'react/jsx-runtime': import.meta.resolve('react/jsx-runtime'), 'lucide-react': import.meta.resolve('lucide-react'), ...aliases })) outputText = outputText.replaceAll(`'${specifier}'`, JSON.stringify(url)).replaceAll(`"${specifier}"`, JSON.stringify(url));
+  for (const [specifier, url] of Object.entries({ react: import.meta.resolve('react'), 'react/jsx-runtime': import.meta.resolve('react/jsx-runtime'), 'lucide-react': import.meta.resolve('lucide-react'), 'react-i18next': reactI18nextStubUrl, '@nextui-org/react': nextUI, ...aliases })) outputText = outputText.replaceAll(`'${specifier}'`, JSON.stringify(url)).replaceAll(`"${specifier}"`, JSON.stringify(url));
   return dataUrl(outputText);
 }
 const modelUrl = await compile('../src/workspace-tabs.ts');
@@ -59,12 +62,13 @@ test('absolute workspace links select the same file tab as the file tree', () =>
   assert.equal(outside.active, 'C:/repo-other/src/app.ts');
 });
 
-async function mount({ failRead = false, gitRead, fileRead, officeSessionName, workspaceHash = 'project' } = {}) {
+async function mount({ failRead = false, gitRead, fileRead, officeSessionName, workspaceHash = 'project', openExternal, notify = () => {} } = {}) {
   const calls = [];
   let update;
   let switchWorkspace;
-  const api = { async request(path) {
+  const api = { async request(path, method, body, signal) {
     calls.push(path);
+    if (path.startsWith('/files/open?')) return openExternal?.(path, method, signal);
     if (failRead) { failRead = false; throw new Error('读取失败'); }
     if (path.includes('/diff-content')) return gitRead ? gitRead(path) : { diff: '@@ -1 +1 @@\n-old live\n+new live' };
     if (fileRead) return fileRead(path);
@@ -73,7 +77,7 @@ async function mount({ failRead = false, gitRead, fileRead, officeSessionName, w
   function Wrapper() {
     const [state, setState] = useState(emptyWorkspaceTabs); update = setState;
     const [hash, setHash] = useState(workspaceHash); switchWorkspace = setHash;
-    return createElement(WorkspaceTabs, { api, workspaceHash: hash, officeSessionName, state, notify: () => {},
+    return createElement(WorkspaceTabs, { api, workspaceHash: hash, officeSessionName, state, notify,
       onSelect: active => setState(current => ({ ...current, active })),
       onClose: path => setState(current => closeWorkspaceFile(current, path)),
       onCloseSubAgent: id => setState(current => closeSubAgentTab(current, id)),
@@ -177,6 +181,43 @@ test('office documents use the session raw preview without reading them as text'
     assert.equal(preview.getAttribute('data-kind'), 'docx');
     assert.equal(preview.getAttribute('data-src'), '/api/sessions/office-one/office-file?workspaceHash=project&path=report.docx&raw=1');
     assert.equal(document.querySelector('a[download]').getAttribute('href'), '/api/sessions/office-one/office-file?workspaceHash=project&path=report.docx&download=1');
+    await click(document.querySelector('.workspace-open-external'));
+    assert.deepEqual(view.calls, ['/files/open?workspaceHash=project&sessionName=office-one&path=report.docx']);
+  } finally { await view.close(); }
+});
+
+test('opening the original in a worktree is explicit, handles failure and allows retry', async () => {
+  const notices = [], requests = [];
+  const view = await mount({ notify: message => notices.push(message), openExternal: (path, method) =>
+    new Promise((resolve, reject) => requests.push({ path, method, resolve, reject })) });
+  try {
+    await view.open({ path: 'docs/Q1 & Q2.pdf', mode: 'content', environment: 'branch 1' });
+    const button = document.querySelector('.workspace-open-external');
+    assert.equal(button.textContent, '外部打开');
+    assert.equal(requests.length, 0);
+    await click(button);
+    assert.ok(button.disabled);
+    await click(button);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].method, 'POST');
+    assert.equal(requests[0].path, '/files/open?workspaceHash=project&sessionName=branch+1&path=docs%2FQ1+%26+Q2.pdf');
+    await act(async () => requests[0].reject(new Error('无法打开文件')));
+    assert.deepEqual(notices, ['无法打开文件']);
+    assert.ok(!button.disabled);
+    await click(button);
+    await act(async () => requests[1].resolve(true));
+    assert.ok(!button.disabled);
+    assert.ok(document.querySelector('.file-preview-stub'));
+  } finally { await view.close(); }
+});
+
+test('external opening excludes outside paths, executable files and missing text files', async () => {
+  const view = await mount({ fileRead: () => ({ exists: false }) });
+  try {
+    for (const path of ['../outside.pdf', 'D:/outside.png', '/tmp/outside.xlsx', 'run.cmd', 'gone.md']) {
+      await view.open({ path, mode: 'content' });
+      assert.equal(document.querySelector('.workspace-open-external'), null);
+    }
   } finally { await view.close(); }
 });
 
@@ -243,7 +284,9 @@ test('file, Git and historical change links share the original file with inline 
     assert.match(editor.getAttribute('data-git-diff'), /old live/);
     assert.equal(document.querySelector('.unified-diff'), null);
     assert.equal(document.querySelector('.workspace-view-modes'), null);
-    assert.equal(document.querySelectorAll('.workspace-file-toolbar button').length, 0);
+    assert.deepEqual([...document.querySelectorAll('.workspace-file-toolbar button')].map(button => button.textContent), ['外部打开']);
+    await click(document.querySelector('.workspace-open-external'));
+    assert.equal(view.calls.at(-1), '/files/open?workspaceHash=project&path=a.txt');
     assert.equal(document.querySelector('.workspace-file-tab small'), null);
     await view.open({ path: 'a.txt', mode: 'content' });
     await view.open({ path: 'a.txt', mode: 'diff' });

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { Bot, Download, FileCode2, MessageSquare, RefreshCw, X } from 'lucide-react';
+import { Button } from '@nextui-org/react';
+import { Bot, Download, ExternalLink, FileCode2, MessageSquare, RefreshCw, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { LoopraClient } from '../backend';
 import { subAgentTabKey, type WorkspaceFile, type WorkspaceTabs as TabsState } from '../workspace-tabs';
 import { watchWorkspaceChanges } from '../workspace-events';
@@ -85,6 +87,7 @@ export default function WorkspaceTabs({ api, workspaceHash, officeSessionName, s
 
 type FileData = { content?: string | null; exists?: boolean; message?: string; diff?: string };
 function WorkspaceFileView({ api, workspaceHash, officeSessionName, file, revision, active, notify, onOpen }: { api: LoopraClient; workspaceHash: string; officeSessionName?: string; file: WorkspaceFile; revision: number; active: boolean; notify: (message: string) => void; onOpen: (file: WorkspaceFile) => void }) {
+  const { t } = useTranslation();
   const officeEndpoint = officeSessionName ? `/sessions/${encodeURIComponent(officeSessionName)}/office-file` : undefined;
   const officeFile = officeEndpoint ? `${officeEndpoint}?${query({ workspaceHash, path: file.path })}` : undefined;
   const previewKind = filePreviewKind(file.path);
@@ -135,49 +138,80 @@ function WorkspaceFileView({ api, workspaceHash, officeSessionName, file, revisi
     return api.assetUrl(path);
   }, [api, workspaceHash, file.environment, officeEndpoint]);
 
-  if (previewKind) {
-    const assetParams = file.environment
-      ? { workspaceHash, sessionName: file.environment, path: file.path }
-      : { workspaceHash, path: file.path };
-    const assetPath = officeFile ? `${officeFile}&raw=1` : `/files/raw?${query(assetParams)}`;
-    const downloadPath = officeFile ? `${officeFile}&download=1` : `${assetPath}&download=1`;
-    const displayName = mediaDisplayName(file.path);
-    return <>
-      <header className="workspace-file-toolbar">
-        <span className="workspace-file-path" title={file.path}>{file.path}</span>
-        <div className="workspace-file-actions">
-          <a href={api.assetUrl(downloadPath)} download={displayName} referrerPolicy="no-referrer"><Download size={13} aria-hidden="true" />下载</a>
-        </div>
-      </header>
-      <div className={`workspace-file-body ${isOfficeDocumentKind(previewKind) ? 'is-document' : 'is-media'}`}>
-        <FilePreview key={`${assetPath}:${revision}`} kind={previewKind} src={api.assetUrl(assetPath)} fileName={displayName} revision={revision} />
-      </div>
-    </>;
-  }
-
   const data = state.data;
   const deletedFile = !data?.exists && /^@@ -\d+(?:,\d+)? \+0,0 @@/m.test(gitDiff || '');
   const content = data?.exists && typeof data.content === 'string' ? data.content : deletedFile ? '' : null;
   const markdownFile = isMarkdownFile(file.path);
   const htmlFile = isHtmlFile(file.path);
-  const previewableFile = markdownFile || htmlFile;
+  const showModes = (markdownFile || htmlFile) && content !== null;
+  const sessionName = officeSessionName || file.environment;
+  const params = query(sessionName ? { workspaceHash, sessionName, path: file.path } : { workspaceHash, path: file.path });
+  const assetPath = officeFile ? `${officeFile}&raw=1` : `/files/raw?${params}`;
+  const downloadPath = previewKind ? officeFile || assetPath : data?.exists && officeFile;
+  const localPath = !file.path.startsWith('/') && !file.path.includes(':') && !file.path.split('/').includes('..');
+  const canOpen = localPath && (previewKind || (data?.exists && (markdownFile || htmlFile || /\.(txt|csv)$/i.test(file.path))));
+  const toolbar = <header className="workspace-file-toolbar">
+    <span className="workspace-file-path" title={file.path}>{file.path}</span>
+    {(showModes || canOpen || downloadPath) && <div className="workspace-file-actions">
+      {showModes && <div className="workspace-view-modes" role="group" aria-label={t('file.viewMode')}>
+        <button type="button" aria-pressed={viewMode === 'preview'} onClick={() => setViewMode('preview')}>{t('file.preview')}</button>
+        <button type="button" aria-pressed={viewMode === 'source'} onClick={() => setViewMode('source')}>{t('file.source')}</button>
+      </div>}
+      {canOpen && <OpenExternalButton key={params} api={api} params={params} notify={notify} />}
+      {downloadPath && <a href={api.assetUrl(`${downloadPath}&download=1`)} download={previewKind ? mediaDisplayName(file.path) : true} referrerPolicy="no-referrer"><Download size={13} aria-hidden="true" />{t('media.download')}</a>}
+    </div>}
+  </header>;
+
+  if (previewKind) {
+    return <>
+      {toolbar}
+      <div className={`workspace-file-body ${isOfficeDocumentKind(previewKind) ? 'is-document' : 'is-media'}`}>
+        <FilePreview key={`${assetPath}:${revision}`} kind={previewKind} src={api.assetUrl(assetPath)} fileName={mediaDisplayName(file.path)} revision={revision} />
+      </div>
+    </>;
+  }
+
   const markdownPreview = markdownFile && content !== null && viewMode === 'preview';
   const htmlPreview = htmlFile && content !== null && viewMode === 'preview';
   const bodyMode = markdownPreview ? 'is-markdown' : htmlPreview ? 'is-html' : 'is-code';
   return <>
-    <header className="workspace-file-toolbar"><span className="workspace-file-path" title={file.path}>{file.path}</span>
-      {(previewableFile && content !== null) || (officeFile && data?.exists) ? <div className="workspace-file-actions">
-        {previewableFile && content !== null && <div className="workspace-view-modes" role="group" aria-label="文件显示方式">
-          <button type="button" aria-pressed={viewMode === 'preview'} onClick={() => setViewMode('preview')}>预览</button>
-          <button type="button" aria-pressed={viewMode === 'source'} onClick={() => setViewMode('source')}>源码</button>
-        </div>}
-        {officeFile && data?.exists && <a href={api.assetUrl(`${officeFile}&download=1`)} download referrerPolicy="no-referrer"><Download size={13} aria-hidden="true" />下载</a>}
-      </div> : null}
-    </header>
+    {toolbar}
     <div className={`workspace-file-body ${bodyMode}`}>
       {state.error ? <p className="settings-error" role="alert">{state.error}<button type="button" onClick={() => setReload(value => value + 1)}>重试</button></p> : state.loading && !data ? <p className="panel-empty" role="status">正在读取文件…</p> : content !== null ? markdownPreview ? <MarkdownDocument api={api} workspaceHash={workspaceHash} sessionName={file.environment || ''} path={file.path} content={content} notify={notify} onOpen={onOpen} /> : htmlPreview ? <HtmlPreviewDocument path={file.path} content={content} readText={readTextFile} assetUrl={previewAssetUrl} /> : <CodeViewer path={file.path} content={content} gitDiff={gitDiff} active={active} /> : <p className="panel-empty">{officeFile ? '下载文件后查看' : data?.message || '当前项目中未找到此文件，可能已移动或删除。'}</p>}
     </div>
   </>;
+}
+
+function OpenExternalButton({ api, params, notify }: Pick<Props, 'api' | 'notify'> & { params: string }) {
+  const { t } = useTranslation();
+  const request = useRef<AbortController>();
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    setOpening(false);
+    return () => { request.current?.abort(); request.current = undefined; };
+  }, [api]);
+
+  async function open() {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setOpening(true);
+    try {
+      await api.request(`/files/open?${params}`, 'POST', undefined, controller.signal);
+    } catch (cause) {
+      if (!controller.signal.aborted) notify(errorText(cause));
+    } finally {
+      if (request.current === controller) {
+        request.current = undefined;
+        setOpening(false);
+      }
+    }
+  }
+
+  return <Button size="sm" variant="light" className="workspace-open-external" title={t('file.openDefault')}
+    isLoading={opening} onPress={() => void open()} startContent={!opening && <ExternalLink size={13} aria-hidden="true" />}>
+    {t('file.openExternal')}
+  </Button>;
 }
 
 function HtmlPreviewDocument({ path, content, readText, assetUrl }: {

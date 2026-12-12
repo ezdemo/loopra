@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -10,8 +11,10 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/ezdemo/looprax/internal/infrastructure/desktop"
 	"github.com/ezdemo/looprax/internal/infrastructure/fsutil"
 	"github.com/ezdemo/looprax/internal/infrastructure/gitops"
+	"github.com/ezdemo/looprax/internal/infrastructure/logging"
 	"github.com/ezdemo/looprax/internal/model"
 )
 
@@ -191,6 +194,43 @@ func PreviewMimeType(path string) string {
 		return mimeType
 	}
 	return staticAssetExtensions[ext]
+}
+
+func externalFilePath(root, path string) (string, error) {
+	// Opening a file invokes its OS association. Never pass through absolute
+	// preview links, shell commands, or a symlink's unchecked target extension.
+	if !filepath.IsLocal(path) || strings.Contains(path, ":") {
+		return "", fsutil.ErrInvalidPath
+	}
+	abs, err := fsutil.SafeJoin(root, path)
+	if err != nil {
+		return "", fsutil.ErrInvalidPath
+	}
+	ext := strings.ToLower(filepath.Ext(abs))
+	switch ext {
+	case ".md", ".markdown", ".html", ".htm", ".xhtml", ".txt", ".csv", ".svg":
+	default:
+		if previewImageExtensions[ext] == "" && mediaExtensions[ext] == "" && documentExtensions[ext] == "" {
+			return "", errors.New("不支持用外部应用打开此文件类型")
+		}
+	}
+	info, err := os.Stat(abs)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", errors.New("文件不存在或不是普通文件")
+	}
+	return abs, nil
+}
+
+func (s *FileService) OpenExternal(ctx context.Context, root, path string) error {
+	abs, err := externalFilePath(root, path)
+	if err != nil {
+		return err
+	}
+	if err := desktop.OpenFile(ctx, abs); err != nil {
+		logging.Warnf("files", "open external: %v", err)
+		return errors.New("无法打开文件，请检查系统默认应用")
+	}
+	return nil
 }
 
 func openPreviewFile(root, path string, extensions map[string]string, missing, unsupported string) (*os.File, os.FileInfo, string, error) {

@@ -128,6 +128,9 @@ func TestReplyImagesFollowSessionEnvironment(t *testing.T) {
 		t.Fatalf("worktree mode: %d %v", code, env)
 	}
 	check(http.MethodGet, "missing", name, key, http.StatusBadRequest, nil)
+	if code, _ := call(t, ts, http.MethodPost, "/api/files/open?sessionName=missing&path="+url.QueryEscape(name), key, nil); code != http.StatusBadRequest {
+		t.Fatalf("open without worktree: %d", code)
+	}
 	// An explicit absolute path remains readable even when a worktree is absent.
 	outside := filepath.Join(t.TempDir(), name)
 	if err := os.WriteFile(outside, mainImage, 0o600); err != nil {

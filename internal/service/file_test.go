@@ -10,6 +10,52 @@ import (
 	"testing"
 )
 
+func TestExternalFilePath(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"预算 & 进度.XLSX", "notes.md", "index.html", "recording.mp3", "photo.jpg", "slides.pdf", "table.csv", "note.txt"} {
+		path := filepath.Join(root, name)
+		if err := os.WriteFile(path, []byte("preview"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := externalFilePath(root, name); err != nil || got != path {
+			t.Fatalf("open %q = %q, %v", name, got, err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(root, "folder.pdf"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"run.cmd", "report.pdf.exe", "link.lnk", "script.sh", "app.desktop"} {
+		if err := os.WriteFile(filepath.Join(root, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := externalFilePath(root, name); err == nil {
+			t.Fatalf("accepted %q", name)
+		}
+	}
+	for _, path := range []string{"", ".", "../note.txt", "missing.pdf", "folder.pdf", "note.txt:stream.pdf", filepath.Join(root, "note.txt")} {
+		if _, err := externalFilePath(root, path); err == nil {
+			t.Fatalf("accepted %q", path)
+		}
+	}
+	t.Run("symlinks", func(t *testing.T) {
+		outside := filepath.Join(t.TempDir(), "other.txt")
+		if err := os.WriteFile(outside, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for name, target := range map[string]string{"escape.txt": outside, "fake.pdf": "run.cmd"} {
+			if err := os.Symlink(target, filepath.Join(root, name)); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			if _, err := externalFilePath(root, name); err == nil {
+				t.Fatalf("accepted symlink %q", name)
+			}
+		}
+	})
+}
+
 func TestFileImageValidation(t *testing.T) {
 	root := t.TempDir()
 	service := NewFileService()

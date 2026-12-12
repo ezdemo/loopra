@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -40,6 +41,10 @@ func (*fakeFileService) Media(string, string) (*os.File, os.FileInfo, string, er
 }
 func (*fakeFileService) Raw(string, string) (*os.File, os.FileInfo, string, error) {
 	return nil, nil, "", nil
+}
+func (f *fakeFileService) OpenExternal(_ context.Context, root, relative string) error {
+	f.root, f.relative = root, relative
+	return nil
 }
 
 // TestInjectedApplicationPorts keeps HTTP adapters dependent on contracts,
@@ -81,5 +86,25 @@ func TestInjectedApplicationPorts(t *testing.T) {
 	}
 	if files.root != workspace || files.relative != "subdir" {
 		t.Fatalf("file port called with root=%q relative=%q", files.root, files.relative)
+	}
+	path := "/api/files/open?path=docs%2FQ1+%26+Q2.pdf"
+	if code, _ := call(t, server, "POST", path+"&rk="+key, "", nil); code != http.StatusUnauthorized {
+		t.Fatalf("open with preview key: %d", code)
+	}
+	get, err := http.NewRequest(http.MethodGet, server.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get.Header.Set("X-Loopra-Key", key)
+	rejected, err := server.Client().Do(get)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rejected.Body.Close()
+	if rejected.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("open with GET: %d", rejected.StatusCode)
+	}
+	if code, env := call(t, server, "POST", path, key, nil); code != http.StatusOK || env["data"] != true || files.root != workspace || files.relative != "docs/Q1 & Q2.pdf" {
+		t.Fatalf("open = %d %v, files = %+v", code, env, files)
 	}
 }
