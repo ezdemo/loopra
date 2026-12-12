@@ -25,8 +25,8 @@ var idleActions = []string{"running-right", "running-left", "waving", "jumping"}
 
 const (
 	panelWidth    = 240
-	controlsExtra = 236
-	confirmExtra  = 148
+	controlsExtra = 210
+	confirmExtra  = 140
 	speechExtra   = 248
 	edgeKeep      = 48
 	cornerMargin  = 24
@@ -137,6 +137,49 @@ func windowOrigin(anchorX, anchorY float64, width, height int) (int, int) {
 // The pet's own rectangle stays where it is.
 func popOrigin(petX, petY, petW, petH, popW, popH int) (int, int) {
 	return petX + petW - popW, petY - popGap - popH
+}
+
+func popupPosition(pet rect, width, height int, areas []rect) (int, int) {
+	x, y := popOrigin(pet.X, pet.Y, pet.Width, pet.Height, width, height)
+	area, ok := nearestArea(pet.X+pet.Width/2, pet.Y+pet.Height/2, areas)
+	if !ok {
+		return x, y
+	}
+	if y < area.Y {
+		y = pet.Y + pet.Height + popGap
+	}
+	return area.fit(x, y, width, height)
+}
+
+func (a rect) fit(x, y, width, height int) (int, int) {
+	return max(a.X, min(x, a.X+a.Width-width)), max(a.Y, min(y, a.Y+a.Height-height))
+}
+
+// Check the original rectangle before clamping. A disconnected display
+// should put the pet in the primary work area, not leave a sliver at its edge.
+func restingOrigin(x, y, width, height int, areas []rect) (int, int) {
+	var primary, best rect
+	overlap := 0
+	for _, a := range areas {
+		if a.Width <= 0 || a.Height <= 0 {
+			continue
+		}
+		if primary.Width == 0 {
+			primary = a
+		}
+		w := min(x+width, a.X+a.Width) - max(x, a.X)
+		h := min(y+height, a.Y+a.Height) - max(y, a.Y)
+		if w > 0 && h > 0 && w*h > overlap {
+			best, overlap = a, w*h
+		}
+	}
+	if overlap > 0 {
+		return best.fit(x, y, width, height)
+	}
+	if primary.Width == 0 {
+		return x, y
+	}
+	return primary.X + max(0, primary.Width-width)/2, primary.Y + max(0, primary.Height-height)/2
 }
 
 func defaultOrigin(area rect, width, height int) (int, int) {

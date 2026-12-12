@@ -63,22 +63,20 @@ func (s *Controller) petsController(w http.ResponseWriter, r *http.Request) {
 			writeFail(w, http.StatusBadRequest, "位置格式不正确")
 			return
 		}
-		s.state.files.Lock()
 		path := filepath.Join(s.home, "pet", "position.json")
-		position := repository.ReadObject(path)
-		for _, key := range []string{"x", "y", "sizeIndex"} {
-			if value, ok := body[key]; ok {
-				position[key] = value
+		err := repository.UpdatePetPosition(path, func(position map[string]any) {
+			for _, key := range []string{"x", "y", "sizeIndex"} {
+				if value, ok := body[key]; ok {
+					position[key] = value
+				}
 			}
-		}
-		if raw, ok := body["scale"]; ok {
-			if scale, valid := petScale(raw); valid {
-				position["scale"] = scale
+			if raw, ok := body["scale"]; ok {
+				if scale, valid := petScale(raw); valid {
+					position["scale"] = scale
+				}
 			}
-		}
-		applyDesktopPosition(position, body)
-		err := repository.WriteJSON(path, position)
-		s.state.files.Unlock()
+			applyDesktopPosition(position, body)
+		})
 		if err != nil {
 			writeFail(w, http.StatusInternalServerError, err.Error())
 			return

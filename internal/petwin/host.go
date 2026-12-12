@@ -1,6 +1,7 @@
 package petwin
 
 import (
+	"maps"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/ezdemo/looprax/internal/infrastructure/logging"
 	"github.com/ezdemo/looprax/internal/petdesk"
 	"github.com/ezdemo/looprax/internal/repository"
 )
@@ -21,6 +23,8 @@ import (
 type Host struct {
 	mu        sync.Mutex
 	fileMu    sync.Mutex
+	pending   map[string]any
+	writes    sync.WaitGroup
 	home      string
 	petsDir   string
 	parent    *mygo.Window
@@ -74,13 +78,15 @@ type Host struct {
 	popH      int
 	popQueued bool
 
-	down     bool
-	dragging bool
-	dragLeft bool
-	consumed bool
-	pressAt  time.Time
-	pressX   int
-	pressY   int
+	down       bool
+	dragging   bool
+	motion     dragMotion
+	areas      []rect
+	scaleDirty bool
+	consumed   bool
+	pressAt    time.Time
+	pressX     int
+	pressY     int
 }
 
 // New prepares a host. The window is created later, from Attach, once mygo is running.
@@ -116,6 +122,13 @@ func (h *Host) Ready() bool {
 // parent keeps the pet above the workbench; nil floats it above other apps
 // so a browser running against loopra web does not cover it.
 func (h *Host) Attach(parent *mygo.Window) {
+	h.areas = workAreas()
+	off := mygo.Screen.OnDisplaysChanged(h.refreshDisplays)
+	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		off()
+		h.commitScale()
+		h.writes.Wait()
+	})
 	h.mu.Lock()
 	h.parent = parent
 	h.ready = true
@@ -167,6 +180,12 @@ func (h *Host) Reset() {
 }
 
 func (h *Host) show() {
+	h.mu.Lock()
+	want := h.want
+	h.mu.Unlock()
+	if !want {
+		return
+	}
 	// A press is in progress. Rebuilding now removes the element that owns
 	// the pointer, so the release never arrives and the pet keeps dragging.
 	if h.down {
@@ -176,11 +195,13 @@ func (h *Host) show() {
 	h.stale = false
 	h.applyState()
 	if h.win != nil && !h.win.IsDestroyed() {
-		if h.want && !h.win.IsVisible() {
+		visible := h.win.IsVisible()
+		if !visible {
+			h.refreshDisplays()
 			h.win.ShowInactive()
+		} else {
+			h.placePet()
 		}
-		// The bubble lives in its own window, so this never moves the pet.
-		h.placePet()
 		h.syncPop()
 		h.win.Invalidate()
 		return
@@ -200,6 +221,7 @@ func (h *Host) applyState() {
 		h.scale = 0.55
 	}
 	h.activity = knownActivity(state.Activity)
+	previous := h.displayName()
 	if state.Label != "" {
 		h.label = state.Label
 	} else {
@@ -218,15 +240,12 @@ func (h *Host) applyState() {
 	if state.Latest != "" {
 		h.latestReply = state.Latest
 	}
-	if h.win != nil && h.label != "" {
-		h.win.SetTitle(h.label)
+	if h.win != nil && previous != h.displayName() {
+		h.win.SetTitle(h.displayName())
 	}
 }
 
 func (h *Host) open() {
-	if !h.want {
-		return
-	}
 	width, height := h.petBox()
 	if ax, ay, ok := h.savedAnchor(); ok {
 		h.anchorX, h.anchorY = int(math.Round(ax)), int(math.Round(ay))
@@ -242,12 +261,11 @@ func (h *Host) open() {
 	win := h.chrome(parent, parent == nil, x, y, width, height, h.view)
 	h.win = win
 	h.frameX, h.frameY, h.frameW, h.frameH = x, y, width, height
-	h.anchorX, h.anchorY = x+width, y+height
-	if h.want {
-		win.ShowInactive()
-	} else {
-		win.Hide()
+	if h.anchorX != x+width || h.anchorY != y+height {
+		h.anchorX, h.anchorY = x+width, y+height
+		h.persistAnchor()
 	}
+	win.ShowInactive()
 	h.syncPop()
 }
 
@@ -284,6 +302,14 @@ func (h *Host) chrome(parent *mygo.Window, onTop bool, x, y, width, height int, 
 
 func (h *Host) view(c *ui.Context) {
 	h.ensureTheme(c)
+	if h.dragging {
+		// A moving window can keep the same local pointer coordinates across
+		// events. Sample the screen once per frame until release.
+		h.followCursor(mygo.Screen.CursorScreenPoint(), c.Now())
+		if c.Now().Sub(h.motion.moved) < dragPause {
+			c.AnimationFrame()
+		}
+	}
 	// The OS may still enlarge a frameless window beyond its requested
 	// size. Keep the sprite at the origin used by petOrigin/popOrigin,
 	// rather than shifting it into that extra (possibly off-screen) space.
@@ -294,13 +320,17 @@ func (h *Host) view(c *ui.Context) {
 
 func (h *Host) popView(c *ui.Context) {
 	h.ensureTheme(c)
-	ui.Box(c).Grow(1).Justify(ui.End).AlignItems(ui.End).Children(func() {
+	root := ui.Box(c).Grow(1).Justify(ui.End).AlignItems(ui.End)
+	if h.controls {
+		root.Center()
+	}
+	root.Children(func() {
 		h.overlay(c)
 	})
 }
 
 func (h *Host) ensureTheme(c *ui.Context) {
-	if h.theme == nil {
+	if h.theme == nil || h.theme.Dark != c.Theme().Dark {
 		theme := *c.Theme()
 		h.paper = theme.Background
 		theme.Background = ui.Transparent
@@ -312,47 +342,8 @@ func (h *Host) ensureTheme(c *ui.Context) {
 func (h *Host) overlay(c *ui.Context) {
 	theme := c.Theme()
 	switch {
-	case h.controls && h.confirm:
-		ui.Box(c).Width(panelWidth).Padding(12).Gap(8).Background(theme.Surface).Radius(12).Children(func() {
-			ui.Text(c, "关闭宠物？")
-			ui.Text(c, "可以在设置 → 偏好设置 → 宠物中重新开启。").FontSize(12).TextColor(theme.TextMuted)
-			ui.Row(c).Gap(8).Children(func() {
-				if ui.Button(c, "取消").Clicked() {
-					h.confirm = false
-					h.relayout()
-				}
-				if ui.Button(c, "关闭").Clicked() {
-					h.dismiss()
-				}
-			})
-		})
 	case h.controls:
-		ui.Box(c).Width(panelWidth).Padding(12).Gap(8).Background(theme.Surface).Radius(12).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, h.displayName()).Grow(1)
-				if ui.Button(c, "收起").Clicked() {
-					h.controls = false
-					h.relayout()
-				}
-			})
-			ui.Text(c, "宠物大小").FontSize(12).TextColor(theme.TextMuted)
-			if ui.Slider(c, &h.scale, 0.25, 1.25).Label("宠物大小").Changed() {
-				h.scale = clampScale(h.scale)
-				h.relayout()
-				h.persistScale(h.scale)
-			}
-			ui.Row(c).Gap(8).Wrap().Children(func() {
-				if ui.Button(c, "重置位置").Clicked() {
-					h.resetOrigin()
-				}
-				if ui.Button(c, "关闭宠物").Clicked() {
-					h.confirm = true
-					h.relayout()
-				}
-			})
-			ui.Text(c, "点击互动 · 双击跳跃 · 拖动移动").FontSize(12).TextColor(theme.TextMuted)
-			ui.Text(c, "方向键微调 · Home 回到屏幕右下角").FontSize(12).TextColor(theme.TextMuted)
-		})
+		h.menu(c)
 	case h.speech != "" && time.Now().Before(h.speechUntil):
 		fill, ink := theme.Inverse, theme.InverseText
 		if fill == (ui.Color{}) {
@@ -385,7 +376,9 @@ func (h *Host) sprite(c *ui.Context) {
 		now := p.Now()
 		h.tick(now)
 		row, col, wait := h.frameOf(now)
-		p.After(wait)
+		if wait > 0 {
+			p.After(wait)
+		}
 		if h.bitmap == nil || h.cellW < 1 || h.cellH < 1 {
 			p.Text(r.X, r.Y+r.H/2, h.sheetMessage(), 12, p.Theme().TextMuted)
 			return
@@ -419,6 +412,7 @@ func (h *Host) input(ev ui.InputEvent) bool {
 		h.pressAt = ev.Time
 		point := mygo.Screen.CursorScreenPoint()
 		h.pressX, h.pressY = point.X, point.Y
+		h.motion = dragMotion{x: point.X, y: point.Y}
 		h.pressAX, h.pressAY = h.anchorX, h.anchorY
 		if ev.Clicks >= 2 {
 			h.play("jumping")
@@ -436,24 +430,24 @@ func (h *Host) input(ev ui.InputEvent) bool {
 		if !h.down || h.win == nil {
 			return false
 		}
-		if h.consumed && !h.dragging {
+		if h.consumed {
 			return true
 		}
 		point := mygo.Screen.CursorScreenPoint()
 		dx, dy := point.X-h.pressX, point.Y-h.pressY
-		if !h.dragging && absInt(dx)+absInt(dy) <= 4 {
+		if absInt(dx)+absInt(dy) <= 4 {
 			return true
 		}
-		h.dragging = true
-		h.dragLeft = dx < 0
-		h.consumed = true
-		h.anchorX, h.anchorY = h.pressAX+dx, h.pressAY+dy
-		h.placePet()
-		h.positionPop()
+		h.dragging, h.consumed = true, true
+		h.motion.move(point.X, point.Y, ev.Time)
+		h.dismissOverlay()
 		return true
 	case ui.InputPointerUp:
 		if ev.Button != 0 || !h.down {
 			return true
+		}
+		if h.dragging {
+			h.followCursor(mygo.Screen.CursorScreenPoint(), ev.Time)
 		}
 		h.finishPress()
 		return true
@@ -464,12 +458,16 @@ func (h *Host) input(ev ui.InputEvent) bool {
 	}
 }
 
+func (h *Host) followCursor(point mygo.Point, now time.Time) {
+	h.motion.move(point.X, point.Y, now)
+	h.anchorX = h.pressAX + (point.X - h.pressX)
+	h.anchorY = h.pressAY + (point.Y - h.pressY)
+	h.placePet()
+}
+
 func (h *Host) key(ev ui.InputEvent) bool {
 	if ev.Key == ui.KeyEscape {
-		h.controls = false
-		h.confirm = false
-		h.speech = ""
-		h.relayout()
+		h.dismissOverlay()
 		return true
 	}
 	if ev.Key == ui.KeyContextMenu || (ev.Mods&ui.Shift != 0 && ev.Key == ui.KeyF10) {
@@ -505,7 +503,7 @@ func (h *Host) key(ev ui.InputEvent) bool {
 	h.anchorX += dx
 	h.anchorY += dy
 	h.placePet()
-	h.positionPop()
+	h.syncPop()
 	h.persistAnchor()
 	return true
 }
@@ -535,13 +533,12 @@ func (h *Host) tick(now time.Time) {
 }
 
 func (h *Host) frameOf(now time.Time) (row, col int, wait time.Duration) {
-	name := h.activity
 	if h.dragging {
-		name = "running-right"
-		if h.dragLeft {
-			name = "running-left"
-		}
-	} else if h.oneshot != "" && now.Before(h.oneshotUntil) {
+		row, col = h.motion.frame(now)
+		return row, col, 0 // The view follows the display clock during drags.
+	}
+	name := h.activity
+	if h.oneshot != "" && now.Before(h.oneshotUntil) {
 		name = h.oneshot
 	}
 	name = knownActivity(name)
@@ -578,8 +575,10 @@ func (h *Host) finishPress() {
 	h.dragging = false
 	h.consumed = false
 	if dragged {
-		h.dismissOverlay()
+		h.placePet()
 		h.persistAnchor()
+	} else if h.controls && consumed {
+		h.relayout()
 	} else if !consumed {
 		h.play("waving")
 		text := h.latestReply
@@ -599,7 +598,7 @@ func (h *Host) cancelPress() {
 	h.dragging = false
 	h.consumed = false
 	if dragged {
-		h.dismissOverlay()
+		h.placePet()
 		h.persistAnchor()
 	}
 	if h.stale {
@@ -610,6 +609,7 @@ func (h *Host) cancelPress() {
 }
 
 func (h *Host) dismissOverlay() {
+	h.commitScale()
 	h.speech = ""
 	h.controls = false
 	h.confirm = false
@@ -633,6 +633,7 @@ func (h *Host) play(name string) {
 }
 
 func (h *Host) say(text string) {
+	h.commitScale()
 	h.speech = text
 	h.speechUntil = time.Now().Add(8 * time.Second)
 	h.controls = false
@@ -675,7 +676,11 @@ func (h *Host) petBox() (int, int) {
 }
 
 func (h *Host) petOrigin(width, height int) (int, int) {
-	return clampToAreas(h.anchorX-width, h.anchorY-height, width, height, edgeKeep, workAreas())
+	x, y := h.anchorX-width, h.anchorY-height
+	if h.dragging {
+		return clampToAreas(x, y, width, height, edgeKeep, h.areas)
+	}
+	return restingOrigin(x, y, width, height, h.areas)
 }
 
 func (h *Host) popBox() (int, int, bool) {
@@ -702,7 +707,9 @@ func (h *Host) placePet() {
 		return
 	}
 	h.frameX, h.frameY, h.frameW, h.frameH = x, y, width, height
-	h.win.SetContentBounds(mygo.Rectangle{X: x, Y: y, Width: width, Height: height})
+	// The frameless window has no insets. Size independently of position:
+	// rounding both content edges at fractional DPI can resize it on every move.
+	h.win.SetBounds(mygo.Rectangle{X: x, Y: y, Width: width, Height: height})
 }
 
 func (h *Host) relayout() {
@@ -729,41 +736,55 @@ func (h *Host) syncPop() {
 		}
 		return
 	}
-	x, y := popOrigin(h.frameX, h.frameY, h.frameW, h.frameH, width, height)
+	if h.scaleDirty && h.pop != nil && !h.pop.IsDestroyed() {
+		// Keep the track under the pointer as the sprite changes size.
+		return
+	}
+	x, y := popupPosition(rect{h.frameX, h.frameY, h.frameW, h.frameH}, width, height, h.areas)
 	if h.pop == nil || h.pop.IsDestroyed() {
 		onTop := h.parent == nil || h.parent.IsDestroyed()
 		h.pop = h.chrome(h.win, onTop, x, y, width, height, h.popView)
 		h.popX, h.popY, h.popW, h.popH = x, y, width, height
-		h.pop.ShowInactive()
-		return
+		h.pop.OnBlur(func() {
+			if h.controls {
+				h.dismissOverlay()
+			}
+		})
 	}
 	if x != h.popX || y != h.popY || width != h.popW || height != h.popH {
 		h.popX, h.popY, h.popW, h.popH = x, y, width, height
 		h.pop.SetContentBounds(mygo.Rectangle{X: x, Y: y, Width: width, Height: height})
 	}
-	if !h.pop.IsVisible() {
+	if h.controls && !h.down && !h.pop.IsFocused() {
+		h.pop.Show()
+	} else if !h.pop.IsVisible() {
 		h.pop.ShowInactive()
 	}
 	h.pop.Invalidate()
 }
 
-func (h *Host) positionPop() {
-	if h.pop == nil || h.pop.IsDestroyed() || !h.pop.IsVisible() {
+func (h *Host) refreshDisplays() {
+	h.areas = workAreas()
+	if h.win == nil || h.win.IsDestroyed() {
 		return
 	}
-	width, height, open := h.popBox()
-	if !open {
-		return
+	if h.down {
+		h.cancelPress()
 	}
-	x, y := popOrigin(h.frameX, h.frameY, h.frameW, h.frameH, width, height)
-	if x == h.popX && y == h.popY && width == h.popW && height == h.popH {
-		return
+	ax, ay := h.anchorX, h.anchorY
+	h.placePet()
+	if ax != h.anchorX || ay != h.anchorY {
+		h.persistAnchor()
 	}
-	h.popX, h.popY, h.popW, h.popH = x, y, width, height
-	h.pop.SetContentBounds(mygo.Rectangle{X: x, Y: y, Width: width, Height: height})
+	if h.win.IsVisible() {
+		h.syncPop()
+	}
 }
 
 func (h *Host) hideWindows() {
+	h.commitScale()
+	h.down, h.dragging, h.consumed = false, false, false
+	h.controls, h.confirm, h.speech = false, false, ""
 	if h.win != nil && !h.win.IsDestroyed() {
 		h.win.Hide()
 	}
@@ -788,8 +809,10 @@ func (h *Host) resetOrigin() {
 }
 
 func (h *Host) defaultCorner(width, height int) (int, int) {
-	area := mygo.Screen.PrimaryDisplay().WorkArea
-	return defaultOrigin(rect{area.X, area.Y, area.Width, area.Height}, width, height)
+	if len(h.areas) == 0 {
+		return 0, 0
+	}
+	return defaultOrigin(h.areas[0], width, height)
 }
 
 func (h *Host) loadSheet(name string) {
@@ -828,27 +851,44 @@ func (h *Host) persistAnchor() {
 	if h.frameW < 1 || h.frameH < 1 {
 		return
 	}
-	h.mergePosition(func(doc map[string]any) {
-		doc["desktopX"] = h.anchorX
-		doc["desktopY"] = h.anchorY
-	})
+	h.mergePosition(map[string]any{"desktopX": h.anchorX, "desktopY": h.anchorY})
 }
 
 func (h *Host) persistScale(scale float64) {
-	h.mergePosition(func(doc map[string]any) {
-		doc["scale"] = scale
-	})
+	h.mergePosition(map[string]any{"scale": scale})
 }
 
-func (h *Host) mergePosition(update func(map[string]any)) {
-	go func() {
+// Snapshot on the UI thread. A single writer coalesces key repeats without
+// letting an older save overwrite a later move or block the animation.
+func (h *Host) mergePosition(changes map[string]any) {
+	h.fileMu.Lock()
+	defer h.fileMu.Unlock()
+	if h.pending != nil {
+		maps.Copy(h.pending, changes)
+		return
+	}
+	h.pending = changes
+	h.writes.Go(h.flushPosition)
+}
+
+func (h *Host) flushPosition() {
+	for {
 		h.fileMu.Lock()
-		defer h.fileMu.Unlock()
-		path := h.positionPath()
-		doc := repository.ReadObject(path)
-		update(doc)
-		_ = repository.WriteJSON(path, doc)
-	}()
+		if len(h.pending) == 0 {
+			h.pending = nil
+			h.fileMu.Unlock()
+			return
+		}
+		next := h.pending
+		h.pending = make(map[string]any)
+		h.fileMu.Unlock()
+		err := repository.UpdatePetPosition(h.positionPath(), func(doc map[string]any) {
+			maps.Copy(doc, next)
+		})
+		if err != nil {
+			logging.Warnf("pet", "保存宠物位置失败：%v", err)
+		}
+	}
 }
 
 func workAreas() []rect {
@@ -856,7 +896,13 @@ func workAreas() []rect {
 	areas := make([]rect, 0, len(displays))
 	for _, display := range displays {
 		area := display.WorkArea
+		if area.Width <= 0 || area.Height <= 0 {
+			continue
+		}
 		areas = append(areas, rect{area.X, area.Y, area.Width, area.Height})
+		if display.Primary {
+			areas[0], areas[len(areas)-1] = areas[len(areas)-1], areas[0]
+		}
 	}
 	return areas
 }

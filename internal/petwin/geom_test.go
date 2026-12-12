@@ -74,3 +74,45 @@ func TestClampKeepsACornerAndAnEdge(t *testing.T) {
 		t.Fatalf("empty areas changed the point to %d,%d", x, y)
 	}
 }
+
+func TestRestingOriginRecoversOnlyOffscreenPets(t *testing.T) {
+	areas := []rect{{20, 40, 1000, 800}, {-800, 40, 800, 600}}
+	for _, tc := range []struct{ x, y, wantX, wantY int }{
+		{1020, 100, 480, 390},
+		{200, -61, 480, 390},
+		{-1100, 500, 480, 390},
+		{-640, 90, -640, 90},
+		{1000, 300, 940, 300},
+		{100, 820, 100, 740},
+	} {
+		x, y := restingOrigin(tc.x, tc.y, 80, 100, areas)
+		if x != tc.wantX || y != tc.wantY {
+			t.Errorf("(%d,%d) -> (%d,%d), want (%d,%d)", tc.x, tc.y, x, y, tc.wantX, tc.wantY)
+		}
+	}
+	h := Host{areas: areas, anchorX: -400, anchorY: 200}
+	h.areas = h.areas[:1]
+	if x, y := h.petOrigin(80, 100); x != 480 || y != 390 {
+		t.Fatalf("unplugged screen: %d,%d", x, y)
+	}
+	if x, y := restingOrigin(500, 300, 80, 100, nil); x != 500 || y != 300 {
+		t.Fatalf("lost anchor without displays: %d,%d", x, y)
+	}
+}
+
+func TestPopupFitsPetDisplay(t *testing.T) {
+	areas := []rect{{0, 0, 800, 600}, {-640, 30, 640, 480}}
+	for _, tc := range []struct {
+		pet  rect
+		x, y int
+	}{
+		{rect{0, 0, 80, 90}, 0, 98},
+		{rect{-640, 30, 80, 90}, -640, 128},
+		{rect{-80, 420, 80, 90}, -240, 202},
+		{rect{720, 510, 80, 90}, 560, 292},
+	} {
+		if x, y := popupPosition(tc.pet, 240, 210, areas); x != tc.x || y != tc.y {
+			t.Errorf("%v: popup at %d,%d", tc.pet, x, y)
+		}
+	}
+}
