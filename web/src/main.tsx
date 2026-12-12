@@ -4,6 +4,7 @@ import App from './App';
 import { applyDocumentAccent, applyDocumentTheme, bootTheme, readStoredAccentColor } from './document-theme';
 import { notifyDesktopWorkspaceAfterPaint } from './desktop-shell';
 import { resolveInitialServer } from './runtime-config';
+import { installWorkspaceContextMenu } from './context-menu';
 import { installFocusAppearance } from './focus';
 import { ensureAccess, installAccessKeyProtocol, setAccessProxy } from './access-key.js';
 import './i18n';
@@ -12,7 +13,11 @@ import './workspace-styles';
 applyDocumentTheme(bootTheme());
 applyDocumentAccent(readStoredAccentColor(), document.documentElement.classList.contains('dark'));
 const removeFocusAppearance = installFocusAppearance();
-if (import.meta.hot) import.meta.hot.dispose(removeFocusAppearance);
+const removeContextMenu = installWorkspaceContextMenu();
+if (import.meta.hot) import.meta.hot.dispose(() => {
+  removeFocusAppearance();
+  removeContextMenu();
+});
 installAccessKeyProtocol();
 if (import.meta.env.DEV && ['3000', '5173'].includes(window.location.port)) setAccessProxy(window.location.origin, 'http://127.0.0.1:4567');
 

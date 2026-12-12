@@ -136,7 +136,7 @@ function StripThumb({ item, active, index, onSelect }: {
       aria-current={active ? 'true' : undefined}
       onClick={onSelect}
     >
-      {thumbSrc ? <img src={thumbSrc} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="image-preview-strip-placeholder">{index + 1}</span>}
+      {thumbSrc ? <img src={thumbSrc} alt="" data-native-context-menu loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="image-preview-strip-placeholder">{index + 1}</span>}
     </button>
   );
 }

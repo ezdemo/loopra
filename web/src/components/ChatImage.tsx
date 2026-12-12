@@ -84,6 +84,7 @@ export default function ChatImage({
       key={`${request}:${attempt}`}
       src={src}
       alt={alt}
+      data-native-context-menu
       title={title}
       loading="lazy"
       decoding="async"
