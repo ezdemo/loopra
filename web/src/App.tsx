@@ -225,6 +225,7 @@ export default function App({ startupPending = false, initialServer }: { startup
   const [shellOpen, setShellOpen] = useState(false);
   const tuiCreating = useRef(false);
   const [homeTaskToolbar, setHomeTaskToolbar] = useState<HTMLDivElement | null>(null);
+  const [homeShortcuts, setHomeShortcuts] = useState<HTMLDivElement | null>(null);
   const [gitBranch, setGitBranch] = useState('工作区');
   const [searchOpen, setSearchOpen] = useState(false);
   const [expertsOpen, setExpertsOpen] = useState(false);
@@ -1818,14 +1819,14 @@ export default function App({ startupPending = false, initialServer }: { startup
   });
   const asyncTools = session && (generatingId === session.id || remoteRun?.id === session.id) ? runningBackgroundTools(session.messages.at(-1)) : [];
   const openSearch = () => { setSearchOpen(true); setMenu(null); if (narrow && !surfaceOpen) setSidebar(false); };
-  const inlineComposer = isHome && !officeMode;
+  const codingHome = isHome && !officeMode;
   // A home draft has no background tasks, so it keeps one identity across
   // workspaces: keying it by the workspace remounted the whole composer on every
   // switch, which dropped the caret and refetched its menus. Sessions keep their
   // own identity so one conversation never inherits another's task state.
-  const composer = <BackgroundTasks key={session?.id || 'home'} api={api} workspaceHash={session?.workspaceHash || workspace} sessionName={session?.name} connected={backend.status === 'connected' && backend.ready} open={terminal} onOpenChange={setTerminal} notify={notify} asyncTools={asyncTools} toolbarTarget={inlineComposer ? homeTaskToolbar : null} actions={!chatMode && !isHome && session ? <SessionProgress api={api} session={session} revision={progressRevision} externalPlan={generatingId === session.id ? acpPlans[session.id] : undefined} streaming={!!generatingId && generatingId === session.id} /> : undefined}>{session && isSessionOccupied(session.id)
+  const composer = <BackgroundTasks key={session?.id || 'home'} api={api} workspaceHash={session?.workspaceHash || workspace} sessionName={session?.name} connected={backend.status === 'connected' && backend.ready} open={terminal} onOpenChange={setTerminal} notify={notify} asyncTools={asyncTools} toolbarTarget={codingHome ? homeTaskToolbar : null} actions={!chatMode && !isHome && session ? <SessionProgress api={api} session={session} revision={progressRevision} externalPlan={generatingId === session.id ? acpPlans[session.id] : undefined} streaming={!!generatingId && generatingId === session.id} /> : undefined}>{session && isSessionOccupied(session.id)
     ? <SessionOccupiedNotice busy={composerConfigBusy} forking={forkBusy === `${server}::${session.id}`} disabled={backend.status !== 'connected' || !backend.ready} onRetry={retryAgentConfig} onFork={() => void forkOccupiedSession()} />
-    : <Composer home={inlineComposer} office={officeMode} officeConnectors={!!selectedExpert?.connectors?.length} loading={workspaceLoading} customAgentId={agentPersonaId || undefined} draft={draft} onDraft={setDraft} inputRef={textarea}
+    : <Composer home={codingHome} shortcutsTarget={homeShortcuts} office={officeMode} officeConnectors={!!selectedExpert?.connectors?.length} loading={workspaceLoading} customAgentId={agentPersonaId || undefined} draft={draft} onDraft={setDraft} inputRef={textarea}
     agentConfig={{ options: composerAgentOptions, busy: composerConfigBusy, error: (!session && (agentPreferencesError || enginesError || (selectedEngineAvailable === false ? engines.find(item => item.id === agentId)?.detail || '所选 Agent 不可用，请检查安装与模型配置' : ''))) || agentConfigError, onPrepare: retryAgentConfig, onChange: changeAgentConfig }}
     agentId={agentId} agentName={agentPersonaId ? backend.agents.find(item => item.id === agentPersonaId)?.name : undefined} engines={engines} acpCommands={session ? acpCommands[session.id] : undefined}
     options={composerOptions} onOptions={saveOptions} context={composerContext} onContext={setComposerContext}
@@ -1973,7 +1974,7 @@ export default function App({ startupPending = false, initialServer }: { startup
         {/* No workspace key: `WorkspaceTabs` resets only its file views when the
             workspace changes, so switching experts updates the page in place
             instead of tearing down the whole conversation pane. */}
-        <WorkspaceTabs api={api} workspaceHash={workspace} officeSessionName={officeSessionName} state={chatMode && !officeSessionName ? emptyWorkspaceTabs : sessionTabs} onSelect={selectMainTab} onClose={closeFile} onOpen={openFile} notify={notify} onCloseSubAgent={closeSubAgent}><div className={`main-content ${inlineComposer ? 'home-content' : ''}`}>{(!!generatingId || (!!session && remoteRun?.id === session.id)) && <div className="streaming-bar" role="status" aria-label="会话正在执行"><div className="streaming-bar-inner" /></div>}
+        <WorkspaceTabs api={api} workspaceHash={workspace} officeSessionName={officeSessionName} state={chatMode && !officeSessionName ? emptyWorkspaceTabs : sessionTabs} onSelect={selectMainTab} onClose={closeFile} onOpen={openFile} notify={notify} onCloseSubAgent={closeSubAgent}><div className="main-content">{(!!generatingId || (!!session && remoteRun?.id === session.id)) && <div className="streaming-bar" role="status" aria-label="会话正在执行"><div className="streaming-bar-inner" /></div>}
           <ChatLogs logs={chatLogs.logs} onDismiss={chatLogs.dismiss} onCopy={text => { void navigator.clipboard?.writeText(text).then(() => chatLogs.push({ text: '✅ 日志已复制' })).catch(() => chatLogs.push({ level: 'ERROR', message: '复制失败，请手动选择日志' })); }} />
           {backend.status === 'error' && <div className="backend-error" role="alert"><span>{t('app.backendError', { error: backend.error })}</span><Button size="sm" variant="flat" onPress={() => void backend.refresh()}>{t('app.reconnect')}</Button></div>}
           {tuiOn ? <AgentTui key={`${workspace}/${session.agentId}/${session.name}`} api={api} workspaceHash={session.workspaceHash || workspace} agentId={session.agentId || agentId} sessionName={session.name || ''} /> : isHome ? officeMode
@@ -1988,6 +1989,7 @@ export default function App({ startupPending = false, initialServer }: { startup
             agents={chatMode || agentLocked ? [] : codingAgents} customAgentId={draftAgentId} onSelectAgent={selectCustomAgent}
             tui={tuiVisible ? { disabled: !!tuiReason, disabledReason: tuiReason, onToggle: () => void createTuiSession() } : undefined}
             onTaskToolbarMount={setHomeTaskToolbar}
+            onShortcutsMount={setHomeShortcuts}
             onRefreshEngines={() => setEnginesRevision(value => value + 1)}
             isolation={!chatMode ? <IsolationSwitch api={api} workspaceHash={workspace} disabled={!!generatingId || !!remoteRun} notify={notify}
               sessionName={preparedNewSession.current?.key === agentConfigKey ? preparedNewSession.current.target.name : undefined} /> : undefined}>{composer}</HomeView> : <>

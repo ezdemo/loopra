@@ -20,10 +20,10 @@
 }
 .rich-composer .send-button:not([data-disabled="true"]):hover { opacity: 1; }
 .rich-composer .send-button:not([data-disabled="true"]):active { scale: .92; }
-/* Reserve the row while editing to keep the centred textarea in place. */
+/* Reserve the row while editing so the logo stays in place. */
 .welcome-shortcuts {
   display: flex; align-items: center; justify-content: center; gap: clamp(.125rem, 2cqw, 1rem);
-  min-height: 2rem; margin-top: 1rem; color: var(--muted);
+  min-height: 2.125rem; color: var(--muted);
 }
 .welcome-shortcuts button {
   display: inline-flex; align-items: center; gap: .375rem; padding: .375rem .5rem;
@@ -81,10 +81,6 @@
 /* The textarea keeps the space above the toolbar, so chips and tools stay inside
    the resized card. */
 .rich-composer.is-resized > textarea { flex: 1 1 auto; height: auto; min-height: 3.25rem; max-height: none; overflow-y: auto; }
-/* The session transcript is a flex child with `min-height: 0`, so it gives up
-   exactly the space the composer takes. On home nothing else competes for the
-   pane, so let it scroll once the taller composer no longer fits. */
-.home-content:has(.rich-composer.is-resized) { overflow-y: auto; }
 .rich-composer .composer-bottom { gap: 0.375rem; flex-wrap: wrap; }
 .rich-composer .composer-left { gap: 0.25rem; }
 .rich-composer .composer-right { gap: 0.125rem; margin-left: auto; max-width: 100%; }

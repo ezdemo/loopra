@@ -84,6 +84,7 @@ const mcpControls = await sourceUrl('components/AgentMcpControls.tsx', {
   './ConnectorIcon': dataUrl('export const ConnectorIcon = () => null;'),
 });
 const Composer = (await import(await sourceUrl('components/Composer.tsx', {
+  'react-dom': import.meta.resolve('react-dom'),
   '@nextui-org/react': nextui, 'lucide-react': icons, '../lib': lib, './Motion': motion,
   '../composer': await sourceUrl('composer.ts'), '../usage': await sourceUrl('usage.ts'),
   '../agent-config': await sourceUrl('agent-config.ts'),
@@ -465,8 +466,9 @@ test('Native waits for the service connection before loading commands, skills an
 
 test('welcome shortcuts focus the composer, respect chat scope and never send a draft', async () => {
   let searches = 0;
-  const view = await mount({ agentId: 'native', home: true, draft: '', onSearch: () => searches++ });
-  const shortcuts = () => [...view.host.querySelectorAll('.welcome-shortcuts button')];
+  const shortcutsTarget = document.createElement('div');
+  const view = await mount({ agentId: 'native', home: true, shortcutsTarget, draft: '', onSearch: () => searches++ });
+  const shortcuts = () => [...shortcutsTarget.querySelectorAll('button')];
   const input = view.host.querySelector('textarea');
   try {
     assert.equal(shortcuts().length, 3);
@@ -485,7 +487,7 @@ test('welcome shortcuts focus the composer, respect chat scope and never send a 
     await view.type('');
     await view.update({ chatMode: true });
     assert.equal(shortcuts().length, 2);
-    assert.ok(!view.host.querySelector('.welcome-shortcuts').textContent.includes('@'));
+    assert.ok(!shortcutsTarget.textContent.includes('@'));
     await view.update({ home: false });
     assert.equal(shortcuts().length, 0);
     assert.deepEqual(view.sends, []);

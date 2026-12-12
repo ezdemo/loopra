@@ -182,7 +182,7 @@ test('office experts are directly selectable and show their own prompts without 
     assert.equal(container.querySelector('h1')?.textContent, 'Loopra');
     assert.ok(container.querySelector('[role="status"]'));
     const panel = container.querySelector('.office-home-panel');
-    const scroll = panel.closest('.office-home-scroll');
+    const scroll = panel.closest('.welcome-home');
     const composerArea = input().closest('.chat-composer-area');
     // The composer is pinned below the scrolling intro, after the prompt panel.
     // Compared with `ok` so a mismatch does not make assert diff two DOM trees.
@@ -317,6 +317,19 @@ async function mountInteractive() {
     async close() { await act(async () => root.unmount()); container.remove(); },
   };
 }
+
+test('coding home keeps the project and agent switchers with the input below the scrolling intro', async () => {
+  const view = await mountInteractive();
+  try {
+    const area = view.container.querySelector('textarea').closest('.chat-composer-area');
+    assert.ok(area);
+    assert.ok(area.querySelector('.workspace-selector'));
+    assert.ok(area.querySelector('.agent-selector'));
+    const intro = view.container.querySelector('.welcome-logo').closest('.welcome-body');
+    assert.ok(intro.querySelector('.welcome-shortcuts'));
+    assert.ok(intro.nextElementSibling === area);
+  } finally { await view.close(); }
+});
 
 test('workspace menu dismisses from the message input, other composer controls and page', async () => {
   const view = await mountInteractive();

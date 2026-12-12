@@ -38,11 +38,12 @@ type HomeViewProps = {
   isolation?: ReactNode;
   tui?: { disabled: boolean; disabledReason?: string; onToggle: () => void };
   onTaskToolbarMount?: (element: HTMLDivElement | null) => void;
+  onShortcutsMount?: (element: HTMLDivElement | null) => void;
   children: ReactNode;
 };
 
 export default function HomeView({ workspaces, workspacesLoading, enginesLoading, workspace, workspaceName, chatMode, disabledReason, menuOpen, onToggleMenu, onSelect, onManage,
-  engines, agentId, agentDisabled, agentMenuOpen, onAgentMenuChange, onAgent, agents, customAgentId, onSelectAgent, onRefreshEngines, isolation, tui, onTaskToolbarMount, children }: HomeViewProps) {
+  engines, agentId, agentDisabled, agentMenuOpen, onAgentMenuChange, onAgent, agents, customAgentId, onSelectAgent, onRefreshEngines, isolation, tui, onTaskToolbarMount, onShortcutsMount, children }: HomeViewProps) {
   const { t } = useTranslation();
   // The menu opens upward by default. It is capped to the room above (the list
   // scrolls inside) and only flips below the anchor when the top of the window
@@ -66,5 +67,5 @@ export default function HomeView({ workspaces, workspacesLoading, enginesLoading
       <div className="welcome-task-toolbar" ref={onTaskToolbarMount} />
       {tui && <button type="button" className="isolation-switch welcome-tui" aria-label={t('nav.tuiMode')} disabled={tui.disabled} title={tui.disabledReason || t('nav.tuiNewSession')} onClick={tui.onToggle}><Keyboard size="0.875rem" /><span className="isolation-text">{t('nav.tuiMode')}</span></button>}
       {workspacesLoading ? <div className="welcome-selector-loading welcome-isolation-loading" role="status" aria-label={t('nav.loadingBranches')}><LoadingSkeleton className="skeleton-isolation" /></div> : isolation}
-  </>}>{children}</WelcomeShell>;
+  </>} panel={<div className="welcome-shortcuts" ref={onShortcutsMount} />}>{children}</WelcomeShell>;
 }

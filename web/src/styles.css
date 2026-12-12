@@ -257,7 +257,11 @@ svg { flex-shrink: 0; }
 
 .main-content { flex: 1; position: relative; min-height: 0; display: flex; flex-direction: column; }
 
-.welcome-shell { position: relative; width: min(46rem, calc(100% - 3rem)); container: welcome / inline-size; margin: auto; padding: 2rem 0 4rem; flex-shrink: 0; }
+/* Only the intro scrolls unless the composer alone exceeds the available height. */
+.welcome-home { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; }
+.welcome-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-y: auto; }
+.welcome-shell { position: relative; margin: auto; padding: 1.25rem 0 2rem; flex-shrink: 0; }
+.welcome-shell, .welcome-home > .chat-composer-area { container: welcome / inline-size; }
 
 .welcome-intro { --intro-gap: clamp(1.5rem, 5vh, 3.5rem); position: relative; display: grid; align-items: center; margin-bottom: var(--intro-gap); }
 .welcome-glyphs {
@@ -488,7 +492,7 @@ code { background: var(--soft); padding: 0 0.3125rem; border-radius: var(--radiu
 
 .api-answer strong { font-weight: 650; }
 
-.office-home-body > .welcome-shell, .chat-composer-area { width: min(50rem, calc(100% - 2rem)); }
+.welcome-shell, .chat-composer-area { width: min(50rem, calc(100% - 2rem)); }
 .chat-composer-area { position: relative; flex-shrink: 0; align-self: center; margin: 0 0 1rem; z-index: 10; }
 
 .latest-button { position: absolute; bottom: calc(100% + 3.875rem); left: 50%; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: 0.4375rem; border: 1px solid var(--line); border-radius: 1.5rem; padding: 0.4375rem 0.875rem; font-size: 0.875rem; color: var(--secondary); background: var(--soft); box-shadow: 0 1px 0.3125rem #0000000a; }
@@ -1121,8 +1125,6 @@ kbd { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 1
 
   .branch-button { display: none; }
 
-  .welcome-shell { width: calc(100% - 2rem); padding: 1rem 0 2rem; }
-
   .welcome-logo { font-size: 2.5rem; }
 
 
@@ -1158,7 +1160,7 @@ kbd { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 1
 
   .api-answer h2 { font-size: 1.25rem; }
 
-  .office-home-body > .welcome-shell, .chat-composer-area { width: calc(100% - 1.5rem); }
+  .welcome-shell, .chat-composer-area { width: calc(100% - 1.5rem); }
   .chat-composer-area { margin-bottom: 0.75rem; }
 
   .changes-panel, .changes-panel.wide { width: min(26.25rem, 90vw); flex-basis: auto; top: 0; }
@@ -1217,12 +1219,6 @@ kbd { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 1
 
 
 @media (max-height: 600px) {
-
-  .home-content { overflow-y: auto; }
-
-  /* Keep it centered; when the content is taller than the pane the auto margins
-     collapse to zero, so .home-content still scrolls from the top. */
-  .welcome-shell { position: relative; top: auto; left: auto; transform: none; flex-shrink: 0; margin: auto; }
 
   .welcome-intro { --intro-gap: .75rem; }
   .welcome-glyphs { --rise: 12vh; }

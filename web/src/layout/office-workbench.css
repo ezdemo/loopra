@@ -16,13 +16,7 @@
 .office-workbench .breadcrumb > span:first-child { max-width: 45%; }
 .office-workbench .backend-error { z-index: 2; }
 
-.office-home-scroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
-/* The intro and prompt panel scroll on their own; the composer stays pinned to
-   the bottom of the pane, where a session with messages keeps it. */
-.office-home-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow-y: auto; }
-.office-home-body > .welcome-shell { padding-block: 1.25rem 2rem; }
 .office-workbench .welcome-intro { --intro-gap: 1.375rem; }
-.office-workbench .welcome-switchers { justify-content: center; margin: 0; }
 .office-home-panel {
   display: flex;
   flex-direction: column;

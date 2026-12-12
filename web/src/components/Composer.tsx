@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Button, Chip, Input, Switch, Textarea, Tooltip } from '@nextui-org/react';
 import { ArrowLeft, ArrowUp, BookOpen, Check, ChevronRight, CircleHelp, FileText, FolderClosed, LibraryBig, ListChecks, Paperclip, Pencil, Play, Plug, Plus, RefreshCw, Search, Settings2, ShieldAlert, ShieldCheck, Sparkles, Square, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -34,6 +35,7 @@ type Props = {
   agentConfig?: AgentConfigState;
   acpCommands?: AcpCommand[];
   home: boolean; draft: string; onDraft: (text: string) => void;
+  shortcutsTarget?: HTMLDivElement | null;
   inputRef: RefObject<HTMLTextAreaElement>; options: ComposerOptions; onOptions: (value: ComposerOptions) => void | Promise<void>;
   skillOptions: { name: string; description: string }[]; systemPrompt: string; petEnabled: boolean; desktopPet?: boolean; pets: PetStore; petActivity: PetAnimation;
   petReply: PetReply | null; latestPetReply: string; onPetClose: () => void;
@@ -799,14 +801,12 @@ export default function Composer(props: Props) {
     </Popup>
     {dragging && <div className="composer-drop-hint"><Paperclip size="1.5rem" /><span>{t('composer.dropAttachments')}</span></div>}
   </div>
-  {home && <div className="welcome-shortcuts">
-    {!draft && <>
-      <button type="button" onClick={() => startSuggestion('/')}><kbd>/</kbd>{t('composer.commands')}</button>
-      {!chatMode && <button type="button" onClick={() => startSuggestion('@')}><kbd>@</kbd>{t('composer.referenceFiles')}</button>}
-      {props.onSearch && <button type="button" onClick={props.onSearch} title={t('settings.shortcut.search')}>
-        <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>{t('nav.search')}
-      </button>}
-    </>}
-  </div>}
+  {home && !draft && props.shortcutsTarget && createPortal(<>
+    <button type="button" onClick={() => startSuggestion('/')}><kbd>/</kbd>{t('composer.commands')}</button>
+    {!chatMode && <button type="button" onClick={() => startSuggestion('@')}><kbd>@</kbd>{t('composer.referenceFiles')}</button>}
+    {props.onSearch && <button type="button" onClick={props.onSearch} title={t('settings.shortcut.search')}>
+      <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>{t('nav.search')}
+    </button>}
+  </>, props.shortcutsTarget)}
   </>;
 }

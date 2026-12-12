@@ -176,10 +176,5 @@ export function OfficeHome({ api, connected, selected, experts, loading, prompts
         </div>}
     </div>
   </div>;
-  // The composer is pinned below the scrolling intro so it sits where a session
-  // with messages keeps it, instead of trailing the prompt panel.
-  return <div className="office-home-scroll">
-    <div className="office-home-body"><WelcomeShell>{panel}</WelcomeShell></div>
-    <div className="chat-composer-area">{children}</div>
-  </div>;
+  return <WelcomeShell panel={panel}>{children}</WelcomeShell>;
 }
