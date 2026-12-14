@@ -4,9 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 
@@ -27,12 +25,13 @@ const (
 // Session is one interactive shell. The emulator has no native view, so each
 // page attachment gets a Mirror of the same screen.
 type Session struct {
-	ID    string
-	Title string
-	Dir   string
-	Shell string
-	Key   string
-	Agent string
+	ID      string
+	Title   string
+	Dir     string
+	Shell   string
+	Profile string
+	Key     string
+	Agent   string
 
 	mu       sync.Mutex
 	term     *terminal.Terminal
@@ -47,6 +46,7 @@ type Session struct {
 
 // Options tunes how a session starts. Empty Command keeps the login shell.
 type Options struct {
+	Profile string
 	Title   string
 	Agent   string
 	Key     string
@@ -62,7 +62,7 @@ func Open(id, dir string) (*Session, error) {
 // OpenWith starts opts.Command (or the login shell when empty) in dir.
 func OpenWith(id, dir string, opts Options) (*Session, error) {
 	if err := terminal.Load(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("无法加载内置终端组件 libghostty-vt: %w", err)
 	}
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -72,7 +72,23 @@ func OpenWith(id, dir string, opts Options) (*Session, error) {
 	if err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("工作目录不存在")
 	}
-	name := shellName()
+	name := opts.Agent
+	if len(opts.Command) == 0 {
+		profile, err := resolveProfile(opts.Profile)
+		if err != nil {
+			return nil, err
+		}
+		opts.Profile = profile.ID
+		opts.Command = profile.command
+		opts.Env = append(opts.Env, profile.env...)
+		name = profile.ID
+		if name == "login" {
+			name = profile.Label
+		}
+		if name == "pwsh" {
+			name = "powershell"
+		}
+	}
 	title := opts.Title
 	if title == "" {
 		title = name
@@ -82,7 +98,7 @@ func OpenWith(id, dir string, opts Options) (*Session, error) {
 		shell = name
 	}
 	s := &Session{
-		ID: id, Title: title, Dir: dir, Shell: shell, Key: opts.Key, Agent: opts.Agent,
+		ID: id, Title: title, Dir: dir, Shell: shell, Profile: opts.Profile, Key: opts.Key, Agent: opts.Agent,
 		done: make(chan struct{}), procDone: make(chan struct{}), cols: defaultCols, rows: defaultRows,
 	}
 	term, err := terminal.New(terminal.Options{
@@ -204,7 +220,7 @@ func (s *Session) Mirror() (*terminal.Mirror, error) {
 func (s *Session) Info() Info {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	info := Info{ID: s.ID, Title: s.Title, Shell: s.Shell, Cwd: s.Dir, Cols: s.cols, Rows: s.rows, Exited: s.exited, ExitCode: s.exitCode, Agent: s.Agent}
+	info := Info{ID: s.ID, Title: s.Title, Shell: s.Shell, Profile: s.Profile, Cwd: s.Dir, Cols: s.cols, Rows: s.rows, Exited: s.exited, ExitCode: s.exitCode, Agent: s.Agent}
 	if s.term != nil {
 		if cwd := strings.TrimSpace(s.term.Dir()); cwd != "" {
 			info.Cwd = cwd
@@ -235,6 +251,7 @@ type Info struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
 	Shell    string `json:"shell"`
+	Profile  string `json:"profile,omitempty"`
 	Cwd      string `json:"cwd"`
 	Cols     int    `json:"cols"`
 	Rows     int    `json:"rows"`
@@ -257,31 +274,4 @@ func clampSize(cols, rows int) (int, int) {
 		rows = maxRows
 	}
 	return cols, rows
-}
-
-func shellName() string {
-	if runtime.GOOS == "windows" {
-		for _, candidate := range []string{"pwsh.exe", "powershell.exe", os.Getenv("COMSPEC"), "cmd.exe"} {
-			if candidate == "" {
-				continue
-			}
-			if _, err := exec.LookPath(candidate); err != nil {
-				continue
-			}
-			base := strings.TrimSuffix(strings.ToLower(filepath.Base(candidate)), ".exe")
-			if base == "cmd" || strings.Contains(strings.ToLower(candidate), "cmd.exe") {
-				return "cmd"
-			}
-			return "powershell"
-		}
-		return "shell"
-	}
-	shell := os.Getenv("SHELL")
-	if shell == "" {
-		if runtime.GOOS == "darwin" {
-			return "zsh"
-		}
-		return "sh"
-	}
-	return filepath.Base(shell)
 }

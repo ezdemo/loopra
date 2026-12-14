@@ -26,7 +26,7 @@ func (s *Controller) shellTerminalSessions(w http.ResponseWriter, r *http.Reques
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	writeOK(w, http.StatusOK, map[string]any{"sessions": s.shellHub().List()})
+	writeOK(w, http.StatusOK, map[string]any{"sessions": s.shellHub().List(), "profiles": shellterm.Profiles()})
 }
 
 func (s *Controller) shellTerminalOpen(w http.ResponseWriter, r *http.Request) {
@@ -37,6 +37,7 @@ func (s *Controller) shellTerminalOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	// 空 body 保持普通登录 shell；带 agentId 时改为启动外部 Agent 的 TUI。
 	var body struct {
+		Profile     string `json:"profile"`
 		AgentID     string `json:"agentId"`
 		SessionName string `json:"sessionName"`
 	}
@@ -45,7 +46,7 @@ func (s *Controller) shellTerminalOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	agentID := strings.TrimSpace(body.AgentID)
 	if agentID == "" {
-		info, err := s.shellHub().Open(dir)
+		info, err := s.shellHub().OpenWith(dir, shellterm.Options{Profile: body.Profile})
 		if err != nil {
 			writeFail(w, http.StatusBadRequest, err.Error())
 			return

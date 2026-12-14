@@ -11,7 +11,7 @@ func TestOpenWritesAndCloses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(session.Close)
+	t.Cleanup(func() { session.Close(); waitForShellExit(t, session) })
 	deadline := time.Now().Add(4 * time.Second)
 	var frame []byte
 	mirror, err := session.Mirror()

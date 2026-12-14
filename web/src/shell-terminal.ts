@@ -5,7 +5,10 @@ import '@xterm/xterm/css/xterm.css';
 import { getAccessHeaders } from './access-key.js';
 import { themeSurface } from './document-theme';
 
+export type ShellProfile = { id: string; label: string };
+
 export type ShellSession = {
+  profile?: string;
   id: string; title: string; shell: string; cwd: string; cols: number; rows: number; exited: boolean; exitCode: number;
   agent?: string;
 };

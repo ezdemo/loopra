@@ -58,3 +58,30 @@ func TestShellTerminalAgentSession(t *testing.T) {
 		t.Fatalf("other session = %d %v", code, env)
 	}
 }
+
+func TestShellTerminalProfiles(t *testing.T) {
+	ts, key, srv := tuiServer(t)
+	t.Cleanup(func() { closeHubTerminals(srv, 15*time.Second) })
+	code, env := call(t, ts, "GET", "/api/shell-terminal/sessions", key, nil)
+	if code != http.StatusOK {
+		t.Fatal(env)
+	}
+	profiles := env["data"].(map[string]any)["profiles"].([]any)
+	if len(profiles) == 0 {
+		t.Fatal("no profiles")
+	}
+	profile := profiles[0].(map[string]any)
+	if len(profile) != 2 || profile["label"] == "" {
+		t.Fatal(profile)
+	}
+	for _, id := range []string{"../bash", "not-installed"} {
+		code, _ = call(t, ts, "POST", "/api/shell-terminal/sessions", key, map[string]string{"profile": id})
+		if code != http.StatusBadRequest {
+			t.Fatalf("accepted %q", id)
+		}
+	}
+	code, env = call(t, ts, "POST", "/api/shell-terminal/sessions", key, map[string]any{"profile": profile["id"]})
+	if code != http.StatusOK || env["data"].(map[string]any)["profile"] != profile["id"] {
+		t.Fatal(env)
+	}
+}

@@ -405,3 +405,9 @@ Native 的 `POST /api/chat/stream` 接收可选的 `knowledgeBaseIds`。省略�
 3. SSE 帧严格遵守 `event:` + `data:` + 双 `\n`；文本事件（content/reasoning）的 data 是**裸 JSON 字符串**，需自实现转义（`"`、`\`、`\n`、`\r`、`\t`、<0x20 → `\u00XX`）。
 4. SSE 中途错误一律 HTTP 200 + `error` 事件 + 紧跟 `done`；仅建流前校验错误用 HTTP 状态码。
 5. 建流后发生的 409/503（requestId 重复、队列满、会话运行中）通过 SSE `error` 事件报告。
+
+### 内置终端的 Shell 选择
+
+- `GET /api/shell-terminal/sessions?workspaceHash=...` 返回 `data.sessions` 和 `data.profiles`。后者是服务端可用的 `{id, label}` 列表，首项为默认值，不暴露可执行文件路径或参数。
+- `POST /api/shell-terminal/sessions` 的普通终端请求可带 `profile`，使用列表中的 ID。省略或传空字符串沿用系统默认行为。服务端在启动时重新检测，无法识别或不可用的 ID 返回 HTTP 400。带 `agentId` 的 TUI 会话仍使用 Agent 自己的启动命令。
+- 创建和列表响应中的普通会话增加 `profile` 字段，原有 `shell` 字段保留。旧服务缺少选项时，客户端仍可创建默认终端。星标偏好只由客户端保存，无对应服务端配置。

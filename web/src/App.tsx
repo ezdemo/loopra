@@ -2028,7 +2028,7 @@ export default function App({ startupPending = false, initialServer }: { startup
               : <ElicitationForm key={elicitationDraftKey} draftKey={elicitationDraftKey} drafts={elicitationDrafts.current} request={activeInput} onAnswer={(action, content) => answerElicitation(activeInput, action, content)} />)}{composer}</div>
           </>}
         </div></WorkspaceTabs>
-        {!officeMode && <ShellDock api={api} workspaceHash={workspace} open={shellOpen && !!workspace} onClose={() => setShellOpen(false)} />}
+        {!officeMode && <ShellDock key={JSON.stringify([api.base, workspace])} api={api} workspaceHash={workspace} open={shellOpen && !!workspace} onClose={() => setShellOpen(false)} />}
         </div>
       </main>
       {changesMounted && <button className="workbench-backdrop" data-open={changes} aria-label="关闭工作区面板遮罩" onClick={() => setChanges(false)} />}

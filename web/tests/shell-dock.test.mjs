@@ -32,15 +32,27 @@ const motionUrl = await sourceUrl('components/Motion.tsx', {
   '@nextui-org/react': dataUrl('export const NextUIProvider = ({ children }) => children;'),
   'framer-motion': dataUrl('export const MotionGlobalConfig = {};'),
 });
+await import(await sourceUrl('i18n.ts', {
+  i18next: import.meta.resolve('i18next'),
+  'react-i18next': import.meta.resolve('react-i18next'),
+}));
 const shellUrl = await sourceUrl('components/ShellDock.tsx', {
   './Motion': motionUrl,
+  'react-i18next': import.meta.resolve('react-i18next'),
+  '../lib': dataUrl(`import { useState } from ${JSON.stringify(reactUrl)};
+    export function useLocalState(key, initial) { return useState(initial); }`),
+  '@nextui-org/react': dataUrl(`import { createElement } from ${JSON.stringify(reactUrl)};
+    export const Popover = ({ children }) => children;
+    export const PopoverContent = Popover, PopoverTrigger = Popover;
+    export const Button = ({ onPress, children, 'aria-label': label }) =>
+      createElement('button', { onClick: onPress, 'aria-label': label }, children);`),
   'lucide-react': import.meta.resolve('lucide-react'),
   '../shell-terminal': dataUrl(`const { useRef } = await import(${JSON.stringify(reactUrl)}); export function useShellTerminal() { return useRef(null); }`),
 });
 const { default: ShellDock } = await import(shellUrl);
 const session = { id: 'shell-1', title: 'PowerShell', cwd: 'C:\\project' };
 
-async function mount(context) {
+async function mount(context, profiles = []) {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const container = document.createElement('div');
   document.body.append(container);
@@ -49,9 +61,13 @@ async function mount(context) {
   let open = false;
   const api = {
     base: 'http://localhost',
-    async request(path, method = 'GET') {
+    async request(path, method = 'GET', body) {
       calls.push({ path, method });
-      return method === 'GET' ? { sessions: [session] } : session;
+      if (method === 'POST') {
+        calls.at(-1).body = body;
+        return { ...session, id: 'shell-' + calls.length, profile: body.profile };
+      }
+      return method === 'GET' ? { sessions: [session], profiles } : session;
     },
   };
   const render = () => root.render(createElement(ShellDock, { api, workspaceHash: 'project', open, onClose: () => { open = false; render(); } }));
@@ -115,5 +131,20 @@ test('the tab close button still deletes its session', async context => {
     assert.equal(view.container.querySelector('.shell-dock').dataset.open, 'false');
     await view.advance(300);
     assert.equal(view.container.querySelector('.shell-dock'), null);
+  } finally { await view.close(); }
+});
+
+test('a one-off shell leaves the starred default and previous sessions intact', async context => {
+  const view = await mount(context, [{ id: 'cmd', label: 'CMD' }, { id: 'git-bash', label: 'Git Bash' }]);
+  try {
+    await view.show();
+    const click = selector => act(async () => view.container.querySelector(selector).click());
+    await click('[aria-label="将 Git Bash 设为默认终端"]');
+    assert.equal(view.calls.length, 1);
+    await click('.shell-profile button');
+    await click('[aria-label="新建终端"]');
+    assert.deepEqual(view.calls.slice(1).map(call => call.body.profile), ['cmd', 'git-bash']);
+    assert.deepEqual([...view.container.querySelectorAll('[role="tab"]')].map(tab => tab.textContent), ['终端 1', 'CMD', 'Git Bash']);
+    assert.equal(view.container.querySelector('[aria-selected="true"]').textContent, 'Git Bash');
   } finally { await view.close(); }
 });

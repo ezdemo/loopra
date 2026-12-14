@@ -142,6 +142,12 @@ loopra acp        # 作为 ACP Agent 接入编辑器
 | 手机远程连接 | [Loopra Mobile](docs/USER_GUIDE.md#loopra-mobile) |
 | 飞书单聊 / 群聊 | [飞书 Bot](docs/USER_GUIDE.md#飞书-bot) |
 
+### 内置终端
+
+点击终端面板「＋」旁的下拉箭头，选择 Shell 在当前项目目录新建标签页。点击名称右侧的星标设置默认终端，之后点「＋」或首次打开空面板时使用。偏好按服务地址保存在本机，切换默认项不会中断已有会话。
+
+Windows 自动识别 PowerShell 7、Windows PowerShell、CMD 和 Git Bash。macOS 和 Linux 提供登录 Shell 及已安装的 Bash、Zsh、Fish、sh 和 PowerShell。菜单只列出服务端检测到的选项。
+
 ## Documentation
 
 | 文档 | 内容 |

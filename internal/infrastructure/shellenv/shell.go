@@ -21,6 +21,30 @@ type Shell struct {
 // Current is selected once so tool declarations and execution use the same shell.
 var Current = detect(runtime.GOOS, exec.LookPath)
 
+// LookPath also finds Windows shells when a desktop process inherits a minimal PATH.
+func LookPath(name string) (string, error) {
+	path, err := exec.LookPath(name)
+	if err == nil || runtime.GOOS != "windows" {
+		return path, err
+	}
+	root := os.Getenv("SystemRoot")
+	var fallback string
+	switch name {
+	case "powershell.exe":
+		fallback = filepath.Join(root, "System32", "WindowsPowerShell", "v1.0", name)
+	case "cmd.exe":
+		fallback = filepath.Join(root, "System32", name)
+	case "pwsh.exe":
+		fallback = filepath.Join(os.Getenv("ProgramFiles"), "PowerShell", "7", name)
+	}
+	if filepath.IsAbs(fallback) {
+		if resolved, lookupErr := exec.LookPath(fallback); lookupErr == nil {
+			return resolved, nil
+		}
+	}
+	return path, err
+}
+
 // ToolName maps saved settings from the former fixed bash tool names.
 func ToolName(name string) string {
 	switch name {

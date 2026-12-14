@@ -1,11 +1,39 @@
 package shellterm
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
+
+// Windows keeps the project directory locked until the PTY child exits.
+func waitForShellExit(t *testing.T, session *Session) {
+	t.Helper()
+	select {
+	case <-session.ProcessDone():
+	case <-time.After(15 * time.Second):
+		t.Errorf("shell %s did not exit", session.ID)
+	}
+}
+
+func cleanupHub(t *testing.T, hub *Hub) {
+	t.Cleanup(func() {
+		var sessions []*Session
+		for _, info := range hub.List() {
+			if s, ok := hub.Get(info.ID); ok {
+				sessions = append(sessions, s)
+			}
+		}
+		hub.CloseAll()
+		for _, s := range sessions {
+			waitForShellExit(t, s)
+		}
+	})
+}
 
 func TestHubKeyedReuse(t *testing.T) {
 	dir := t.TempDir()
 	hub := NewHub()
-	t.Cleanup(hub.CloseAll)
+	cleanupHub(t, hub)
 
 	first, err := hub.OpenWith(dir, Options{Key: "claude-code\x00new:s1", Agent: "claude-code", Title: "Claude Code"})
 	if err != nil {
@@ -42,9 +70,10 @@ func TestHubKeyedReuse(t *testing.T) {
 }
 
 func TestHubPlainShellKeepsWorking(t *testing.T) {
+	dir := t.TempDir()
 	hub := NewHub()
-	t.Cleanup(hub.CloseAll)
-	info, err := hub.Open(t.TempDir())
+	cleanupHub(t, hub)
+	info, err := hub.Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
